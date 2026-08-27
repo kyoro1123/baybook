@@ -8,8 +8,7 @@ import com.example.readio.data.audio.GptSoVitsEngine
 import com.example.readio.domain.model.GptSoVitsVoice
 import com.example.readio.domain.model.ReadingPreferences
 import com.example.readio.domain.model.ReadingTheme
-import com.example.readio.domain.model.TranslationLanguage
-import com.example.readio.domain.model.TranslationProvider
+import com.example.readio.domain.model.TranslationConfig
 import com.example.readio.domain.model.TtsConfig
 import com.example.readio.domain.model.TtsProvider
 import com.example.readio.domain.repository.AudioRepository
@@ -25,229 +24,96 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
+data class VoiceListState(
+    val voices: List<GptSoVitsVoice> = emptyList(),
+    val loading: Boolean = false,
+    val uploading: Boolean = false,
+    val error: String? = null,
+)
+
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
-    private val settingsRepository: SettingsRepository,
-    private val audioRepository   : AudioRepository,
-    private val gptSoVitsEngine   : GptSoVitsEngine,
+    private val settings: SettingsRepository,
+    private val audioRepository: AudioRepository,
+    private val engine: GptSoVitsEngine,
 ) : ViewModel() {
 
-    // Eagerly: DataStore starts collecting as soon as the ViewModel is created,
-    // so by the time the Composable first renders, the real stored values are
-    // already in ttsConfig.value — no blank-then-update flash on text fields.
-    val ttsConfig = settingsRepository.observeTtsConfig()
-        .stateIn(viewModelScope, SharingStarted.Eagerly, TtsConfig())
+    // Eagerly so text fields render stored values on first composition, no blank flash.
+    val tts = settings.tts.stateIn(viewModelScope, SharingStarted.Eagerly, TtsConfig())
+    val reading = settings.reading.stateIn(viewModelScope, SharingStarted.Eagerly, ReadingPreferences())
+    val translation = settings.translation.stateIn(viewModelScope, SharingStarted.Eagerly, TranslationConfig())
 
-    val readingPrefs = settingsRepository.observeReadingPreferences()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ReadingPreferences())
+    private val _voices = MutableStateFlow(VoiceListState())
+    val voices = _voices.asStateFlow()
 
     private val _clearingAudio = MutableStateFlow(false)
     val clearingAudio = _clearingAudio.asStateFlow()
 
-    // ── GPT-SoVITS voice management state ─────────────────────────────────────
+    // ── Settings writes — one field each ──────────────────────────────────────
 
-    private val _gptVoices        = MutableStateFlow<List<GptSoVitsVoice>>(emptyList())
-    private val _gptVoicesLoading = MutableStateFlow(false)
-    private val _gptVoicesError   = MutableStateFlow<String?>(null)
-    private val _gptVoiceUploading = MutableStateFlow(false)
+    fun setServer(url: String, token: String) = edit { settings.setServer(url.trimEnd('/'), token) }
+    fun setVoiceId(id: String) = edit {
+        settings.setVoiceId(id)
+        settings.setProvider(if (id.isBlank()) TtsProvider.LOCAL_ANDROID else TtsProvider.GPT_SO_VITS)
+    }
+    fun setSpeechRate(rate: Float) = edit { settings.setSpeechRate(rate) }
+    fun setChunkSize(size: Int) = edit { settings.setChunkSize(size) }
+    fun setFontSize(size: Int) = edit { settings.setFontSize(size) }
+    fun setLineHeight(v: Float) = edit { settings.setLineHeight(v) }
+    fun setReadingTheme(theme: ReadingTheme) = edit { settings.setReadingTheme(theme) }
+    fun setTranslationCredentials(appId: String, key: String) =
+        edit { settings.setTranslationCredentials(appId.trim(), key.trim()) }
 
-    val gptVoices         = _gptVoices.asStateFlow()
-    val gptVoicesLoading  = _gptVoicesLoading.asStateFlow()
-    val gptVoicesError    = _gptVoicesError.asStateFlow()
-    val gptVoiceUploading = _gptVoiceUploading.asStateFlow()
+    private fun edit(block: suspend () -> Unit) { viewModelScope.launch { block() } }
 
-    // ── TTS provider ──────────────────────────────────────────────────────────
+    // ── Voice management ──────────────────────────────────────────────────────
 
-    fun updateTtsProvider(provider: TtsProvider) {
+    /** Uses the live text-field values so the user can verify a server before saving it. */
+    fun fetchVoices(url: String, token: String) {
+        if (_voices.value.loading) return
+        _voices.value = _voices.value.copy(loading = true, error = null)
         viewModelScope.launch {
-            settingsRepository.saveTtsConfig(ttsConfig.value.copy(provider = provider))
+            runCatching { withContext(Dispatchers.IO) { engine.listVoices(url.trimEnd('/'), token) } }
+                .onSuccess { _voices.value = VoiceListState(voices = it) }
+                .onFailure { _voices.value = _voices.value.copy(loading = false, error = it.message ?: "获取音色列表失败") }
         }
     }
 
-    // ── Volcengine credentials ────────────────────────────────────────────────
-
-    fun updateVolcCredentials(appId: String, accessKey: String, speaker: String) {
-        viewModelScope.launch {
-            settingsRepository.saveTtsConfig(
-                ttsConfig.value.copy(
-                    volcAppId     = appId,
-                    volcAccessKey = accessKey,
-                    volcSpeaker   = speaker
-                )
-            )
-        }
-    }
-
-    // ── GPT-SoVITS server config ──────────────────────────────────────────────
-
-    /**
-     * Saves all four GPT-SoVITS connection + synthesis settings atomically.
-     * Called by the Save button and on Back navigation.
-     */
-    fun updateGptSoVitsConfig(
-        url:      String,
-        token:    String,
-        textLang: String,
-        voice:    String,
+    fun uploadVoice(
+        displayName: String, referenceLanguage: String, transcript: String,
+        audioUri: Uri, url: String, token: String,
     ) {
+        _voices.value = _voices.value.copy(uploading = true, error = null)
         viewModelScope.launch {
-            settingsRepository.saveTtsConfig(
-                ttsConfig.value.copy(
-                    gptSoVitsUrl          = url,
-                    gptSoVitsApiToken     = token,
-                    gptSoVitsTextLanguage = textLang,
-                    gptSoVitsVoice        = voice,
-                )
-            )
-        }
-    }
-
-    // ── GPT-SoVITS voice management ───────────────────────────────────────────
-
-    /**
-     * GET /v1/voices — fetches the list of installed voices from the server.
-     * Uses [url] and [token] directly from the live text fields (not yet saved to
-     * DataStore), so the user can test connectivity before pressing Save.
-     */
-    fun fetchGptVoices(url: String, token: String) {
-        if (_gptVoicesLoading.value) return
-        _gptVoicesLoading.value = true
-        _gptVoicesError.value   = null
-        viewModelScope.launch {
-            try {
-                val voices = withContext(Dispatchers.IO) {
-                    gptSoVitsEngine.listVoices(url.trimEnd('/'), token)
-                }
-                _gptVoices.value = voices
-            } catch (e: Exception) {
-                _gptVoicesError.value = e.message ?: "获取音色列表失败"
-            } finally {
-                _gptVoicesLoading.value = false
-            }
-        }
-    }
-
-    /**
-     * POST /v1/voices — uploads a new reference voice.
-     * Reads [audioUri] from the content resolver on IO and sends the WAV bytes as
-     * multipart form-data.  Refreshes the voice list on success.
-     */
-    fun uploadGptVoice(
-        displayName:       String,
-        referenceLanguage: String,
-        transcript:        String,
-        audioUri:          Uri,
-        url:               String,
-        token:             String,
-    ) {
-        _gptVoiceUploading.value = true
-        _gptVoicesError.value    = null
-        viewModelScope.launch {
-            try {
-                val audioBytes = withContext(Dispatchers.IO) {
-                    context.contentResolver.openInputStream(audioUri)?.use { it.readBytes() }
-                        ?: throw Exception("无法读取所选音频文件")
-                }
+            runCatching {
                 withContext(Dispatchers.IO) {
-                    gptSoVitsEngine.uploadVoice(
-                        displayName, referenceLanguage, transcript, audioBytes,
-                        url.trimEnd('/'), token
-                    )
+                    val bytes = context.contentResolver.openInputStream(audioUri)?.use { it.readBytes() }
+                        ?: throw IllegalStateException("无法读取所选音频文件")
+                    engine.uploadVoice(displayName, referenceLanguage, transcript, bytes, url.trimEnd('/'), token)
                 }
-                // Refresh list so the new voice appears in the dropdown.
-                fetchGptVoices(url, token)
-            } catch (e: Exception) {
-                _gptVoicesError.value = e.message ?: "音色上传失败"
-            } finally {
-                _gptVoiceUploading.value = false
             }
+                .onSuccess { _voices.value = _voices.value.copy(uploading = false); fetchVoices(url, token) }
+                .onFailure { _voices.value = _voices.value.copy(uploading = false, error = it.message ?: "音色上传失败") }
         }
     }
 
-    /**
-     * DELETE /v1/voices/{voiceId} — removes a voice from the server.
-     * Refreshes the voice list on success and clears the selected voice if it was deleted.
-     */
-    fun deleteGptVoice(voiceId: String, url: String, token: String, onVoiceDeleted: () -> Unit) {
+    fun deleteVoice(voiceId: String, url: String, token: String) {
         viewModelScope.launch {
-            try {
-                withContext(Dispatchers.IO) {
-                    gptSoVitsEngine.deleteVoice(voiceId, url.trimEnd('/'), token)
+            runCatching { withContext(Dispatchers.IO) { engine.deleteVoice(voiceId, url.trimEnd('/'), token) } }
+                .onSuccess {
+                    if (tts.value.voiceId == voiceId) setVoiceId("")
+                    fetchVoices(url, token)
                 }
-                onVoiceDeleted()
-                fetchGptVoices(url, token)
-            } catch (e: Exception) {
-                _gptVoicesError.value = e.message ?: "删除音色失败"
-            }
+                .onFailure { _voices.value = _voices.value.copy(error = it.message ?: "删除音色失败") }
         }
     }
 
-    fun clearGptVoicesError() { _gptVoicesError.value = null }
-
-    // ── System TTS ───────────────────────────────────────────────────────────
-
-    fun updateAndroidLocale(locale: String) {
-        viewModelScope.launch {
-            settingsRepository.saveTtsConfig(ttsConfig.value.copy(androidLocale = locale))
-        }
-    }
-
-    // ── Speech rate ───────────────────────────────────────────────────────────
-
-    fun updateSpeechRate(rate: Float) {
-        viewModelScope.launch {
-            settingsRepository.saveTtsConfig(ttsConfig.value.copy(speechRate = rate))
-        }
-    }
-
-    // ── Translation ───────────────────────────────────────────────────────────
-
-    fun updateTranslationProvider(provider: TranslationProvider) {
-        viewModelScope.launch {
-            settingsRepository.saveReadingPreferences(
-                readingPrefs.value.copy(translationProvider = provider)
-            )
-        }
-    }
-
-    fun updateTranslationLanguage(lang: TranslationLanguage) {
-        viewModelScope.launch {
-            settingsRepository.saveReadingPreferences(
-                readingPrefs.value.copy(translationLanguage = lang)
-            )
-        }
-    }
-
-    // ── Display ───────────────────────────────────────────────────────────────
-
-    fun updateChunkSize(size: Int) {
-        viewModelScope.launch {
-            settingsRepository.saveReadingPreferences(readingPrefs.value.copy(chunkSize = size))
-        }
-    }
-
-    fun updateFontSize(size: Int) {
-        viewModelScope.launch {
-            settingsRepository.saveReadingPreferences(readingPrefs.value.copy(fontSize = size))
-        }
-    }
-
-    fun updateLineHeight(height: Float) {
-        viewModelScope.launch {
-            settingsRepository.saveReadingPreferences(readingPrefs.value.copy(lineHeightMultiplier = height))
-        }
-    }
-
-    fun updateReadingTheme(theme: ReadingTheme) {
-        viewModelScope.launch {
-            settingsRepository.saveReadingPreferences(readingPrefs.value.copy(readingTheme = theme))
-        }
-    }
+    fun dismissVoiceError() { _voices.value = _voices.value.copy(error = null) }
 
     // ── Storage ───────────────────────────────────────────────────────────────
 
-    fun clearAllDownloadedAudio() {
+    fun clearAllAudio() {
         viewModelScope.launch {
             _clearingAudio.value = true
             runCatching { audioRepository.clearAllAudio() }

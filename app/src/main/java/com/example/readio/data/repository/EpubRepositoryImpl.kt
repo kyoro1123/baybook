@@ -94,8 +94,9 @@ class EpubRepositoryImpl @Inject constructor(
                 ?: error("Book $bookId not found")
 
             val rawTexts = epubParser.parseChapterTexts(epubFileFor(bookId), chapterEntity.href)
-            val bookLanguage = Language.fromTag(bookEntity.language)
-            val result = TextChunker.chunk(rawTexts, chunkSize, bookLanguage)
+            // Metadata language is frequently missing or wrong; the text is authoritative.
+            val bookLanguage = Language.detect(rawTexts.take(3).joinToString(""))
+            val result = TextChunker.chunk(rawTexts, chunkSize, latin = bookLanguage == Language.EN)
 
             // O(n) reverse map: chunkIndex → first sentence index in that chunk.
             val firstSentByChunk = IntArray(result.chunkTexts.size) { -1 }

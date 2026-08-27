@@ -5,6 +5,7 @@ import android.os.Bundle
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import com.example.readio.domain.engine.RealtimeTtsEngine
+import com.example.readio.domain.model.Language
 import com.example.readio.domain.model.TtsConfig
 import com.example.readio.domain.model.TtsProvider
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -50,13 +51,14 @@ class AndroidTtsEngine @Inject constructor(
         withContext(Dispatchers.IO) {
             initDeferred.await()
             synthesizeMutex.withLock {
-                if (config.androidLocale != configuredVoice) {
-                    val locale = Locale.forLanguageTag(config.androidLocale)
+                val tag = if (config.language == Language.EN) "en-US" else "zh-CN"
+                if (tag != configuredVoice) {
+                    val locale = Locale.forLanguageTag(tag)
                     val result = tts.setLanguage(locale)
                     if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) {
-                        throw IOException("系统 TTS 不支持语言 '${config.androidLocale}'。请在系统设置中安装对应语言包。")
+                        throw IOException("系统 TTS 不支持 $tag，请在系统设置中安装对应语言包。")
                     }
-                    configuredVoice = config.androidLocale
+                    configuredVoice = tag
                 }
 
                 val tempFile = File.createTempFile("tts_", ".wav", context.cacheDir)

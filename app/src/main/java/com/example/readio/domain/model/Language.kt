@@ -1,30 +1,19 @@
 package com.example.readio.domain.model
 
-enum class Language {
-    ZH, EN, JA, KO, YUE, UNKNOWN;
+/** The only two languages Readio supports (decision D8). */
+enum class Language(val code: String) {
+    ZH("zh"),
+    EN("en");
 
     companion object {
-        fun fromTag(tag: String): Language = when {
-            tag.startsWith("yue") || tag == "zh-yue" -> YUE
-            tag.startsWith("zh")                     -> ZH
-            tag.startsWith("en")                     -> EN
-            tag.startsWith("ja")                     -> JA
-            tag.startsWith("ko")                     -> KO
-            else                                     -> UNKNOWN
-        }
-    }
-}
+        fun fromTag(tag: String): Language = if (tag.startsWith("zh")) ZH else EN
 
-/**
- * Maps an EPUB book language to the `text_language` code accepted by the
- * readio-tts server.  Falls back to "zh" for UNKNOWN so jobs always have
- * a valid language tag even when EPUB metadata is missing or unrecognised.
- */
-fun Language.toGptTextLang(): String = when (this) {
-    Language.ZH      -> "zh"
-    Language.EN      -> "en"
-    Language.JA      -> "ja"
-    Language.KO      -> "ko"
-    Language.YUE     -> "yue"
-    Language.UNKNOWN -> "zh"
+        /**
+         * Detect from the text itself rather than EPUB metadata, which is frequently
+         * missing or wrong. Latin when more than a third of sampled characters are
+         * ASCII letters.
+         */
+        fun detect(sample: String): Language =
+            if (sample.count { it in 'A'..'Z' || it in 'a'..'z' } > sample.length / 3) EN else ZH
+    }
 }

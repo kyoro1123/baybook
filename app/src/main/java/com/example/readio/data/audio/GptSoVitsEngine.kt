@@ -49,18 +49,18 @@ class GptSoVitsEngine @Inject constructor(
             return@flow
         }
 
-        val baseUrl = config.gptSoVitsUrl.trimEnd('/')
+        val baseUrl = config.serverUrl.trimEnd('/')
         if (baseUrl.isEmpty()) {
             emit(BatchSynthesisEvent.Failed(IOException("GPT-SoVITS 服务器地址未配置")))
             return@flow
         }
-        if (config.gptSoVitsVoice.isBlank()) {
+        if (config.voiceId.isBlank()) {
             emit(BatchSynthesisEvent.Failed(IOException("Voice ID 未配置，请在设置中选择音色")))
             return@flow
         }
 
-        val token    = config.gptSoVitsApiToken
-        val textLang = config.gptSoVitsTextLanguage.ifBlank { "zh" }
+        val token    = config.serverToken
+        val textLang = config.language.code
 
         val validSentences = sentences.filter { cleanForTts(it.text).isNotBlank() }
         if (validSentences.isEmpty()) {
@@ -70,7 +70,7 @@ class GptSoVitsEngine @Inject constructor(
 
         var jobId: String = loadTaskId(cacheDir) ?: run {
             emit(BatchSynthesisEvent.Progress(0, sentences.size, "提交合成任务…"))
-            submit(validSentences, baseUrl, config.gptSoVitsVoice, textLang, token, cacheDir).also {
+            submit(validSentences, baseUrl, config.voiceId, textLang, token, cacheDir).also {
                 saveTaskId(cacheDir, it)
                 Log.d(TAG, "Submitted job $it to $baseUrl")
             }
@@ -84,7 +84,7 @@ class GptSoVitsEngine @Inject constructor(
             try { deleteServerJob(jobId, baseUrl, token) } catch (ex: Exception) { }
             clearTaskId(cacheDir)
             emit(BatchSynthesisEvent.Progress(0, sentences.size, "提交合成任务…"))
-            jobId = submit(validSentences, baseUrl, config.gptSoVitsVoice, textLang, token, cacheDir).also {
+            jobId = submit(validSentences, baseUrl, config.voiceId, textLang, token, cacheDir).also {
                 saveTaskId(cacheDir, it)
                 Log.d(TAG, "Re-submitted fresh job $it")
             }
@@ -121,8 +121,8 @@ class GptSoVitsEngine @Inject constructor(
         loadTaskId(audioCache.chapterDir(chapterId, config.cacheKey))
 
     override fun clearChapter(chapterId: String, config: TtsConfig) {
-        val url   = config.gptSoVitsUrl.trimEnd('/')
-        val token = config.gptSoVitsApiToken
+        val url   = config.serverUrl.trimEnd('/')
+        val token = config.serverToken
         if (url.isNotEmpty()) {
             val cacheDir = audioCache.chapterDir(chapterId, config.cacheKey)
             val taskId   = loadTaskId(cacheDir)

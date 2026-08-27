@@ -1,6 +1,5 @@
 package com.example.readio.domain.service
 
-import com.example.readio.domain.model.Language
 
 /**
  * Result of chunking a chapter's raw paragraphs.
@@ -29,7 +28,7 @@ object TextChunker {
      * Sentence splitting respects paired brackets: 。！？ inside 「」『』""''（）()
      * are never used as split points, keeping quoted speech in one piece.
      */
-    fun chunk(rawTexts: List<String>, maxChars: Int, language: Language = Language.UNKNOWN): ChunkedText {
+    fun chunk(rawTexts: List<String>, maxChars: Int, latin: Boolean): ChunkedText {
         val filtered = rawTexts.filter { it.isNotBlank() }
         if (maxChars <= 0 || filtered.isEmpty()) {
             return ChunkedText(
@@ -38,7 +37,6 @@ object TextChunker {
                 sentenceToChunk = filtered.indices.toList()
             )
         }
-        val latin     = isLatin(language, filtered)
         val sentences = filtered.flatMap { splitSentences(it, latin) }
         return mergeSentences(sentences, maxChars, latin)
     }
@@ -51,22 +49,6 @@ object TextChunker {
     private val OPEN_BRACKETS  = setOf('「', '『', '“', '‘', '（', '(')
     private val CLOSE_BRACKETS = setOf('」', '』', '”', '’', '）', ')')
     private val COMMA_SET      = PunctuationTable.COMMA_DELIMITERS.toSet()
-
-    // ── Language detection ────────────────────────────────────────────────────
-
-    /**
-     * Heuristic: sample the first few paragraphs, count Latin letters.
-     * Latin if >1/3 of sampled characters are ASCII letters.
-     */
-    private fun isLatin(language: Language, rawTexts: List<String>): Boolean = when (language) {
-        Language.EN -> true
-        Language.ZH -> false
-        else -> {
-            // UNKNOWN / unsupported language: sample first few paragraphs.
-            val sample = rawTexts.take(3).joinToString("")
-            sample.count { it in 'A'..'Z' || it in 'a'..'z' } > sample.length / 3
-        }
-    }
 
     // ── Size measurement ─────────────────────────────────────────────────────
 

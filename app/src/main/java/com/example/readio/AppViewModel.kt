@@ -13,6 +13,6 @@ import javax.inject.Inject
 class AppViewModel @Inject constructor(
     settingsRepository: SettingsRepository
 ) : ViewModel() {
-    val readingPrefs = settingsRepository.observeReadingPreferences()
+    val readingPrefs = settingsRepository.reading
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ReadingPreferences())
 }

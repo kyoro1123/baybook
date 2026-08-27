@@ -23,14 +23,13 @@ import com.example.readio.domain.model.EpubBook
 import com.example.readio.domain.model.Language
 import com.example.readio.domain.model.TtsConfig
 import com.example.readio.domain.model.TtsProvider
-import com.example.readio.domain.model.toGptTextLang
 import com.example.readio.domain.model.ReadingPosition
 import com.example.readio.domain.model.ReadingPreferences
 import com.example.readio.domain.repository.ChapterAudioState
 import com.example.readio.domain.repository.EpubRepository
 import com.example.readio.domain.repository.ReadingProgressRepository
 import com.example.readio.domain.repository.SettingsRepository
-import com.example.readio.domain.repository.VocabularyRepository
+import com.example.readio.domain.translation.TranslationEngine
 import com.example.readio.domain.repository.AudioRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -95,7 +94,7 @@ class ReaderViewModel @Inject constructor(
     private val progressRepository: ReadingProgressRepository,
     private val settingsRepository: SettingsRepository,
     private val audioRepository: AudioRepository,
-    private val vocabularyRepository: VocabularyRepository,
+    private val translationEngine: TranslationEngine,
     private val downloadManager: AudioDownloadManager,
 ) : ViewModel() {
 
@@ -112,7 +111,7 @@ class ReaderViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(ReaderUiState())
     val uiState = _uiState.asStateFlow()
 
-    val readingPrefs = settingsRepository.observeReadingPreferences()
+    val readingPrefs = settingsRepository.reading
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ReadingPreferences())
 
     private var currentBook: EpubBook? = null
@@ -189,22 +188,8 @@ class ReaderViewModel @Inject constructor(
             _player.addListener(playerListener)
 
             // Apply speech rate from settings to ExoPlayer (no UI mirror needed — rate lives in settings).
-            settingsRepository.observeTtsConfig()
+            settingsRepository.tts
                 .onEach { config -> _player.setPlaybackSpeed(config.speechRate) }
-                .launchIn(viewModelScope)
-
-            // Discard stale audio and restart batch-status observation when provider/voice changes.
-            // speechRate changes are handled above via setPlaybackSpeed — no restart needed.
-            settingsRepository.observeTtsConfig()
-                .map { it.cacheKey }
-                .distinctUntilChanged()
-                .drop(1)   // skip initial emission — audio is not stale at startup
-                .onEach {
-                    stopAndClearAudio()
-                    // Re-seed batch status for the current chapter with the new config so the
-                    // player bar correctly reflects Downloaded/NotDownloaded for the new provider.
-                    _uiState.value.chapter?.let { startBatchStatusObservation(it) }
-                }
                 .launchIn(viewModelScope)
 
             readingPrefs
@@ -337,13 +322,15 @@ class ReaderViewModel @Inject constructor(
             showBatchStatusCard = false
         )}
         lookupJob = viewModelScope.launch {
-            val targetCode = readingPrefs.value.translationLanguage.code
+            // Only two languages exist, so the direction is fully determined by the book.
+            val source = chapter.language
+            val target = if (source == Language.EN) Language.ZH else Language.EN
             try {
-                val entry = vocabularyRepository.lookup(contextText, targetCode)
+                val result = translationEngine.translate(contextText, target.code, source.code)
                 _uiState.update { s ->
                     if (s.wordLookup?.word != contextText) return@update s
                     s.copy(wordLookup = s.wordLookup.copy(
-                        translation = entry?.definitions?.firstOrNull() ?: "—",
+                        translation = result ?: "—",
                         isLoading = false
                     ))
                 }
@@ -412,10 +399,9 @@ class ReaderViewModel @Inject constructor(
      * regardless of the global fallback setting.
      */
     private suspend fun effectiveTtsConfig(): TtsConfig {
-        val config = settingsRepository.getTtsConfig()
-        val lang = _uiState.value.chapter?.language ?: return config
-        if (lang == Language.UNKNOWN) return config
-        return config.copy(gptSoVitsTextLanguage = lang.toGptTextLang())
+        val config = settingsRepository.tts()
+        val language = _uiState.value.chapter?.language ?: return config
+        return config.copy(language = language)
     }
 
     private fun generateAndPlay() {
@@ -582,7 +568,7 @@ class ReaderViewModel @Inject constructor(
                 wordLookup = null,
             )
         }
-        val chunkSize = settingsRepository.getReadingPreferences().chunkSize
+        val chunkSize = settingsRepository.reading().chunkSize
         runCatching { epubRepository.loadChapter(position.bookId, position.chapterId, chunkSize) }
             .onSuccess { chapter ->
                 _uiState.update {

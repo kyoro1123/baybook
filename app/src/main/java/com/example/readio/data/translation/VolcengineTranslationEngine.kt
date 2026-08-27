@@ -45,9 +45,9 @@ class VolcengineTranslationEngine @Inject constructor(
      */
     override suspend fun translate(text: String, targetLang: String, sourceLang: String?): String? =
         withContext(Dispatchers.IO) {
-            val config = settingsRepository.getTtsConfig()
-            val appId     = config.volcAppId.trim()
-            val accessKey = config.volcAccessKey.trim()
+            val config = settingsRepository.translation()
+            val appId     = config.appId.trim()
+            val accessKey = config.accessKey.trim()
             if (appId.isEmpty() || accessKey.isEmpty()) return@withContext null
 
             val payload = JSONObject().apply {

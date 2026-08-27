@@ -6,11 +6,8 @@ import com.example.readio.domain.engine.BatchSynthesisEvent
 import com.example.readio.domain.engine.BatchTtsEngine
 import com.example.readio.domain.model.Chapter
 import com.example.readio.domain.model.ChapterAudioStatus
-import com.example.readio.domain.model.ChapterIndex
 import com.example.readio.domain.model.TtsConfig
 import com.example.readio.domain.model.TtsProvider
-import com.example.readio.domain.repository.EpubRepository
-import com.example.readio.domain.repository.SettingsRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -34,8 +31,6 @@ data class DownloadManagerState(
 @Singleton
 class AudioDownloadManager @Inject constructor(
     batchEngines: Set<@JvmSuppressWildcards BatchTtsEngine>,
-    private val epubRepository: EpubRepository,
-    private val settingsRepository: SettingsRepository,
     private val audioCache: AudioCache
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -54,22 +49,6 @@ class AudioDownloadManager @Inject constructor(
     private val chapterJobs = ConcurrentHashMap<String, kotlinx.coroutines.Job>()
 
     companion object { private const val TAG = "AudioDownloadManager" }
-
-    init {
-        // Cancel all in-flight downloads and clear cached statuses when the TTS
-        // provider or voice changes so the new config starts with a clean slate.
-        scope.launch {
-            settingsRepository.observeTtsConfig()
-                .map { it.cacheKey }
-                .distinctUntilChanged()
-                .drop(1)
-                .collect {
-                    chapterJobs.values.forEach { it.cancel() }
-                    chapterJobs.clear()
-                    _state.update { it.copy(statusMap = emptyMap()) }
-                }
-        }
-    }
 
     // ── Status checking ───────────────────────────────────────────────────────
 
