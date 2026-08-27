@@ -1,6 +1,6 @@
 package com.example.readio.data.epub
 
-import com.example.readio.domain.service.PunctuationTable
+import com.example.readio.domain.service.TextNormalizer
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import org.jsoup.nodes.Element
@@ -67,7 +67,7 @@ class EpubParser @Inject constructor() {
             doc.select("rt, rp, nav").remove()
 
             return extractTextBlocks(doc.body() ?: return emptyList())
-                .map    { PunctuationTable.normalize(it) }
+                .map    { TextNormalizer.normalize(it) }
                 .filter { it.isNotBlank() }
         }
     }

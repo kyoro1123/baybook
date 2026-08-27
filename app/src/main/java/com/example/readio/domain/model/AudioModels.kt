@@ -46,14 +46,13 @@ sealed class AudioSource {
 /**
  * Resolved audio for a chapter, ready for ExoPlayer.
  *
- * [sentenceToChunk] is the single bridge between audio time and display position:
- *   PerSentence — sentenceToChunk[playlistIndex + playlistOffset] = chunkIndex
- *   SingleFile  — sentenceToChunk[i] = timings[i].chunkIndex
+ * The bridge to the display is a single value: playlist index + [playlistOffset] is the
+ * sentence index for PerSentence, and timings map position to sentence for SingleFile.
+ * Which chunk that sentence appears in is derived from Grouping, never stored here.
  */
 data class ChapterAudio(
     val chapterId: String,
     val source: AudioSource,
-    val sentenceToChunk: List<Int>,
     val config: TtsConfig,
     /** Sentence index of playlist item 0; non-zero when synthesis starts mid-chapter. */
     val playlistOffset: Int = 0,

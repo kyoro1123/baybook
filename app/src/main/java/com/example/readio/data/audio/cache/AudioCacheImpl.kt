@@ -60,14 +60,12 @@ class AudioCacheImpl @Inject constructor(
                     put("sentenceIndex", t.sentenceIndex)
                     put("startMs",       t.startMs)
                     put("endMs",         t.endMs)
-                    put("chunkIndex",    t.chunkIndex)
                 })
             }
         }
         return JSONObject().apply {
             put("version",       m.version)
             put("format",        m.format.name)
-            put("sentenceCount", m.sentenceCount)
             put("audioFileName", m.audioFileName)
             put("timings",       timingsArr)
         }.toString()
@@ -76,7 +74,6 @@ class AudioCacheImpl @Inject constructor(
     private fun parseManifest(json: String): SynthesisManifest? = runCatching {
         val obj    = JSONObject(json)
         val format = AudioFormat.valueOf(obj.getString("format"))
-        val count  = obj.getInt("sentenceCount")
         val arr    = obj.getJSONArray("timings")
         val timings = List(arr.length()) { i ->
             val t = arr.getJSONObject(i)
@@ -84,15 +81,13 @@ class AudioCacheImpl @Inject constructor(
                 sentenceIndex = t.getInt("sentenceIndex"),
                 startMs       = t.getLong("startMs"),
                 endMs         = t.getLong("endMs"),
-                chunkIndex    = t.getInt("chunkIndex")
             )
         }
         SynthesisManifest(
-            version       = obj.optInt("version", 1),
+            version       = obj.optInt("version", 2),
             format        = format,
-            sentenceCount = count,
             timings       = timings,
-            audioFileName = obj.optString("audioFileName", "audio.mp3")
+            audioFileName = obj.optString("audioFileName", "")
         )
     }.getOrNull()
 

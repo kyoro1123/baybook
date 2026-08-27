@@ -2,6 +2,7 @@ package com.example.readio.data.repository
 
 import android.content.Context
 import android.net.Uri
+import com.example.readio.data.audio.cleanForTts
 import com.example.readio.data.db.dao.BookDao
 import com.example.readio.data.db.dao.ChapterIndexDao
 import com.example.readio.data.db.entity.BookEntity
@@ -9,12 +10,10 @@ import com.example.readio.data.db.entity.ChapterIndexEntity
 import com.example.readio.data.db.entity.toDomain
 import com.example.readio.data.epub.EpubParser
 import com.example.readio.domain.model.Chapter
-import com.example.readio.domain.model.Chunk
 import com.example.readio.domain.model.EpubBook
 import com.example.readio.domain.model.Language
-import com.example.readio.domain.model.Sentence
 import com.example.readio.domain.repository.EpubRepository
-import com.example.readio.domain.service.TextChunker
+import com.example.readio.domain.text.ChapterText
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -33,9 +32,14 @@ class EpubRepositoryImpl @Inject constructor(
     @ApplicationContext private val context: Context
 ) : EpubRepository {
 
-    // LRU cache keyed by "$chapterId|$chunkSize" — changing chunk size causes a cache miss
-    private val chapterCache = object : LinkedHashMap<String, Chapter>(4, 0.75f, true) {
-        override fun removeEldestEntry(eldest: Map.Entry<String, Chapter>) = size > 3
+    private class Parsed(val text: ChapterText, val language: Language)
+
+    /**
+     * Keyed by chapter alone, deliberately not by chunk size: grouping is derived, so
+     * changing the chunk size regroups in memory instead of re-parsing the EPUB.
+     */
+    private val cache = object : LinkedHashMap<String, Parsed>(4, 0.75f, true) {
+        override fun removeEldestEntry(eldest: Map.Entry<String, Parsed>) = size > 3
     }
 
     override fun observeBooks(): Flow<List<EpubBook>> =
@@ -47,7 +51,7 @@ class EpubRepositoryImpl @Inject constructor(
 
         context.contentResolver.openInputStream(sourceUri)
             ?.use { input -> destFile.outputStream().use { input.copyTo(it) } }
-            ?: error("Cannot open $sourceUri")
+            ?: error("无法读取所选文件")
 
         val metadata = epubParser.parseBookMetadata(destFile)
 
@@ -78,62 +82,35 @@ class EpubRepositoryImpl @Inject constructor(
     override suspend fun deleteBook(bookId: String) {
         epubFileFor(bookId).delete()
         bookDao.deleteById(bookId)
-        synchronized(chapterCache) {
-            chapterCache.keys.removeIf { it.startsWith("${bookId}_") }
-        }
+        synchronized(cache) { cache.keys.removeIf { it.startsWith("${bookId}_") } }
     }
 
     override suspend fun loadChapter(bookId: String, chapterId: String, chunkSize: Int): Chapter =
         withContext(Dispatchers.IO) {
-            val cacheKey = "$chapterId|$chunkSize"
-            synchronized(chapterCache) { chapterCache[cacheKey] }?.let { return@withContext it }
+            val entity = chapterIndexDao.getById(chapterId) ?: error("找不到章节 $chapterId")
+            val parsed = synchronized(cache) { cache[chapterId] }
+                ?: parse(bookId, entity.href).also { synchronized(cache) { cache[chapterId] = it } }
 
-            val chapterEntity = chapterIndexDao.getById(chapterId)
-                ?: error("Chapter $chapterId not found")
-            val bookEntity = bookDao.getById(bookId)
-                ?: error("Book $bookId not found")
-
-            val rawTexts = epubParser.parseChapterTexts(epubFileFor(bookId), chapterEntity.href)
-            // Metadata language is frequently missing or wrong; the text is authoritative.
-            val bookLanguage = Language.detect(rawTexts.take(3).joinToString(""))
-            val result = TextChunker.chunk(rawTexts, chunkSize, latin = bookLanguage == Language.EN)
-
-            // O(n) reverse map: chunkIndex → first sentence index in that chunk.
-            val firstSentByChunk = IntArray(result.chunkTexts.size) { -1 }
-            result.sentenceToChunk.forEachIndexed { si, ci ->
-                if (firstSentByChunk[ci] < 0) firstSentByChunk[ci] = si
-            }
-
-            val chunks = result.chunkTexts.mapIndexed { ci, text ->
-                Chunk(
-                    id = Chunk.buildId(chapterId, ci),
-                    chapterId = chapterId,
-                    indexInChapter = ci,
-                    text = text,
-                    firstSentenceIndex = firstSentByChunk[ci].coerceAtLeast(0)
-                )
-            }
-            val sentences = result.sentenceTexts.mapIndexed { si, text ->
-                Sentence(
-                    indexInChapter = si,
-                    text = text,
-                    chunkIndex = result.sentenceToChunk[si]
-                )
-            }
-
-            val chapter = Chapter(
+            Chapter(
                 id = chapterId,
                 bookId = bookId,
-                title = chapterEntity.title,
-                indexInBook = chapterEntity.indexInBook,
-                language = bookLanguage,
-                chunkSize = chunkSize,
-                chunks = chunks,
-                sentences = sentences
+                title = entity.title,
+                indexInBook = entity.indexInBook,
+                language = parsed.language,
+                text = parsed.text,
+                grouping = parsed.text.group(chunkSize),
             )
-            synchronized(chapterCache) { chapterCache[cacheKey] = chapter }
-            chapter
         }
+
+    private fun parse(bookId: String, href: String): Parsed {
+        val raw = epubParser.parseChapterTexts(epubFileFor(bookId), href)
+        // Drop paragraphs with nothing speakable (bare URLs, stray brackets) once, here,
+        // so every sentence downstream is both displayable and synthesisable.
+        val paragraphs = raw.filter { cleanForTts(it).isNotBlank() }
+        // Metadata language is frequently missing or wrong; the text itself is authoritative.
+        val language = Language.detect(paragraphs.take(3).joinToString(""))
+        return Parsed(ChapterText.of(paragraphs, latin = language == Language.EN), language)
+    }
 
     private fun epubFileFor(bookId: String): File {
         val dir = File(context.filesDir, "epubs").also { it.mkdirs() }

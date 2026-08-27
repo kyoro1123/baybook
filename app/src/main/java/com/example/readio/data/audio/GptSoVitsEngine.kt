@@ -8,7 +8,6 @@ import com.example.readio.domain.engine.BatchTtsEngine
 import com.example.readio.domain.engine.SentenceTiming
 import com.example.readio.domain.engine.SynthesisManifest
 import com.example.readio.domain.model.GptSoVitsVoice
-import com.example.readio.domain.model.Sentence
 import com.example.readio.domain.model.TtsConfig
 import com.example.readio.domain.model.TtsProvider
 import kotlinx.coroutines.Dispatchers
@@ -35,15 +34,14 @@ class GptSoVitsEngine @Inject constructor(
     override val provider: TtsProvider = TtsProvider.GPT_SO_VITS
 
     override fun synthesize(
-        sentences: List<Sentence>,
+        sentences: List<String>,
         config: TtsConfig,
         cacheDir: File
     ): Flow<BatchSynthesisEvent> = flow {
         if (sentences.isEmpty()) {
             audioCache.writeManifest(cacheDir, SynthesisManifest(
-                format        = AudioFormat.SINGLE_FILE,
-                sentenceCount = 0,
-                timings       = emptyList()
+                format  = AudioFormat.SINGLE_FILE,
+                timings = emptyList()
             ))
             emit(BatchSynthesisEvent.Complete)
             return@flow
@@ -62,7 +60,7 @@ class GptSoVitsEngine @Inject constructor(
         val token    = config.serverToken
         val textLang = config.language.code
 
-        val validSentences = sentences.filter { cleanForTts(it.text).isNotBlank() }
+        val validSentences = sentences.filter { cleanForTts(it).isNotBlank() }
         if (validSentences.isEmpty()) {
             emit(BatchSynthesisEvent.Failed(IOException("章节文本清理后为空")))
             return@flow
@@ -96,11 +94,10 @@ class GptSoVitsEngine @Inject constructor(
             val audioFile = File(cacheDir, "audio.wav")
             downloadAudio(jobId, baseUrl, token, audioFile)
             val serverManifest = downloadManifest(jobId, baseUrl, token)
-            val timings = mapTimings(serverManifest, validSentences)
+            val timings = mapTimings(serverManifest)
             audioCache.writeManifest(cacheDir, SynthesisManifest(
                 format        = AudioFormat.SINGLE_FILE,
                 audioFileName = "audio.wav",
-                sentenceCount = timings.size,
                 timings       = timings
             ))
             try { deleteServerJob(jobId, baseUrl, token) } catch (e: Exception) { }
@@ -190,15 +187,12 @@ class GptSoVitsEngine @Inject constructor(
     private fun clearTaskId(cacheDir: File) { File(cacheDir, "task.id").delete() }
 
     private fun submit(
-        sentences: List<Sentence>, baseUrl: String, voiceId: String,
+        sentences: List<String>, baseUrl: String, voiceId: String,
         textLanguage: String, token: String, cacheDir: File
     ): String {
         val sentArr = JSONArray().apply {
             sentences.forEachIndexed { idx, s ->
-                put(JSONObject().apply {
-                    put("id", idx.toString()); put("text", cleanForTts(s.text))
-                    put("paragraph_index", s.chunkIndex)
-                })
+                put(JSONObject().apply { put("id", idx.toString()); put("text", cleanForTts(s)) })
             }
         }
         val payload = JSONObject().apply {
@@ -259,7 +253,6 @@ class GptSoVitsEngine @Inject constructor(
                     id             = s.getString("id"),
                     beginMs        = s.getLong("begin_ms"),
                     endMs          = s.getLong("end_ms"),
-                    paragraphIndex = s.optInt("paragraph_index", 0),
                 )
             }
         } finally { conn.disconnect() }
@@ -296,15 +289,8 @@ class GptSoVitsEngine @Inject constructor(
         out.write("\r\n".toByteArray())
     }
 
-    private fun mapTimings(serverSentences: List<ServerSentence>, validSentences: List<Sentence>): List<SentenceTiming> =
-        serverSentences.mapIndexed { i, ss ->
-            // Server echoes back paragraph_index (= chunkIndex) that we sent in the submit payload.
-            // Fall back to positional lookup in case the server omits the field.
-            val chunkIdx = if (ss.paragraphIndex >= 0) ss.paragraphIndex
-                           else validSentences.getOrNull(i)?.chunkIndex
-                                ?: validSentences.lastOrNull()?.chunkIndex ?: 0
-            SentenceTiming(i, ss.beginMs, ss.endMs, chunkIdx)
-        }
+    private fun mapTimings(serverSentences: List<ServerSentence>): List<SentenceTiming> =
+        serverSentences.mapIndexed { i, ss -> SentenceTiming(i, ss.beginMs, ss.endMs) }
 
     private fun parseVoice(obj: JSONObject): GptSoVitsVoice = GptSoVitsVoice(
         id = obj.getString("voice_id"),
@@ -312,10 +298,5 @@ class GptSoVitsEngine @Inject constructor(
         referenceLanguage = obj.optString("reference_language", "zh"),
     )
 
-    private data class ServerSentence(
-        val id: String,
-        val beginMs: Long,
-        val endMs: Long,
-        val paragraphIndex: Int = 0,
-    )
+    private data class ServerSentence(val id: String, val beginMs: Long, val endMs: Long)
 }

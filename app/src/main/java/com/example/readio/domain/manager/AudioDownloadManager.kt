@@ -86,7 +86,7 @@ class AudioDownloadManager @Inject constructor(
         chapterJobs[id] = scope.launch {
             val engine = batchEngineMap[config.provider]
                 ?: run { setStatus(id, ChapterAudioStatus.Error("当前 TTS 模式不支持离线下载")); return@launch }
-            runSynthesis(chapter.sentences, id, engine, config)
+            runSynthesis(chapter.text.sentences(), id, engine, config)
         }
     }
 
@@ -117,7 +117,7 @@ class AudioDownloadManager @Inject constructor(
      * into [ChapterAudioStatus] updates.
      */
     private suspend fun runSynthesis(
-        sentences: List<com.example.readio.domain.model.Sentence>,
+        sentences: List<String>,
         chapterId: String,
         engine: BatchTtsEngine,
         config: TtsConfig

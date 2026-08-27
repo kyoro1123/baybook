@@ -8,17 +8,10 @@ import com.example.readio.domain.model.ReadingPosition
 data class ReadingProgressEntity(
     @PrimaryKey val bookId: String,
     val chapterId: String,
-    val indexInChapter: Int
+    /** Sentence index — stable across changes to the display chunk size. */
+    val sentenceIndex: Int,
 )
 
-fun ReadingProgressEntity.toDomain() = ReadingPosition(
-    bookId = bookId,
-    chapterId = chapterId,
-    indexInChapter = indexInChapter
-)
+fun ReadingProgressEntity.toDomain() = ReadingPosition(bookId, chapterId, sentenceIndex)
 
-fun ReadingPosition.toEntity() = ReadingProgressEntity(
-    bookId = bookId,
-    chapterId = chapterId,
-    indexInChapter = indexInChapter
-)
+fun ReadingPosition.toEntity() = ReadingProgressEntity(bookId, chapterId, sentenceIndex)

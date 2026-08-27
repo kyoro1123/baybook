@@ -1,6 +1,5 @@
 package com.example.readio.domain.engine
 
-import com.example.readio.domain.model.Sentence
 import com.example.readio.domain.model.TtsConfig
 import com.example.readio.domain.model.TtsProvider
 import kotlinx.coroutines.flow.Flow
@@ -19,7 +18,7 @@ interface BatchTtsEngine {
 
     val provider: TtsProvider
 
-    fun synthesize(sentences: List<Sentence>, config: TtsConfig, cacheDir: File): Flow<BatchSynthesisEvent>
+    fun synthesize(sentences: List<String>, config: TtsConfig, cacheDir: File): Flow<BatchSynthesisEvent>
 
     fun loadManifest(cacheDir: File): SynthesisManifest?
 

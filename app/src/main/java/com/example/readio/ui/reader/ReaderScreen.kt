@@ -3,6 +3,8 @@ package com.example.readio.ui.reader
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -31,8 +33,6 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.readio.domain.model.ChapterAudioStatus
 
-// ── Screen ────────────────────────────────────────────────────────────────────
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ReaderScreen(
@@ -44,56 +44,19 @@ fun ReaderScreen(
     val prefs by viewModel.readingPrefs.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
 
-    // Confirmation dialogs — shown on long-press of the player-bar button.
-    var showCancelDialog     by remember { mutableStateOf(false) }
-    var showDeleteDialog     by remember { mutableStateOf(false) }
-    var showClearErrorDialog by remember { mutableStateOf(false) }
+    var pendingConfirm by remember { mutableStateOf<Confirm?>(null) }
 
-    if (showCancelDialog) {
+    pendingConfirm?.let { confirm ->
         AlertDialog(
-            onDismissRequest = { showCancelDialog = false },
-            title   = { Text("取消合成？") },
-            text    = { Text("正在进行的合成任务将被取消，服务器任务记录也会被清除。") },
+            onDismissRequest = { pendingConfirm = null },
+            title = { Text(confirm.title) },
+            text = { Text(confirm.body) },
             confirmButton = {
-                TextButton(onClick = { showCancelDialog = false; viewModel.onClearChapterAudio() }) {
-                    Text("取消任务", color = MaterialTheme.colorScheme.error)
+                TextButton(onClick = { pendingConfirm = null; viewModel.onClearChapterAudio() }) {
+                    Text(confirm.action, color = MaterialTheme.colorScheme.error)
                 }
             },
-            dismissButton = {
-                TextButton(onClick = { showCancelDialog = false }) { Text("保留") }
-            }
-        )
-    }
-
-    if (showDeleteDialog) {
-        AlertDialog(
-            onDismissRequest = { showDeleteDialog = false },
-            title   = { Text("删除音频？") },
-            text    = { Text("「${state.chapterTitle}」的缓存音频将被删除，下次播放需重新合成。") },
-            confirmButton = {
-                TextButton(onClick = { showDeleteDialog = false; viewModel.onClearChapterAudio() }) {
-                    Text("删除", color = MaterialTheme.colorScheme.error)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDeleteDialog = false }) { Text("取消") }
-            }
-        )
-    }
-
-    if (showClearErrorDialog) {
-        AlertDialog(
-            onDismissRequest = { showClearErrorDialog = false },
-            title   = { Text("清除失败记录？") },
-            text    = { Text("将删除本地失败记录及服务器任务，之后可重新提交合成。") },
-            confirmButton = {
-                TextButton(onClick = { showClearErrorDialog = false; viewModel.onClearChapterAudio() }) {
-                    Text("清除", color = MaterialTheme.colorScheme.error)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showClearErrorDialog = false }) { Text("取消") }
-            }
+            dismissButton = { TextButton(onClick = { pendingConfirm = null }) { Text("取消") } }
         )
     }
 
@@ -104,10 +67,10 @@ fun ReaderScreen(
         }
     }
 
-    val chapterProgress by remember(state.currentChunkIndex, state.chapter) {
+    val progress by remember(state.playbackSentence, state.chapter) {
         derivedStateOf {
-            val total = (state.chapter?.chunks?.size ?: 1) - 1
-            if (total > 0) state.currentChunkIndex.toFloat() / total else 0f
+            val total = state.chapter?.text?.sentenceCount ?: 0
+            if (total > 1) state.playbackSentence.toFloat() / (total - 1) else 0f
         }
     }
 
@@ -122,7 +85,9 @@ fun ReaderScreen(
                             Text(
                                 state.chapterTitle,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
@@ -142,155 +107,185 @@ fun ReaderScreen(
         bottomBar = {
             Column {
                 LinearProgressIndicator(
-                    progress     = { chapterProgress },
-                    modifier     = Modifier.fillMaxWidth().height(2.dp),
-                    color        = MaterialTheme.colorScheme.primary,
-                    trackColor   = MaterialTheme.colorScheme.surfaceVariant
+                    progress = { progress },
+                    modifier = Modifier.fillMaxWidth().height(2.dp),
+                    color = MaterialTheme.colorScheme.primary,
+                    trackColor = MaterialTheme.colorScheme.surfaceVariant
                 )
                 PlayerBar(
-                    isPlaying        = state.isPlaying,
-                    audioGenerating  = state.audioGenerating,
-                    audioProgress    = state.audioProgress,
-                    batchAudioStatus = state.batchAudioStatus,
-                    onPlayPause      = viewModel::onPlayPause,
-                    onCacheChapter   = viewModel::onCacheChapter,
-                    onShowStatus     = viewModel::onShowBatchStatusCard,
-                    onLongPressCache = { showCancelDialog = true },
-                    onLongPressPlay  = { showDeleteDialog = true },
-                    onLongPressError = { showClearErrorDialog = true },
+                    isPlaying = state.isPlaying,
+                    generating = state.audioGenerating,
+                    generationProgress = state.audioProgress,
+                    batchStatus = state.batchStatus,
+                    onPlayPause = viewModel::onPlayPause,
+                    onCacheChapter = viewModel::onCacheChapter,
+                    onShowStatus = viewModel::onShowStatusCard,
+                    onLongPress = { pendingConfirm = it },
                 )
             }
         }
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
+            val chapter = state.chapter
             when {
-                state.isLoading     -> CircularProgressIndicator(Modifier.align(Alignment.Center))
+                state.isLoading -> CircularProgressIndicator(Modifier.align(Alignment.Center))
                 state.error != null -> Text(
-                    text     = state.error!!,
-                    color    = MaterialTheme.colorScheme.error,
+                    text = state.error ?: "",
+                    color = MaterialTheme.colorScheme.error,
                     modifier = Modifier.align(Alignment.Center)
                 )
-                else -> ChunkWheel(
-                    chunks               = state.chapter?.chunks ?: emptyList(),
-                    currentIndex         = state.currentChunkIndex,
-                    onCenterChanged      = viewModel::onChunkTap,
-                    fontSize             = prefs.fontSize.sp,
+                chapter != null -> ChunkWheel(
+                    chunkCount = chapter.grouping.chunkCount,
+                    chunkText = { chapter.grouping.chunkText(it) },
+                    playbackChunk = state.playbackChunk,
+                    spoken = if (state.isPlaying) {
+                        SpokenSentence(state.playbackChunk, chapter.grouping.highlightRange(state.playbackSentence))
+                    } else null,
+                    following = state.following,
+                    onUserScroll = viewModel::onUserScroll,
+                    onChunkTap = viewModel::onChunkTap,
+                    fontSize = prefs.fontSize.sp,
                     lineHeightMultiplier = prefs.lineHeightMultiplier,
-                    onTranslateTap       = viewModel::onTranslateTap,
-                    onScrollStarted      = viewModel::onScrollStarted,
-                    isScrollEnabled      = !state.audioGenerating,
-                    modifier             = Modifier.fillMaxSize()
+                    modifier = Modifier.fillMaxSize()
                 )
             }
 
-            // Translation card — slides down from the top bar. Dismissed by tapping.
+            // Browsing never stops playback; this offers the way back instead.
             AnimatedVisibility(
-                visible  = state.wordLookup != null,
-                enter    = slideInVertically { -it } + fadeIn(),
-                exit     = slideOutVertically { -it } + fadeOut(),
-                modifier = Modifier.align(Alignment.TopCenter)
+                visible = !state.following && state.chapter != null,
+                enter = scaleIn(initialScale = 0.85f) + fadeIn(),
+                exit = scaleOut(targetScale = 0.85f) + fadeOut(),
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp)
             ) {
-                WordLookupCard(state.wordLookup ?: return@AnimatedVisibility, viewModel::dismissWordLookup)
+                FollowPill(onClick = viewModel::onFollowAgain)
             }
 
-            // Batch status card — same visual slot as the translation card.
-            // Shown when the user taps the cache/hourglass/progress button.
             AnimatedVisibility(
-                visible  = state.showBatchStatusCard && state.batchAudioStatus != null,
-                enter    = slideInVertically { -it } + fadeIn(),
-                exit     = slideOutVertically { -it } + fadeOut(),
+                visible = state.translation != null,
+                enter = slideInVertically { it } + fadeIn(),
+                exit = slideOutVertically { it } + fadeOut(),
+                modifier = Modifier.align(Alignment.BottomCenter)
+            ) {
+                state.translation?.let { TranslationCard(it, viewModel::dismissTranslation) }
+            }
+
+            AnimatedVisibility(
+                visible = state.showStatusCard && state.batchStatus != null,
+                enter = slideInVertically { -it } + fadeIn(),
+                exit = slideOutVertically { -it } + fadeOut(),
                 modifier = Modifier.align(Alignment.TopCenter)
             ) {
-                BatchStatusCard(state.batchAudioStatus ?: return@AnimatedVisibility, viewModel::dismissBatchStatusCard)
+                state.batchStatus?.let { StatusCard(it, viewModel::dismissStatusCard) }
             }
         }
     }
 }
 
-// ── Translation card ──────────────────────────────────────────────────────────
+private data class Confirm(val title: String, val body: String, val action: String)
 
 @Composable
-private fun WordLookupCard(lookup: WordLookup, onDismiss: () -> Unit) {
+private fun FollowPill(onClick: () -> Unit) {
     Surface(
-        tonalElevation   = 8.dp,
-        shadowElevation  = 4.dp,
+        onClick = onClick,
+        shape = MaterialTheme.shapes.extraLarge,
+        color = MaterialTheme.colorScheme.primary,
+        contentColor = MaterialTheme.colorScheme.onPrimary,
+        shadowElevation = 6.dp,
+    ) {
+        Text(
+            "回到播放位置",
+            style = MaterialTheme.typography.labelLarge,
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp)
+        )
+    }
+}
+
+@Composable
+private fun TranslationCard(state: TranslationState, onDismiss: () -> Unit) {
+    Surface(
+        tonalElevation = 8.dp,
+        shadowElevation = 4.dp,
         modifier = Modifier
             .fillMaxWidth()
             .clickable(
-                indication            = null,
-                interactionSource     = remember { MutableInteractionSource() },
-                onClick               = onDismiss
+                indication = null,
+                interactionSource = remember { MutableInteractionSource() },
+                onClick = onDismiss
             )
     ) {
         Column(
             modifier = Modifier
                 .padding(horizontal = 20.dp, vertical = 14.dp)
-                .heightIn(max = 200.dp)
+                .heightIn(max = 220.dp)
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Text(
-                text      = lookup.word,
-                style     = MaterialTheme.typography.bodySmall,
-                color     = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines  = 2,
-                overflow  = TextOverflow.Ellipsis
+                text = state.source,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis
             )
             when {
-                lookup.isLoading -> Row(
-                    verticalAlignment       = Alignment.CenterVertically,
-                    horizontalArrangement   = Arrangement.spacedBy(8.dp)
+                state.loading -> Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 1.5.dp)
-                    Text("翻译中…", style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 1.5.dp)
+                    Text(
+                        "翻译中…",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
-                lookup.error != null -> Text(
-                    "翻译失败", style = MaterialTheme.typography.bodyMedium,
+
+                state.failed -> Text(
+                    "翻译失败，请检查网络后重试",
+                    style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.error
                 )
-                lookup.translation != null -> Text(lookup.translation, style = MaterialTheme.typography.bodyMedium)
+
+                else -> Text(state.translated ?: "", style = MaterialTheme.typography.bodyMedium)
             }
         }
     }
 }
 
-// ── Batch status card ─────────────────────────────────────────────────────────
-
 @Composable
-private fun BatchStatusCard(status: ChapterAudioStatus, onDismiss: () -> Unit) {
+private fun StatusCard(status: ChapterAudioStatus, onDismiss: () -> Unit) {
     Surface(
-        tonalElevation   = 8.dp,
-        shadowElevation  = 4.dp,
+        tonalElevation = 8.dp,
+        shadowElevation = 4.dp,
         modifier = Modifier
             .fillMaxWidth()
             .clickable(
-                indication        = null,
+                indication = null,
                 interactionSource = remember { MutableInteractionSource() },
-                onClick           = onDismiss
+                onClick = onDismiss
             )
     ) {
         Row(
-            modifier              = Modifier
-                .padding(horizontal = 20.dp, vertical = 14.dp)
-                .heightIn(max = 200.dp)
-                .verticalScroll(rememberScrollState()),
-            verticalAlignment     = Alignment.CenterVertically,
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             when (status) {
                 is ChapterAudioStatus.Downloading -> {
-                    val det = status.progress in 0.01f..0.99f
-                    if (det) {
-                        CircularProgressIndicator(progress = { status.progress },
-                            modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                    val determinate = status.progress in 0.01f..0.99f
+                    if (determinate) {
+                        CircularProgressIndicator(
+                            progress = { status.progress },
+                            modifier = Modifier.size(20.dp),
+                            strokeWidth = 2.dp
+                        )
                     } else {
-                        CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                        CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
                     }
                     Column {
                         Text(
-                            text  = status.label.ifBlank {
-                                if (det) "下载中 ${(status.progress * 100).toInt()}%" else "处理中…"
+                            status.label.ifBlank {
+                                if (determinate) "合成中 ${(status.progress * 100).toInt()}%" else "处理中…"
                             },
                             style = MaterialTheme.typography.bodyMedium
                         )
@@ -301,177 +296,158 @@ private fun BatchStatusCard(status: ChapterAudioStatus, onDismiss: () -> Unit) {
                         )
                     }
                 }
+
                 is ChapterAudioStatus.HasTaskId -> {
-                    CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                    CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
                     Column {
-                        Text("任务合成中，服务器正在处理…", style = MaterialTheme.typography.bodyMedium)
-                        Text("再次点击沙漏图标查询最新状态",
+                        Text("服务器正在合成…", style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            "再次点击沙漏查询最新状态",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
+
                 is ChapterAudioStatus.Error -> {
-                    Icon(Icons.Default.Warning, contentDescription = null,
-                        tint     = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.size(20.dp))
+                    Icon(
+                        Icons.Default.Warning,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.size(20.dp)
+                    )
                     Text(
                         "合成失败：${status.message}",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.error,
+                        color = MaterialTheme.colorScheme.error
                     )
                 }
-                else -> { /* card is not shown for other states */ }
+
+                else -> Unit
             }
         }
     }
 }
 
-// ── Player bar ────────────────────────────────────────────────────────────────
-
 /**
- * Unified bottom player control. Renders a single icon-button whose appearance and
- * behaviour depend on the current [batchAudioStatus]:
- *
- * - **null** (realtime TTS): classic play ↔ pause (or progress ring during synthesis).
- * - **NotDownloaded**: cloud-download button — tap to cache.
- * - **Error**: cloud-download button (error tint) — tap to retry, long-press to clear failed task.
- * - **HasTaskId**: hourglass — tap to re-poll, long-press to cancel.
- * - **Downloading**: progress ring — tap to show status card, long-press to cancel.
- * - **Downloaded**: play ↔ pause — long-press to delete cached audio.
+ * One button whose meaning follows the chapter's audio state: play/pause once audio
+ * exists, download when it does not, progress while it is being made.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun PlayerBar(
-    isPlaying:        Boolean,
-    audioGenerating:  Boolean,
-    audioProgress:    Float,
-    batchAudioStatus: ChapterAudioStatus?,
-    onPlayPause:      () -> Unit,
-    onCacheChapter:   () -> Unit,
-    onShowStatus:     () -> Unit,
-    onLongPressCache: () -> Unit,
-    onLongPressPlay:  () -> Unit,
-    onLongPressError: () -> Unit,
+    isPlaying: Boolean,
+    generating: Boolean,
+    generationProgress: Float,
+    batchStatus: ChapterAudioStatus?,
+    onPlayPause: () -> Unit,
+    onCacheChapter: () -> Unit,
+    onShowStatus: () -> Unit,
+    onLongPress: (Confirm) -> Unit,
 ) {
     BottomAppBar(contentPadding = PaddingValues(horizontal = 4.dp)) {
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
             Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-                when (batchAudioStatus) {
-                    // ── Realtime or no batch status ───────────────────────────
-                    null, ChapterAudioStatus.NotApplicable -> RealtimeButton(
-                        isPlaying, audioGenerating, audioProgress, onPlayPause
-                    )
-
-                    // ── Not cached ────────────────────────────────────────────
-                    ChapterAudioStatus.NotDownloaded -> {
-                        IconButton(onClick = onCacheChapter, modifier = Modifier.size(48.dp)) {
-                            Icon(
-                                Icons.Default.CloudDownload,
-                                contentDescription = "缓存章节音频",
-                                modifier = Modifier.size(30.dp),
-                                tint     = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                when (batchStatus) {
+                    null, ChapterAudioStatus.NotApplicable ->
+                        if (generating) {
+                            GenerationRing(generationProgress)
+                        } else {
+                            IconButton(onClick = onPlayPause) { PlayPauseIcon(isPlaying) }
                         }
-                    }
 
-                    // ── Synthesis failed — tap to retry, long-press to clear ──
-                    is ChapterAudioStatus.Error -> CombinedButton(
-                        onClick     = onCacheChapter,
-                        onLongClick = onLongPressError
+                    ChapterAudioStatus.NotDownloaded -> IconButton(
+                        onClick = onCacheChapter,
+                        modifier = Modifier.size(48.dp)
                     ) {
                         Icon(
                             Icons.Default.CloudDownload,
-                            contentDescription = "重试合成，长按清除失败任务",
+                            contentDescription = "合成本章音频",
                             modifier = Modifier.size(30.dp),
-                            tint     = MaterialTheme.colorScheme.error
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
 
-                    // ── Pending server result ─────────────────────────────────
-                    is ChapterAudioStatus.HasTaskId -> CombinedButton(
-                        onClick     = onCacheChapter,
-                        onLongClick = onLongPressCache
-                    ) {
-                        Icon(Icons.Default.HourglassEmpty,
-                            contentDescription = "合成中，点击查询状态",
-                            modifier = Modifier.size(28.dp),
-                            tint     = MaterialTheme.colorScheme.primary)
-                    }
-
-                    // ── Actively downloading ──────────────────────────────────
-                    is ChapterAudioStatus.Downloading -> CombinedButton(
-                        onClick     = onShowStatus,
-                        onLongClick = onLongPressCache
-                    ) {
-                        val p = batchAudioStatus.progress
-                        if (p in 0.01f..0.99f) {
-                            CircularProgressIndicator(
-                                progress = { p }, modifier = Modifier.size(36.dp), strokeWidth = 3.dp)
-                            Text("${(p * 100).toInt()}%", style = MaterialTheme.typography.labelSmall)
-                        } else {
-                            CircularProgressIndicator(modifier = Modifier.size(36.dp), strokeWidth = 3.dp)
+                    is ChapterAudioStatus.Error -> HoldableButton(
+                        onClick = onCacheChapter,
+                        onLongClick = {
+                            onLongPress(Confirm("清除失败记录？", "将删除本地失败记录及服务器任务，之后可重新合成。", "清除"))
                         }
-                    }
-
-                    // ── Cached — play / pause ─────────────────────────────────
-                    ChapterAudioStatus.Downloaded -> CombinedButton(
-                        onClick     = onPlayPause,
-                        onLongClick = onLongPressPlay
                     ) {
                         Icon(
-                            imageVector        = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                            contentDescription = if (isPlaying) "暂停" else "播放",
-                            modifier           = Modifier.size(32.dp)
+                            Icons.Default.CloudDownload,
+                            contentDescription = "重试合成，长按清除失败记录",
+                            modifier = Modifier.size(30.dp),
+                            tint = MaterialTheme.colorScheme.error
                         )
                     }
+
+                    is ChapterAudioStatus.HasTaskId -> HoldableButton(
+                        onClick = onCacheChapter,
+                        onLongClick = {
+                            onLongPress(Confirm("取消合成？", "正在进行的合成任务将被取消，服务器任务记录也会被清除。", "取消任务"))
+                        }
+                    ) {
+                        Icon(
+                            Icons.Default.HourglassEmpty,
+                            contentDescription = "合成中，点击查询状态",
+                            modifier = Modifier.size(28.dp),
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
+
+                    is ChapterAudioStatus.Downloading -> HoldableButton(
+                        onClick = onShowStatus,
+                        onLongClick = {
+                            onLongPress(Confirm("取消合成？", "正在进行的合成任务将被取消，服务器任务记录也会被清除。", "取消任务"))
+                        }
+                    ) { GenerationRing(batchStatus.progress) }
+
+                    ChapterAudioStatus.Downloaded -> HoldableButton(
+                        onClick = onPlayPause,
+                        onLongClick = {
+                            onLongPress(Confirm("删除音频？", "本章缓存音频将被删除，下次播放需重新合成。", "删除"))
+                        }
+                    ) { PlayPauseIcon(isPlaying) }
                 }
             }
         }
     }
 }
 
-/** Realtime TTS button: synthesis progress ring → play/pause. */
 @Composable
-private fun RealtimeButton(
-    isPlaying: Boolean,
-    audioGenerating: Boolean,
-    audioProgress: Float,
-    onPlayPause: () -> Unit,
-) {
-    if (audioGenerating) {
+private fun PlayPauseIcon(isPlaying: Boolean) {
+    Icon(
+        imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+        contentDescription = if (isPlaying) "暂停" else "播放",
+        modifier = Modifier.size(32.dp)
+    )
+}
+
+@Composable
+private fun GenerationRing(progress: Float) {
+    if (progress in 0.01f..0.99f) {
         CircularProgressIndicator(
-            progress   = { audioProgress },
-            modifier   = Modifier.size(40.dp),
+            progress = { progress },
+            modifier = Modifier.size(36.dp),
             strokeWidth = 3.dp
         )
-        if (audioProgress > 0.01f) {
-            Text("${(audioProgress * 100).toInt()}%", style = MaterialTheme.typography.labelSmall)
-        }
+        Text("${(progress * 100).toInt()}%", style = MaterialTheme.typography.labelSmall)
     } else {
-        IconButton(onClick = onPlayPause) {
-            Icon(
-                imageVector        = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                contentDescription = if (isPlaying) "暂停" else "播放",
-                modifier           = Modifier.size(32.dp)
-            )
-        }
+        CircularProgressIndicator(Modifier.size(36.dp), strokeWidth = 3.dp)
     }
 }
 
-/** Tap + long-press wrapper that fills the 48 dp hit-target. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun CombinedButton(
-    onClick:     () -> Unit,
+private fun HoldableButton(
+    onClick: () -> Unit,
     onLongClick: () -> Unit,
-    content:     @Composable BoxScope.() -> Unit,
+    content: @Composable BoxScope.() -> Unit,
 ) {
     Box(
-        modifier          = Modifier.size(48.dp).combinedClickable(
-            onClick     = onClick,
-            onLongClick = onLongClick
-        ),
-        contentAlignment  = Alignment.Center,
-        content           = content
+        modifier = Modifier.size(48.dp).combinedClickable(onClick = onClick, onLongClick = onLongClick),
+        contentAlignment = Alignment.Center,
+        content = content
     )
 }

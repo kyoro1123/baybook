@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 3,
-    "identityHash": "94d3dbf884bc006430e483bb58e0142f",
+    "identityHash": "7f57018696aa75b8ba0490d9bd65c420",
     "entities": [
       {
         "tableName": "books",
@@ -118,7 +118,7 @@
       },
       {
         "tableName": "reading_progress",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`bookId` TEXT NOT NULL, `chapterId` TEXT NOT NULL, `indexInChapter` INTEGER NOT NULL, PRIMARY KEY(`bookId`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`bookId` TEXT NOT NULL, `chapterId` TEXT NOT NULL, `sentenceIndex` INTEGER NOT NULL, PRIMARY KEY(`bookId`))",
         "fields": [
           {
             "fieldPath": "bookId",
@@ -133,8 +133,8 @@
             "notNull": true
           },
           {
-            "fieldPath": "indexInChapter",
-            "columnName": "indexInChapter",
+            "fieldPath": "sentenceIndex",
+            "columnName": "sentenceIndex",
             "affinity": "INTEGER",
             "notNull": true
           }
@@ -149,7 +149,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '94d3dbf884bc006430e483bb58e0142f')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '7f57018696aa75b8ba0490d9bd65c420')"
     ]
   }
 }

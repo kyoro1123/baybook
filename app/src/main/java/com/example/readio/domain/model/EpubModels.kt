@@ -1,5 +1,8 @@
 package com.example.readio.domain.model
 
+import com.example.readio.domain.text.ChapterText
+import com.example.readio.domain.text.Grouping
+
 data class EpubBook(
     val id: String,
     val title: String,
@@ -26,40 +29,15 @@ data class Chapter(
     val title: String,
     val indexInBook: Int,
     val language: Language,
-    val chunkSize: Int,
-    val chunks: List<Chunk>,
-    /** Synthesis atoms — one audio file per sentence. Sentence index = ExoPlayer playlist index. */
-    val sentences: List<Sentence>
-) {
-    val chunkCount: Int get() = chunks.size
-    fun chunkAt(index: Int): Chunk? = chunks.getOrNull(index)
-}
-
-/** Display unit: one wheel item. May span multiple [Sentence]s. */
-data class Chunk(
-    val id: String,
-    val chapterId: String,
-    val indexInChapter: Int,
-    val text: String,
-    /** ExoPlayer playlist index of the first sentence inside this chunk — used for seekTo. */
-    val firstSentenceIndex: Int
-) {
-    companion object {
-        fun buildId(chapterId: String, index: Int) = "${chapterId}_$index"
-    }
-}
-
-/** Synthesis atom: maps to one audio file (= one ExoPlayer playlist item). */
-data class Sentence(
-    /** Index in the chapter's sentence list — equals the ExoPlayer playlist index. */
-    val indexInChapter: Int,
-    val text: String,
-    /** Which [Chunk] this sentence belongs to — used for display sync. */
-    val chunkIndex: Int
+    /** Sentences — the synthesis, sync and progress unit. */
+    val text: ChapterText,
+    /** Display grouping over [text]; derived from the chunk-size preference. */
+    val grouping: Grouping,
 )
 
+/** Reading position is a sentence, not a chunk: chunks move when the user resizes them. */
 data class ReadingPosition(
     val bookId: String,
     val chapterId: String,
-    val indexInChapter: Int
+    val sentenceIndex: Int,
 )
