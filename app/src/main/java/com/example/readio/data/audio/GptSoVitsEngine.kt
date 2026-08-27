@@ -120,14 +120,6 @@ class GptSoVitsEngine @Inject constructor(
     override fun pendingTaskId(chapterId: String, config: TtsConfig): String? =
         loadTaskId(audioCache.chapterDir(chapterId, config.cacheKey))
 
-    override fun importTaskId(chapterId: String, taskId: String, config: TtsConfig) {
-        saveTaskId(audioCache.chapterDir(chapterId, config.cacheKey), taskId)
-    }
-
-    override fun clearChapter(chapterId: String) {
-        audioCache.clearChapter(chapterId)
-    }
-
     override fun clearChapter(chapterId: String, config: TtsConfig) {
         val url   = config.gptSoVitsUrl.trimEnd('/')
         val token = config.gptSoVitsApiToken

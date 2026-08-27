@@ -45,28 +45,6 @@ data class TtsConfig(
     /** True when the active TTS provider supports batch pre-download. */
     val isBatchProvider: Boolean
         get() = provider == TtsProvider.VOLCENGINE || provider == TtsProvider.GPT_SO_VITS
-
-    /**
-     * Returns a copy of this config with [provider] and [voiceId] applied as a per-book override.
-     * [provider] null → returns this unchanged.
-     * Maps [voiceId] to the correct field based on provider.
-     */
-    fun applyBookOverride(provider: TtsProvider?, voiceId: String?): TtsConfig {
-        if (provider == null) return this
-        return copy(
-            provider      = provider,
-            // Empty voiceId means "use global default" — don't overwrite with blank.
-            androidLocale    = if (provider == TtsProvider.LOCAL_ANDROID)
-                                   voiceId?.takeIf { it.isNotEmpty() } ?: androidLocale
-                               else androidLocale,
-            volcSpeaker      = if (provider == TtsProvider.VOLCENGINE)
-                                   voiceId?.takeIf { it.isNotEmpty() } ?: volcSpeaker
-                               else volcSpeaker,
-            gptSoVitsVoice   = if (provider == TtsProvider.GPT_SO_VITS)
-                                   voiceId?.takeIf { it.isNotEmpty() } ?: gptSoVitsVoice
-                               else gptSoVitsVoice,
-        )
-    }
 }
 
 sealed class AudioSource {

@@ -2,7 +2,6 @@ package com.example.readio.di
 
 import com.example.readio.data.audio.AndroidTtsEngine
 import com.example.readio.data.audio.GptSoVitsEngine
-import com.example.readio.data.audio.VolcengineEngine
 import com.example.readio.domain.engine.BatchTtsEngine
 import com.example.readio.domain.engine.RealtimeTtsEngine
 import dagger.Binds
@@ -25,13 +24,6 @@ abstract class TtsEngineModule {
 
     // ── Batch engines ─────────────────────────────────────────────────────────
     // Pre-synthesize entire chapters; write SynthesisManifest to AudioCache.
-
-    /**
-     * Volcengine 精品长文本 v1 async API — cloud only.
-     * Submit text blob → query → download MP3.
-     */
-    @Binds @Singleton @IntoSet
-    abstract fun bindVolcengineEngine(impl: VolcengineEngine): BatchTtsEngine
 
     /**
      * GPT-SoVITS local GPU inference server — readio-tts API, no auth.

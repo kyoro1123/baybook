@@ -1,0 +1,529 @@
+<title>Readio 2.0 主参考</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&family=Noto+Serif+SC:wght@600&display=swap">
+
+<style>
+:root {
+  --ground:#F5F4F8; --surface:#FFFFFF; --surface-2:#EEECF3;
+  --line:#DDDAE5; --line-soft:#E8E5EE;
+  --ink:#1A1922; --ink-2:#4C4959; --ink-3:#7A7689;
+  --accent:#A6742A; --accent-ink:#8A5F1E; --accent-wash:#F6EEDD;
+  --crit:#B23E27; --crit-wash:#F9E9E4;
+  --warn:#96701F; --warn-wash:#F7EFDC;
+  --good:#2F7561; --good-wash:#E3F0EB;
+  --serif:"Fraunces","Noto Serif SC",Georgia,"Songti SC",serif;
+  --sans:"IBM Plex Sans",-apple-system,"PingFang SC","Microsoft YaHei","Hiragino Sans GB",sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,"Cascadia Mono",Consolas,monospace;
+  --measure:70ch;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --ground:#131218; --surface:#1B1A22; --surface-2:#23212C;
+    --line:#322F3D; --line-soft:#292734;
+    --ink:#E9E6F0; --ink-2:#B3AEC1; --ink-3:#837E93;
+    --accent:#DFA94F; --accent-ink:#EBBE6E; --accent-wash:#2A2318;
+    --crit:#E28368; --crit-wash:#2E1D18;
+    --warn:#D4A651; --warn-wash:#2B2416;
+    --good:#6EBCA0; --good-wash:#17271F;
+  }
+}
+:root[data-theme="dark"] {
+  --ground:#131218; --surface:#1B1A22; --surface-2:#23212C;
+  --line:#322F3D; --line-soft:#292734;
+  --ink:#E9E6F0; --ink-2:#B3AEC1; --ink-3:#837E93;
+  --accent:#DFA94F; --accent-ink:#EBBE6E; --accent-wash:#2A2318;
+  --crit:#E28368; --crit-wash:#2E1D18;
+  --warn:#D4A651; --warn-wash:#2B2416;
+  --good:#6EBCA0; --good-wash:#17271F;
+}
+* { box-sizing:border-box; }
+body { margin:0; background:var(--ground); color:var(--ink); font-family:var(--sans); font-size:16px; line-height:1.72; -webkit-font-smoothing:antialiased; }
+.shell { max-width:1180px; margin:0 auto; padding:0 28px 120px; display:grid; grid-template-columns:1fr; }
+@media (min-width:1080px) { .shell { grid-template-columns:210px minmax(0,1fr); column-gap:56px; } .masthead { grid-column:1/-1; } }
+.masthead { padding:72px 0 40px; border-bottom:1px solid var(--line); margin-bottom:56px; }
+.eyebrow { font-family:var(--mono); font-size:11.5px; letter-spacing:.14em; text-transform:uppercase; color:var(--accent-ink); margin:0 0 20px; }
+h1 { font-family:var(--serif); font-weight:700; font-size:clamp(38px,6vw,62px); line-height:1.04; letter-spacing:-.02em; margin:0 0 22px; text-wrap:balance; }
+.thesis { font-size:19px; line-height:1.68; color:var(--ink-2); max-width:62ch; margin:0 0 32px; }
+.thesis strong { color:var(--ink); font-weight:600; }
+.facts { display:flex; flex-wrap:wrap; border:1px solid var(--line); border-radius:10px; overflow:hidden; background:var(--surface); }
+.fact { flex:1 1 180px; padding:14px 18px; border-right:1px solid var(--line-soft); }
+.fact:last-child { border-right:0; }
+.fact dt { font-family:var(--mono); font-size:10.5px; letter-spacing:.1em; text-transform:uppercase; color:var(--ink-3); margin:0 0 4px; }
+.fact dd { margin:0; font-size:15px; font-weight:500; }
+.rail { display:none; }
+@media (min-width:1080px) {
+  .rail { display:block; position:sticky; top:36px; align-self:start; max-height:calc(100vh - 72px); overflow-y:auto; }
+  .rail ol { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:1px; counter-reset:toc; }
+  .rail a { display:grid; grid-template-columns:22px 1fr; gap:8px; padding:5px 8px; border-radius:6px; color:var(--ink-2); text-decoration:none; font-size:13.5px; line-height:1.4; }
+  .rail a::before { counter-increment:toc; content:counter(toc,decimal-leading-zero); font-family:var(--mono); font-size:10.5px; color:var(--ink-3); padding-top:2px; }
+  .rail a:hover { background:var(--surface-2); color:var(--ink); }
+  .rail a:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
+}
+main { min-width:0; }
+section { margin-bottom:80px; scroll-margin-top:28px; }
+h2 { font-family:var(--serif); font-weight:700; font-size:30px; line-height:1.2; letter-spacing:-.015em; margin:0 0 6px; text-wrap:balance; }
+.sec-note { color:var(--ink-3); font-size:14.5px; margin:0 0 30px; padding-bottom:18px; border-bottom:1px solid var(--line-soft); }
+h3 { font-size:17px; font-weight:600; margin:38px 0 12px; letter-spacing:-.005em; }
+h4 { font-size:15.5px; font-weight:600; margin:0 0 8px; }
+p { max-width:var(--measure); margin:0 0 16px; }
+ul,ol { max-width:var(--measure); padding-left:20px; margin:0 0 18px; }
+li { margin-bottom:8px; }
+strong { font-weight:600; }
+code { font-family:var(--mono); font-size:.855em; background:var(--surface-2); border:1px solid var(--line-soft); padding:.08em .34em; border-radius:4px; white-space:nowrap; }
+pre.code { font-family:var(--mono); font-size:12.5px; line-height:1.7; background:var(--surface); border:1px solid var(--line); border-radius:10px; padding:18px 20px; overflow-x:auto; margin:0 0 18px; color:var(--ink-2); white-space:pre; }
+pre.code b { color:var(--accent-ink); font-weight:500; }
+pre.code i { color:var(--ink-3); font-style:normal; }
+pre.code u { color:var(--good); text-decoration:none; font-weight:500; }
+pre.code s { color:var(--crit); }
+.tbl-wrap { overflow-x:auto; border:1px solid var(--line); border-radius:10px; background:var(--surface); margin-bottom:20px; }
+table { border-collapse:collapse; width:100%; min-width:660px; font-size:14px; }
+th,td { text-align:left; padding:11px 15px; border-bottom:1px solid var(--line-soft); vertical-align:top; }
+thead th { font-family:var(--mono); font-size:10.5px; letter-spacing:.1em; text-transform:uppercase; color:var(--ink-3); font-weight:500; background:var(--surface-2); border-bottom:1px solid var(--line); }
+tbody tr:last-child td { border-bottom:0; }
+td code { white-space:normal; }
+td.n { font-family:var(--mono); color:var(--ink-3); width:38px; }
+td.win { color:var(--good); font-weight:500; }
+.callout { border-left:3px solid var(--accent); background:var(--accent-wash); padding:16px 20px; border-radius:0 8px 8px 0; margin:0 0 20px; }
+.callout p { margin:0; color:var(--accent-ink); font-size:15px; max-width:none; }
+.callout p + p { margin-top:10px; }
+.callout--good { border-left-color:var(--good); background:var(--good-wash); }
+.callout--good p { color:var(--good); }
+.callout--crit { border-left-color:var(--crit); background:var(--crit-wash); }
+.callout--crit p { color:var(--crit); }
+.st { font-family:var(--mono); font-size:10px; letter-spacing:.09em; text-transform:uppercase; padding:2px 7px; border-radius:4px; white-space:nowrap; }
+.st--done { color:var(--good); background:var(--good-wash); }
+.st--p0 { color:var(--good); background:var(--good-wash); }
+.st--p1 { color:var(--warn); background:var(--warn-wash); }
+.st--p2 { color:var(--accent-ink); background:var(--accent-wash); }
+.st--p3 { color:var(--ink-3); background:var(--surface-2); }
+.rules { list-style:none; padding:0; margin:0; counter-reset:r; }
+.rules li { border-top:1px solid var(--line); padding:16px 0 16px 44px; position:relative; margin:0; max-width:none; }
+.rules li:last-child { border-bottom:1px solid var(--line); }
+.rules li::before { counter-increment:r; content:counter(r); position:absolute; left:0; top:18px; font-family:var(--mono); font-size:11px; color:var(--accent-ink); width:26px; height:26px; border:1px solid var(--accent); border-radius:50%; display:grid; place-items:center; }
+.rules b { display:block; font-size:15.5px; margin-bottom:4px; }
+.rules p { font-size:14.5px; color:var(--ink-2); margin:0; }
+.pillars { display:grid; gap:14px; grid-template-columns:1fr; margin-bottom:20px; }
+@media (min-width:760px) { .pillars { grid-template-columns:1fr 1fr; } }
+.pillar { background:var(--surface); border:1px solid var(--line); border-top:3px solid var(--accent); border-radius:8px; padding:20px 22px; }
+.pillar .lbl { font-family:var(--mono); font-size:10.5px; letter-spacing:.1em; text-transform:uppercase; color:var(--accent-ink); display:block; margin-bottom:10px; }
+.pillar h4 { font-family:var(--serif); font-size:21px; font-weight:700; line-height:1.3; margin-bottom:10px; }
+.pillar p { font-size:14.5px; color:var(--ink-2); margin:0; max-width:none; }
+@media (prefers-reduced-motion: reduce) { * { animation:none!important; transition:none!important; } }
+</style>
+
+<div class="shell">
+<header class="masthead">
+  <p class="eyebrow">主参考 · 取代此前五份文档 · 2026-08-27</p>
+  <h1>Readio 2.0 主参考</h1>
+  <p class="thesis">
+    2.0 的唯一权威参考，合并了产品定义、架构决议、数据模型、同步模型、协议设计、
+    代码风格与缺陷登记。<strong>此前五份文档作废</strong>——结论已收进这里，冲突之处以本文档为准。
+  </p>
+  <dl class="facts">
+    <div class="fact"><dt>主链路</dt><dd>GPT-SoVITS + 火山翻译</dd></div>
+    <div class="fact"><dt>本地兜底</dt><dd>系统 TTS + ML Kit（隐式）</dd></div>
+    <div class="fact"><dt>语言</dt><dd>仅中 / 英</dd></div>
+    <div class="fact"><dt>分支</dt><dd>refactor/2.0</dd></div>
+  </dl>
+</header>
+
+<nav class="rail" aria-label="目录">
+  <ol>
+    <li><a href="#product">产品定义</a></li>
+    <li><a href="#decisions">已定决议</a></li>
+    <li><a href="#principles">架构原则</a></li>
+    <li><a href="#data">数据模型</a></li>
+    <li><a href="#sync">同步模型</a></li>
+    <li><a href="#proto">服务器协议</a></li>
+    <li><a href="#storage">存储与迁移</a></li>
+    <li><a href="#ui">界面结构</a></li>
+    <li><a href="#style">代码风格</a></li>
+    <li><a href="#defects">缺陷登记</a></li>
+    <li><a href="#road">路线图</a></li>
+  </ol>
+</nav>
+
+<main>
+
+<section id="product">
+  <h2>一、产品定义</h2>
+  <p class="sec-note">所有取舍都用这一节检验：它服务于哪根支柱？不服务就砍。</p>
+
+  <p><strong>一句话：把任何一本书，用你选的声音读出来，并且让文字始终跟着声音走。</strong></p>
+
+  <div class="pillars">
+    <div class="pillar">
+      <span class="lbl">支柱 一</span>
+      <h4>用你想要的声音读</h4>
+      <p>不是从预设播音腔里挑，是上传参考音频让书用那个人的声音读。自建 GPT-SoVITS 让这件事没有边际成本。<br><br>→ 这是"为什么不用微信读书"</p>
+    </div>
+    <div class="pillar">
+      <span class="lbl">支柱 二</span>
+      <h4>文字始终跟着声音走</h4>
+      <p>逐句对齐的滚轮。随时能看到正在读哪一句，能停下来看，看完一点就回到声音那里。<br><br>→ 这是"为什么不用普通 TTS 播放器"</p>
+    </div>
+  </div>
+
+  <p><strong>翻译是支柱二的延伸，不是第三根支柱。</strong>你只会翻译正在看的那句话。
+  如果 Readio 是纯音频产品，翻译毫无意义。所以它是"看得见文字"的一个附加动作，不是需要独立配置的子系统。</p>
+
+  <h3>能力分层（用户不可见）</h3>
+  <div class="tbl-wrap">
+    <table>
+      <thead><tr><th>层</th><th>条件</th><th>能力</th></tr></thead>
+      <tbody>
+        <tr><td><strong>L0</strong></td><td>无</td><td>系统 TTS + ML Kit 离线翻译。功能完整，音质普通。<strong>永远可用的地板</strong></td></tr>
+        <tr><td><strong>L1</strong></td><td>服务器可达</td><td>克隆音色、逐句预合成、音色试听</td></tr>
+        <tr><td><strong>L2</strong></td><td>火山凭据</td><td>翻译质量提升</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p><strong>分层在 UI 上完全不出现。</strong>用户只会看到"这几个声音现在用不了"。</p>
+</section>
+
+<section id="decisions">
+  <h2>二、已定决议</h2>
+  <p class="sec-note">拍板过的决定，按确定顺序编号。后续争议以此为准。</p>
+
+  <div class="tbl-wrap">
+    <table>
+      <thead><tr><th class="n">#</th><th>决议</th><th>影响</th></tr></thead>
+      <tbody>
+        <tr><td class="n">D1</td><td>系统 TTS 保留为<strong>降级兜底</strong>，从设置页隐藏</td><td>只在未配服务器 / 服务器离线时以"内置音色"出现</td></tr>
+        <tr><td class="n">D2</td><td>ML Kit 保留为<strong>本地翻译地板</strong></td><td>火山配置后自动优先，失败静默回落。删掉引擎选择器</td></tr>
+        <tr><td class="n">D3</td><td>加 <code>GET /v1/voices/{id}/sample</code> 试听端点</td><td>后端实现；App 探测 404 时置灰</td></tr>
+        <tr><td class="n">D4</td><td>分段滚轮<strong>保留</strong>并作为 Now Playing 主界面</td><td>语义改为"浏览不打断播放"</td></tr>
+        <tr><td class="n">D5</td><td>跨设备同步<strong>不做</strong></td><td>无账号、无云</td></tr>
+        <tr><td class="n">D6</td><td><strong>音色是书的属性</strong>，不是 App 的设置</td><td>取消全局默认音色；删 <code>applyBookOverride</code> / <code>effectiveTtsConfig</code></td></tr>
+        <tr><td class="n">D7</td><td>不让用户选"本地 / 服务器"，<strong>让用户选声音</strong></td><td>内置音色与克隆音色同列一个列表，技术差别退化成灰字注解</td></tr>
+        <tr><td class="n">D8</td><td><strong>只支持中 / 英</strong></td><td>合成语言、翻译目标、翻译引擎、系统 TTS 语言四个设置项全删（可推导）</td></tr>
+        <tr><td class="n">D9</td><td><strong>没有 Tab bar</strong></td><td>设置是书库右上角齿轮；底部只留 MiniPlayer</td></tr>
+        <tr><td class="n">D10</td><td>协议交付粒度改为<strong>逐句</strong></td><td>第一句就绪即播放；一批客户端机制成建制删除</td></tr>
+        <tr><td class="n">D11</td><td>音频格式改为 <strong>Opus</strong></td><td>存储压缩约 16 倍</td></tr>
+        <tr><td class="n">D12</td><td>数据库<strong>直接重建</strong>，不写迁移</td><td><code>fallbackToDestructiveMigration</code> + 首启扫描 epubs 重导</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section id="principles">
+  <h2>三、架构原则</h2>
+  <p class="sec-note">v0.10 的所有痛点都能归到违反其中某一条。</p>
+
+  <ol class="rules">
+    <li><b>任一状态只有一个写者</b><p>写者多于一个时，不要加守卫去裁决，要加模式开关把通道错开。代码里曾有九处违反。</p></li>
+    <li><b>音频产物由磁盘上的 audioKey 定义，不由当前设置推导</b><p>"这章有没有音频"是拿当前音色的 audioKey 去<em>查</em>，不是拿当前设置去<em>算</em>再判断失效。</p></li>
+    <li><b>没有任何组件因设置变化去销毁别人的状态</b><p>设置变化只影响接下来新建的东西，绝不回溯性地杀死已存在或正在跑的东西。</p></li>
+    <li><b>能从内容推导的，永远不要问用户</b><p>用户不知道这本书该用什么"合成语言"。而我们看一眼正文就知道。</p></li>
+    <li><b>服务器只知道句子，不知道段落</b><p>分组由 chunkSize 决定，是用户的显示偏好，100% 属于客户端派生值。</p></li>
+    <li><b>客户端不管理服务器状态</b><p>内容寻址的 job_id 让幂等成为结构性质，不需要 DELETE、task.id、槽位记账。</p></li>
+  </ol>
+</section>
+
+<section id="data">
+  <h2>四、数据模型</h2>
+  <p class="sec-note">四个概念塌缩成两个；十字段配置切成四个作用域。</p>
+
+  <h3>章节文本</h3>
+<pre class="code"><b>class</b> ChapterText(
+    <b>val</b> text: String,             <i>// 整章正文，一个字符串</i>
+    <b>val</b> sentenceStarts: IntArray, <i>// 长度 n+1，末位 = text.length</i>
+    <b>val</b> latin: Boolean,           <i>// 导入时判定一次</i>
+) {
+    <b>val</b> count <b>get</b>() = sentenceStarts.size - 1
+    <b>fun</b> sentence(i: Int) = text.substring(sentenceStarts[i], sentenceStarts[i + 1])
+}
+
+<i>// 分组是派生值，不入库；改 chunkSize 只重算它</i>
+<b>class</b> Grouping(<b>val</b> chunkStarts: IntArray) {   <i>// 长度 m+1</i>
+    <b>fun</b> chunkOf(sentence: Int): Int              <i>// chunkStarts 上二分，O(log n)</i>
+    <b>fun</b> range(chunk: Int): IntRange
+}</pre>
+
+  <div class="callout">
+    <p><strong>关键性质：段在原文里也是连续的。</strong>所以段的显示文本是一次 substring：
+    <code>text.substring(sStarts[chunkStarts[c]], sStarts[chunkStarts[c+1]])</code>
+    ——没有 joinToString，不需要预先物化 <code>chunkTexts</code>。句内高亮同理白拿。</p>
+  </div>
+
+  <p><strong>删除：</strong><code>Chunk</code>、<code>Sentence</code>、<code>ChunkedText.sentenceToChunk</code>、
+  <code>ChapterAudio.sentenceToChunk</code>、<code>ChapterAudio.playlistOffset</code>、
+  <code>computeSentenceToChunk</code>、<code>buildTrueSentences</code>、三处 <code>isSentenceTerminal</code>。</p>
+
+  <p><strong>分句不再做逗号切分。</strong>逗号切分是为把超长句压进 maxChars，但产出的碎片不适合 TTS，
+  于是又要 <code>buildTrueSentences</code> 拼回去——先拆再拼，两段代码互相抵消。
+  2.0 一个超长句就是一个超长段；保留 <code>3 × maxChars</code> 的安全阀防病态输入。</p>
+
+  <h3>设置按作用域四分</h3>
+  <div class="tbl-wrap">
+    <table>
+      <thead><tr><th>值对象</th><th>内容</th><th>作用</th><th>进 audioKey</th></tr></thead>
+      <tbody>
+        <tr><td><code>ServerConfig</code></td><td>baseUrl, token</td><td>仅连接</td><td>否</td></tr>
+        <tr><td><code>VoiceSpec</code></td><td>voiceId, language, gapMs</td><td>决定音频内容<br><em>存在书上，不是全局设置</em></td><td><strong>是</strong></td></tr>
+        <tr><td><code>PlaybackPrefs</code></td><td>speed, skipSeconds, sleepTimer, prefetch</td><td>运行时</td><td>否</td></tr>
+        <tr><td><code>ReadingPrefs</code></td><td>chunkSize, fontSize, lineHeight, theme</td><td>纯展示，<strong>永不触碰音频</strong></td><td>否</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p><code>SettingsStore</code> <strong>逐字段写</strong>（<code>setVoiceId(v)</code> 只 edit 一个 key），
+  废除 <code>save(整个对象)</code> 的读-改-写模式，废除保存按钮和 <code>flushAndBack</code>。</p>
+
+  <h3>Room</h3>
+<pre class="code">books           id, title, author, language, coverPath, <u>voiceId</u>, importedAt
+chapters        id, bookId, title, href, indexInBook,
+                <u>text</u>, <u>sentenceStarts</u>, <u>latin</u>          <i>导入时一次性写入</i>
+progress        bookId, chapterId, <u>sentenceIndex</u>       <s>indexInChapter</s>
+synthesis_jobs  chapterId, audioKey, state, attempts, updatedAt   <i>新表</i></pre>
+</section>
+
+<section id="sync">
+  <h2>五、同步模型</h2>
+  <p class="sec-note">v0.10 最难的一处：滚轮既接收目标又回报位置，构成闭合回路。</p>
+
+  <h3>回路本身</h3>
+<pre class="code">播放器前进 → VM 写 currentChunkIndex → 滚轮 animateScrollToItem
+    ↑                                              ↓
+    └──── onCenterChanged 回报 ←── isScrollInProgress 转 false ────┘
+
+守卫 <code>if (isPlaying &amp;&amp; index == currentChunkIndex) return</code> 只在两值恰好相等时成立；
+动画期间音频再前进一段，回报的就是过期值 → 显示错位 + 存错进度。
+用户手势从中间横插进来无法用值相等区分 → 只能 onScrollStarted → stopAndClearAudio。</pre>
+
+  <h3>解法：follow 开关</h3>
+  <ul>
+    <li><code>playbackSentence: Int</code> —— <strong>只由播放器写</strong></li>
+    <li><code>follow: Boolean</code> —— <strong>只由手势和显式命令写</strong></li>
+    <li>滚轮的滚动位置不是 ViewModel 状态，就是 <code>listState</code>，归 Composable 所有</li>
+  </ul>
+  <div class="callout callout--good">
+    <p><strong>关键一刀：<code>onCenterChanged</code> 整个删掉。</strong>它是回路的回边。
+    跟随模式下 VM 本来就知道位置；浏览模式下 VM 不需要知道。</p>
+    <p>随之消失：值相等守卫、<code>onScrollStarted → stopAndClearAudio</code>、
+    <code>drop(1)</code> 首帧补丁、合成期间锁死滚轮的 <code>isScrollEnabled</code>。四个补丁都在给同一个回路打绷带。</p>
+  </div>
+
+  <h3>同步粒度：句级高亮</h3>
+  <p>滚轮项仍是段，但<strong>段内高亮当前朗读的那一句</strong>。滚轮只在跨段时滚动，段内由移动的高亮跟着人声走。
+  同步粒度恒定为句级，<strong>与 chunkSize 完全无关</strong>。</p>
+  <p><strong>音频层暴露给显示层的接口收敛成唯一一个值：<code>currentSentence: Flow&lt;Int&gt;</code>。</strong>
+  逐句交付后，段索引即句索引，<code>onMediaItemTransition</code> 直接给出——两种音频源同一套实现。</p>
+
+  <p><strong>浏览不写进度。</strong>进度只从 <code>playbackSentence</code> 节流写入。往前翻两页看一眼不该挪书签。</p>
+</section>
+
+<section id="proto">
+  <h2>六、服务器协议</h2>
+  <p class="sec-note">后端重写的目标形态。P2a 之前双方对着这一节各自实现。</p>
+
+  <div class="callout callout--crit">
+    <p><strong>问题：</strong>GPT-SoVITS 约 1–5× 实时速度。30 分钟章节要合成 6–30 分钟，
+    而现在必须整章完成才能听到第一个字。这是产品级缺陷，根源在交付粒度。</p>
+  </div>
+
+<pre class="code"><b>POST</b> /v1/jobs
+     { job_id, voice_id, lang, sentences: [str] }
+     job_id = 客户端算的内容哈希 hash(voice_id, lang, sentences) → 天然幂等
+     → { job_id, state, total }
+
+<b>GET</b>  /v1/jobs/{job_id}?since=N
+     → { state: running|done|failed, total, ready,
+         segments: [{ i, dur_ms }, …],   <i>// since 之后的新段</i>
+         error }
+
+<b>GET</b>  /v1/jobs/{job_id}/seg/{i}
+     → audio/ogg; codecs=opus            <i>// 段尾补 300ms 静音</i>
+
+<b>GET</b>  /v1/voices · <b>POST</b> /v1/voices · <b>DELETE</b> /v1/voices/{id}
+<b>GET</b>  /v1/voices/{id}/sample          <i>// D3</i>
+<b>GET</b>  /v1/health
+
+<s>无 DELETE /jobs · 无 /manifest 端点 · 无 Idempotency 头 · 无 task.id</s></pre>
+
+  <h3>由此成建制消失的客户端机制</h3>
+  <p>150ms 位置轮询协程 · <code>SentenceTiming.startMs/endMs</code> · timings 二分查找 ·
+  <code>AudioSource</code> sealed class · <code>AudioFormat</code> 枚举 · <code>playlistOffset</code> ·
+  <code>task.id</code> 持久化 · <code>pendingTaskId</code> · <code>importTaskId</code> ·
+  <code>ChapterAudioStatus.HasTaskId</code> · <code>deleteServerJob</code> 与重提路径。</p>
+
+  <h3>两个取舍</h3>
+  <p><strong>一段 = 一句，不打包。</strong>打包能减少请求数，但会把句内偏移带回来，
+  位置轮询、时间戳、二分查找全部复活。局域网内 200 个 GET 走 OkHttp 连接池每个几毫秒，
+  且随合成进度陆续发生。模型简单的价值远大于这点开销。附带：点某句跳转变成
+  <code>seekTo(mediaItemIndex = i)</code>，精确到句、零误差。</p>
+  <p><strong>句间停顿由服务器在段尾补静音</strong>（原 <code>sentence_gap_ms</code> 的位置改变），
+  让 ExoPlayer 段间切换的微小间隙听不出来。</p>
+</section>
+
+<section id="storage">
+  <h2>七、存储与迁移</h2>
+  <p class="sec-note">WAV 会让一本书吃掉 5.5 GB。这条决定能不能给普通人用。</p>
+
+<pre class="code">files/
+  epubs/{bookId}.epub
+  audio/<u>{audioKey}/{chapterId}</u>/        <i>// 层级调换：原为 {chapterId}/{cacheKey}</i>
+      000.opus  001.opus  …
+      index.json                        <i>{ count, durations:[…], voice, lang }</i></pre>
+
+  <p><strong>层级顺序很重要。</strong>原布局 <code>{chapterId}/{cacheKey}</code> 使得"删一个音色"
+  只能实现成 <code>deleteRecursively(chapterId)</code>——把该章所有音色全删。调换后两种删除都自然。
+  <em>目录布局决定了哪些操作是廉价的。</em></p>
+
+  <div class="tbl-wrap">
+    <table>
+      <thead><tr><th>格式</th><th>30 分钟章节</th><th>48 章的书</th></tr></thead>
+      <tbody>
+        <tr><td>WAV 32kHz/16bit/单声道（现状）</td><td class="num">115 MB</td><td class="num">约 5.5 GB</td></tr>
+        <tr><td><strong>Opus 32kbps 单声道</strong></td><td class="num win">约 7 MB</td><td class="num win">约 340 MB</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <p><strong>迁移（D12）：</strong><code>fallbackToDestructiveMigration()</code> +
+  首启扫描 <code>filesDir/epubs/</code> 自动重导。EPUB 还在磁盘上，<strong>书不会丢</strong>，
+  丢的是进度和缓存音频。同时打开 <code>exportSchema = true</code>，从 2.0 开始积累 schema 历史。</p>
+</section>
+
+<section id="ui">
+  <h2>八、界面结构</h2>
+  <p class="sec-note">3 个屏 + 1 个常驻面板。</p>
+
+<pre class="code">书库  ← 唯一顶层（封面网格 + 顶部"继续收听"横排）
+ ├─ ⚙ 设置        <i>约 80 行：服务器 · 翻译凭据 · 存储</i>
+ └─ 书            <i>封面 + 章节列表 + 音色</i>
+      └─ 选音色    <i>sheet：我的音色 / 内置，每个带 ▶ 试听，底部"+ 添加音色"</i>
+
+▬ MiniPlayer（常驻底部）
+   └─ 播放面板（上滑全屏，下拉关闭）
+        ├─ 分段滚轮（句级高亮，浏览不打断播放）
+        ├─ 进度条 + ⏮ −15 ⏸ +15 ⏭
+        └─ 速度 · 睡眠定时 · 音色 · Aa · 翻译</pre>
+
+  <h3>Minimal 在这个产品里的含义</h3>
+  <ul>
+    <li><strong>一屏一个主要动作。</strong>次要动作退到 sheet 和长按。</li>
+    <li><strong>控件优先级严格分层。</strong>只有播放/暂停是大按钮，工具行是最小的一行图标。现在的问题是所有控件视觉重量相同。</li>
+    <li><strong>状态用形态表达，不用文字。</strong>章节状态是圆点的四种形态，不是四段中文。</li>
+    <li><strong>不为异常状态设计常驻 UI。</strong>服务器离线表现为"某些音色灰了"，不是顶部常驻警告条。</li>
+  </ul>
+
+  <h3>必须补的功能</h3>
+  <div class="tbl-wrap">
+    <table>
+      <thead><tr><th>功能</th><th>为什么</th></tr></thead>
+      <tbody>
+        <tr><td><strong>继续收听</strong></td><td>听书 App 的第一屏第一按钮。没有它产品不成立</td></tr>
+        <tr><td><strong>播放速度</strong></td><td>有声书用户平均 1.25–1.5× 收听，刚需</td></tr>
+        <tr><td><strong>±15 秒</strong></td><td>走神了要往回听，标配</td></tr>
+        <tr><td><strong>自动续章</strong></td><td>否则每章都要手动伺候一次</td></tr>
+        <tr><td><strong>章节标题兜底</strong></td><td>大量 EPUB 的 NCX 很烂，章节名是 <code>part0012.html</code>。规则：标题不可用时取正文第一行非空文字</td></tr>
+        <tr><td><strong>音色上传引导</strong></td><td>用户会传 10 秒嘈杂录音然后抱怨效果差。必须写明时长、环境、文稿逐字对应</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p><strong>不做：</strong>书库搜索、生词本 / 笔记、阅读统计、多设备同步。</p>
+</section>
+
+<section id="style">
+  <h2>九、代码风格</h2>
+  <p class="sec-note">Minimal 的可执行定义。</p>
+
+  <ol class="rules">
+    <li><b>能推导就不存</b><p>size-n 的 <code>sentenceToChunk</code> → <code>chunkStarts</code> 上一次二分。镜像的 <code>isPlaying</code> → 从播放器 Flow 推导。每份副本都是未来的不一致。</p></li>
+    <li><b>一个概念一个名字</b><p><code>Chunk</code> / <code>Sentence</code> / atom / true-sentence 四选一，只留 sentence。命名重复是概念没想清楚的外化。</p></li>
+    <li><b>任一状态只有一个写者</b><p>见 §三.1。</p></li>
+    <li><b>零逻辑的间接层不要</b><p>UseCase 无编排逻辑就直接调 repository。<code>DeleteBookUseCase</code> 有编排，留；其余删。</p></li>
+    <li><b>接口只声明有人调用的方法</b><p><code>BatchTtsEngine</code> 现 94 行 8 方法，3 个零调用。目标 25 行内。</p></li>
+    <li><b>注释解释意图，不解释历史</b><p>大量 KDoc 在讲某个 bug 当年怎么修的。若 2.0 的结构让它不可能发生，注释就该消失——留着等于承认结构还没修好。</p></li>
+    <li><b>不要"以防万一"的重载和默认参数</b><p><code>ttsConfig: TtsConfig? = null</code> 逼每个调用点再判断一次"取传入还是取全局"，双真相就是这么长出来的。参数必填。</p></li>
+    <li><b>数据类按作用域切小</b><p>字段服务于互不相干的目的，就会被互不相干的代码整块覆写。</p></li>
+  </ol>
+
+  <p><strong>体量目标（估算）：</strong><code>ReaderViewModel</code> 733 → 约 220；
+  <code>BatchTtsEngine</code> 94 → 约 25；<code>TextChunker</code> 291 → 约 120；
+  <code>SettingsScreen</code> 740 → 约 260。</p>
+</section>
+
+<section id="defects">
+  <h2>十、缺陷登记</h2>
+  <p class="sec-note">全部经代码核实。修复阶段见右列。</p>
+
+  <div class="tbl-wrap">
+    <table>
+      <thead><tr><th class="n">#</th><th>缺陷</th><th>位置</th><th>阶段</th></tr></thead>
+      <tbody>
+        <tr><td class="n">B1</td><td><strong>返回键无条件重写未修改的凭据</strong>——<code>flushAndBack</code> 从 remember 副本回写全套 TTS 配置</td><td><code>SettingsScreen.kt:112</code></td><td><span class="st st--p1">P1</span></td></tr>
+        <tr><td class="n">B2</td><td><strong>cacheKey 一变全局自毁</strong>——两处监听器 cancel 所有在飞任务 + 清空状态表 + 停播</td><td><code>AudioDownloadManager.kt:58</code><br><code>ReaderViewModel.kt:201</code></td><td><span class="st st--p1">P1</span></td></tr>
+        <tr><td class="n">B3</td><td><strong>清除章节用错 config，删错服务器 job</strong>——下载用 effective，清除用 global</td><td><code>AudioDownloadManager.kt:171</code></td><td><span class="st st--p0">P0</span></td></tr>
+        <tr><td class="n">B4</td><td><strong>显示参数被烤进音频产物</strong>——manifest 存了下载当时的 chunkIndex，而 cacheKey 刻意排除 chunkSize，故永不失效。改分段后滚轮永久错位</td><td><code>GptSoVitsEngine.kt:208</code> → <code>:311</code> → <code>AudioRepositoryImpl.kt:239</code></td><td><span class="st st--p1">P1</span></td></tr>
+        <tr><td class="n">B5</td><td><strong>目录层级顺序反了</strong>——删一个音色只能整章全删</td><td><code>AudioCacheImpl.kt:23,45</code></td><td><span class="st st--p1">P1</span></td></tr>
+        <tr><td class="n">B6</td><td><strong>查询函数创建目录</strong>——<code>isReady()</code> 会在磁盘上建空目录树</td><td><code>AudioCacheImpl.kt:23</code></td><td><span class="st st--p0">P0</span></td></tr>
+        <tr><td class="n">B7</td><td><strong>每次调用重新编译 5 个正则</strong>——200 句章节每次播放约 1000 次 Pattern.compile</td><td><code>TtsTextCleaner.kt:25-39</code></td><td><span class="st st--p0">P0</span></td></tr>
+        <tr><td class="n">B8</td><td><strong>逐字符扫描装箱</strong>——<code>Set&lt;Char&gt;</code> 成员检查在全书文本上跑</td><td><code>TextChunker.kt:51,155,269</code></td><td><span class="st st--p0">P0</span></td></tr>
+        <tr><td class="n">B9</td><td><strong>没有轮询</strong>——只 <code>queryOnce</code>，靠用户手点沙漏推进状态机</td><td><code>GptSoVitsEngine.kt:228</code></td><td><span class="st st--p2">P2</span></td></tr>
+        <tr><td class="n">B10</td><td><strong>合成跑在裸 CoroutineScope</strong>——非前台服务，进程被杀即静默死亡，无通知</td><td><code>AudioDownloadManager.kt:41</code></td><td><span class="st st--p2">P2</span></td></tr>
+        <tr><td class="n">B11</td><td><strong>HTTP 无超时</strong>——服务器掉线请求可挂到天荒地老</td><td><code>GptSoVitsEngine.kt:285</code></td><td><span class="st st--p2">P2</span></td></tr>
+        <tr><td class="n">B12</td><td><strong>滑动即停播并删除音频文件</strong></td><td><code>ReaderViewModel.kt:243</code></td><td><span class="st st--p1">P1</span></td></tr>
+        <tr><td class="n">B13</td><td><strong>一章放完即止</strong>，不续下一章</td><td><code>ReaderViewModel.kt:170</code></td><td><span class="st st--p2">P2</span></td></tr>
+        <tr><td class="n">B14</td><td><strong>150ms 轮询 + O(n) 扫描，无退出条件</strong>，后台也在跑</td><td><code>ReaderViewModel.kt:548</code></td><td><span class="st st--p1">P1</span></td></tr>
+        <tr><td class="n">B15</td><td><strong>每帧分配 HashMap 驱动滚轮动画</strong></td><td><code>ParagraphWheel.kt:138</code></td><td><span class="st st--p3">P3</span></td></tr>
+        <tr><td class="n">B16</td><td><strong>改 chunkSize 重解析整章 EPUB 且阅读位置归零</strong></td><td><code>ReaderViewModel.kt:213</code><br><code>EpubRepositoryImpl.kt:87</code></td><td><span class="st st--p1">P1</span></td></tr>
+        <tr><td class="n">B17</td><td><strong>ZipFile 每章重开</strong>，重读中央目录</td><td><code>EpubParser.kt:61</code></td><td><span class="st st--p1">P1</span></td></tr>
+        <tr><td class="n">B18</td><td><strong>客户端文件路径当服务器语义键</strong>——<code>Idempotency-Key = cacheDir.absolutePath</code></td><td><code>GptSoVitsEngine.kt:213,221</code></td><td><span class="st st--p2">P2</span></td></tr>
+        <tr><td class="n">B19</td><td><strong>阅读位置四个写入点无协调</strong></td><td><code>ReaderViewModel.kt</code> ×4</td><td><span class="st st--p1">P1</span></td></tr>
+        <tr><td class="n">B20</td><td><strong>ReadingTheme 覆盖全局 ColorScheme</strong>——选夜间把书库也弄黑</td><td><code>Theme.kt:87</code></td><td><span class="st st--p3">P3</span></td></tr>
+        <tr><td class="n">B21</td><td><strong>Room 未导出 schema</strong>，迁移测试写不了</td><td><code>ReadioDatabase.kt:24</code></td><td><span class="st st--p1">P1</span></td></tr>
+        <tr><td class="n">B22</td><td><strong>Release 未开 R8</strong></td><td><code>build.gradle.kts:38</code></td><td><span class="st st--p3">P3</span></td></tr>
+        <tr><td class="n">B23</td><td><strong>封面永远是 null</strong></td><td><code>EpubRepositoryImpl.kt:60</code></td><td><span class="st st--p1">P1</span></td></tr>
+        <tr><td class="n">B24</td><td><strong>章节列表炸掉返回栈</strong>——<code>popUpTo(Reader){inclusive}</code></td><td><code>ReadioNavGraph.kt:53</code></td><td><span class="st st--p3">P3</span></td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>确认的死代码（零调用点）</h3>
+  <p><code>BatchTtsEngine.importTaskId</code>（接口 + 2 实现）· <code>AudioDownloadManager.checkStatuses</code> ·
+  <code>AudioDownloadManager.downloadChapter(bookId,…)</code> · <code>ReaderViewModel.prefetchNextChapters()</code> ·
+  <code>PrepareChapterAudioUseCase</code> · <code>GetReadingPositionUseCase</code> ·
+  <code>BatchTtsEngine.clearChapter</code> 双重载。</p>
+</section>
+
+<section id="road">
+  <h2>十一、路线图</h2>
+  <p class="sec-note">P0–P1 是纯客户端工作，不依赖任何协议决定，可与后端并行。</p>
+
+  <div class="tbl-wrap">
+    <table>
+      <thead><tr><th>阶段</th><th>客户端</th><th>服务端</th><th>验证方式</th></tr></thead>
+      <tbody>
+        <tr>
+          <td><span class="st st--p0">P0</span></td>
+          <td>删死代码 · 删火山 TTS · 删每本书覆盖 · 删翻译引擎选择器 · 收窄到中英 · 三处终止符合并 · 三个一行级性能修复（B6 B7 B8）</td>
+          <td>—</td>
+          <td>编译器</td>
+        </tr>
+        <tr>
+          <td><span class="st st--p1">P1</span></td>
+          <td><code>ChapterText</code> · 分句重写 · <code>Grouping</code> · follow 模式 · 设置四分 · 进度改存句索引 · audioKey · Room 重建 · 封面抽取 · 章节标题兜底</td>
+          <td>—</td>
+          <td>JVM 单测 + 编译器</td>
+        </tr>
+        <tr>
+          <td><span class="st st--p2">P2</span></td>
+          <td>OkHttp + kotlinx.serialization · 新协议客户端 · 前台服务 + Room 队列 · 逐段播放 · 自动预取 · 自动续章</td>
+          <td>新协议 · Opus · 内容寻址 job</td>
+          <td>MockWebServer 全量 + 真机联调</td>
+        </tr>
+        <tr>
+          <td><span class="st st--p3">P3</span></td>
+          <td>设计 token · MiniPlayer + 播放面板 · 书库网格 · Aa 弹层 · 设置页重写 · 滚轮零分配 · R8</td>
+          <td>voice sample 端点</td>
+          <td>真机</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+</main>
+</div>

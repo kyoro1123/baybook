@@ -74,28 +74,6 @@ class AudioDownloadManager @Inject constructor(
     // ── Status checking ───────────────────────────────────────────────────────
 
     /**
-     * Populate [state.statusMap] for chapters not yet known.
-     * Safe to call multiple times — only processes chapters with null status.
-     */
-    fun checkStatuses(chapters: List<ChapterIndex>, ttsConfig: TtsConfig? = null) {
-        val unknownIds = chapters.filter { _state.value.statusMap[it.id] == null }.map { it.id }
-        if (unknownIds.isEmpty()) return
-        scope.launch {
-            val config = ttsConfig ?: settingsRepository.getTtsConfig()
-            val engine = batchEngineMap[config.provider]
-            setStatuses(unknownIds.associateWith { id ->
-                if (engine == null) return@associateWith ChapterAudioStatus.NotApplicable
-                val pending = engine.pendingTaskId(id, config)
-                when {
-                    engine.hasChapter(id, config) -> ChapterAudioStatus.Downloaded
-                    pending != null               -> ChapterAudioStatus.HasTaskId(pending)
-                    else                          -> ChapterAudioStatus.NotDownloaded
-                }
-            })
-        }
-    }
-
-    /**
      * Seed the initial status for [chapterId] if not yet in the map.
      *
      * Uses [setStatusIfAbsent] at write time so a concurrent [clearChapter] that already
@@ -122,37 +100,14 @@ class AudioDownloadManager @Inject constructor(
      * Start (or resume) synthesis for [chapter] using its already-parsed sentence list.
      * Called from the reader where the chapter is already in memory — avoids re-parsing EPUB.
      */
-    fun downloadChapterFull(chapter: Chapter, ttsConfig: TtsConfig? = null) {
+    fun download(chapter: Chapter, config: TtsConfig) {
         val id = chapter.id
         if (_state.value.statusMap[id] is ChapterAudioStatus.Downloading) return
         chapterJobs[id]?.cancel()
         chapterJobs[id] = scope.launch {
-            val config = ttsConfig ?: settingsRepository.getTtsConfig()
             val engine = batchEngineMap[config.provider]
                 ?: run { setStatus(id, ChapterAudioStatus.Error("当前 TTS 模式不支持离线下载")); return@launch }
             runSynthesis(chapter.sentences, id, engine, config)
-        }
-    }
-
-    /**
-     * Start (or resume) synthesis for [chapter] by loading its content from the EPUB.
-     * Use [downloadChapterFull] instead when the chapter object is already available.
-     */
-    fun downloadChapter(bookId: String, chapter: ChapterIndex, ttsConfig: TtsConfig? = null) {
-        val id = chapter.id
-        if (_state.value.statusMap[id] is ChapterAudioStatus.Downloading) return
-        chapterJobs[id]?.cancel()
-        chapterJobs[id] = scope.launch {
-            val config = ttsConfig ?: settingsRepository.getTtsConfig()
-            val engine = batchEngineMap[config.provider]
-                ?: run { setStatus(id, ChapterAudioStatus.Error("当前 TTS 模式不支持离线下载")); return@launch }
-            val prefs = settingsRepository.getReadingPreferences()
-            val chapterFull = runCatching {
-                epubRepository.loadChapter(bookId, id, prefs.chunkSize)
-            }.getOrElse { e ->
-                setStatus(id, ChapterAudioStatus.Error(e.message ?: "章节加载失败")); return@launch
-            }
-            runSynthesis(chapterFull.sentences, id, engine, config)
         }
     }
 
@@ -168,16 +123,11 @@ class AudioDownloadManager @Inject constructor(
      * Idempotent: concurrent calls safely overlap because file deletions are no-ops on
      * already-deleted paths.
      */
-    fun clearChapter(chapterId: String) {
+    fun clearChapter(chapterId: String, config: TtsConfig) {
         chapterJobs[chapterId]?.cancel()
         chapterJobs.remove(chapterId)
         setStatus(chapterId, ChapterAudioStatus.NotDownloaded)
-        scope.launch {
-            // Pass the current config so engines with server-side state (e.g. GPT-SoVITS)
-            // can DELETE the associated job and free the idempotency key slot.
-            val config = settingsRepository.getTtsConfig()
-            batchEngineMap.values.forEach { it.clearChapter(chapterId, config) }
-        }
+        scope.launch { batchEngineMap.values.forEach { it.clearChapter(chapterId, config) } }
     }
 
     // ── Private synthesis loop ────────────────────────────────────────────────

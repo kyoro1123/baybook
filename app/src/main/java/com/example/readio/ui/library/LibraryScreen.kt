@@ -25,9 +25,6 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.readio.domain.model.EpubBook
-import com.example.readio.domain.model.TtsProvider
-import com.example.readio.ui.settings.TtsChoice
-import com.example.readio.ui.settings.TtsVoiceCatalog
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -93,8 +90,7 @@ fun LibraryScreen(
                     BookCard(
                         book        = book,
                         onClick     = { onBookOpen(book.id) },
-                        onDelete    = { viewModel.delete(book) },
-                        onTtsChange = { provider, voice -> viewModel.setBookTts(book.id, provider, voice) }
+                        onDelete    = { viewModel.delete(book) }
                     )
                 }
             }
@@ -106,12 +102,9 @@ fun LibraryScreen(
 private fun BookCard(
     book: EpubBook,
     onClick: () -> Unit,
-    onDelete: () -> Unit,
-    onTtsChange: (TtsProvider?, String?) -> Unit
+    onDelete: () -> Unit
 ) {
     var showDeleteDialog by remember { mutableStateOf(false) }
-    var showTtsDialog    by remember { mutableStateOf(false) }
-    val currentChoice = TtsVoiceCatalog.findChoice(book.ttsProvider, book.ttsVoice)
 
     if (showDeleteDialog) {
         AlertDialog(
@@ -126,17 +119,6 @@ private fun BookCard(
             dismissButton = {
                 TextButton(onClick = { showDeleteDialog = false }) { Text("取消") }
             }
-        )
-    }
-
-    if (showTtsDialog) {
-        TtsPickerDialog(
-            currentChoice = currentChoice,
-            onSelect = { choice ->
-                onTtsChange(choice?.provider, choice?.voiceId)
-                showTtsDialog = false
-            },
-            onDismiss = { showTtsDialog = false }
         )
     }
 
@@ -184,20 +166,7 @@ private fun BookCard(
                     text  = "${book.chapterCount} 章",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                AssistChip(
-                    onClick  = { showTtsDialog = true },
-                    label    = {
-                        Text(
-                            currentChoice?.label ?: "默认 TTS",
-                            style    = MaterialTheme.typography.labelSmall,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    },
-                    modifier = Modifier.padding(top = 2.dp).height(24.dp)
-                )
-            }
+                )            }
 
             IconButton(onClick = { showDeleteDialog = true }) {
                 Icon(
@@ -208,50 +177,6 @@ private fun BookCard(
             }
         }
     }
-}
-
-@Composable
-private fun TtsPickerDialog(
-    currentChoice: TtsChoice?,
-    onSelect: (TtsChoice?) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("朗读方式") },
-        text  = {
-            // Column + verticalScroll: LazyColumn inside AlertDialog gets measured at
-            // 0 height (AlertDialog's text slot is itself scrollable), making items invisible.
-            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-                TextButton(
-                    onClick  = { onSelect(null) },
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        "默认（跟随全局设置）",
-                        color = if (currentChoice == null) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.onSurface
-                    )
-                }
-                HorizontalDivider()
-                TtsVoiceCatalog.allChoices.forEach { choice ->
-                    TextButton(
-                        onClick  = { onSelect(choice) },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            choice.label,
-                            color = if (choice == currentChoice) MaterialTheme.colorScheme.primary
-                                    else MaterialTheme.colorScheme.onSurface
-                        )
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) { Text("取消") }
-        }
-    )
 }
 
 @Composable

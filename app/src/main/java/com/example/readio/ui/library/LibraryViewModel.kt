@@ -4,7 +4,6 @@ import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.readio.domain.model.EpubBook
-import com.example.readio.domain.model.TtsProvider
 import com.example.readio.domain.repository.EpubRepository
 import com.example.readio.domain.usecase.DeleteBookUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -51,10 +50,4 @@ class LibraryViewModel @Inject constructor(
     }
 
     fun clearError() { _error.value = null }
-
-    fun setBookTts(bookId: String, provider: TtsProvider?, voiceId: String?) {
-        viewModelScope.launch {
-            epubRepository.updateBookTts(bookId, provider, voiceId)
-        }
-    }
 }

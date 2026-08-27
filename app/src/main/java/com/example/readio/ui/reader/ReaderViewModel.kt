@@ -31,8 +31,7 @@ import com.example.readio.domain.repository.EpubRepository
 import com.example.readio.domain.repository.ReadingProgressRepository
 import com.example.readio.domain.repository.SettingsRepository
 import com.example.readio.domain.repository.VocabularyRepository
-import com.example.readio.domain.usecase.GetReadingPositionUseCase
-import com.example.readio.domain.usecase.PrepareChapterAudioUseCase
+import com.example.readio.domain.repository.AudioRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Job
@@ -95,8 +94,7 @@ class ReaderViewModel @Inject constructor(
     private val epubRepository: EpubRepository,
     private val progressRepository: ReadingProgressRepository,
     private val settingsRepository: SettingsRepository,
-    private val getReadingPosition: GetReadingPositionUseCase,
-    private val prepareChapterAudio: PrepareChapterAudioUseCase,
+    private val audioRepository: AudioRepository,
     private val vocabularyRepository: VocabularyRepository,
     private val downloadManager: AudioDownloadManager,
 ) : ViewModel() {
@@ -120,7 +118,6 @@ class ReaderViewModel @Inject constructor(
     private var currentBook: EpubBook? = null
     private var chapterLoadJob: Job? = null
     private var audioJob: Job? = null
-    private var prefetchJob: Job? = null
     private var lookupJob: Job? = null
     /** Polls ExoPlayer position every 150 ms to drive chunk sync for SingleFile (batch TTS). */
     private var positionTrackJob: Job? = null
@@ -228,7 +225,8 @@ class ReaderViewModel @Inject constructor(
                 .first()
                 .also { currentBook = it }
             val position = startChapterId?.let { ReadingPosition(book.id, it, 0) }
-                ?: getReadingPosition(book)
+                ?: progressRepository.getPosition(book.id)
+                ?: ReadingPosition(book.id, book.chapters.first().id, 0)
             loadChapterAt(book, position)
         }
     }
@@ -286,7 +284,7 @@ class ReaderViewModel @Inject constructor(
         )}
         viewModelScope.launch {
             val config = effectiveTtsConfig()
-            downloadManager.downloadChapterFull(chapter, config)
+            downloadManager.download(chapter, config)
         }
     }
 
@@ -313,7 +311,7 @@ class ReaderViewModel @Inject constructor(
     fun onClearChapterAudio() {
         val chapter = _uiState.value.chapter ?: return
         stopAndClearAudio()
-        downloadManager.clearChapter(chapter.id)
+        viewModelScope.launch { downloadManager.clearChapter(chapter.id, effectiveTtsConfig()) }
         _uiState.update { it.copy(showBatchStatusCard = false) }
     }
 
@@ -414,15 +412,10 @@ class ReaderViewModel @Inject constructor(
      * regardless of the global fallback setting.
      */
     private suspend fun effectiveTtsConfig(): TtsConfig {
-        val global = settingsRepository.getTtsConfig()
-        var config = global.applyBookOverride(currentBook?.ttsProvider, currentBook?.ttsVoice)
-        if (config.provider == TtsProvider.GPT_SO_VITS) {
-            val bookLang = _uiState.value.chapter?.language ?: Language.UNKNOWN
-            if (bookLang != Language.UNKNOWN) {
-                config = config.copy(gptSoVitsTextLanguage = bookLang.toGptTextLang())
-            }
-        }
-        return config
+        val config = settingsRepository.getTtsConfig()
+        val lang = _uiState.value.chapter?.language ?: return config
+        if (lang == Language.UNKNOWN) return config
+        return config.copy(gptSoVitsTextLanguage = lang.toGptTextLang())
     }
 
     private fun generateAndPlay() {
@@ -452,7 +445,7 @@ class ReaderViewModel @Inject constructor(
                 val bufferSize = effectiveSentences.coerceIn(1, 3)
                 val pendingItems = mutableListOf<MediaItem>()
 
-                prepareChapterAudio(chapter, startChunkIndex, config).collect { audioState ->
+                audioRepository.getChapterAudio(chapter, config, startChunkIndex).collect { audioState ->
                     when (audioState) {
                         is ChapterAudioState.Generating -> {
                             if (!playbackStarted) {
@@ -478,7 +471,6 @@ class ReaderViewModel @Inject constructor(
                                     _player.prepare(); _player.play()
                                     playbackStarted = true
                                     _uiState.update { it.copy(audioGenerating = false) }
-                                    prefetchNextChapters()
                                     val deleteUpTo = (freshStart - LOCAL_TTS_KEEP_BACK)
                                         .coerceAtLeast(0)
                                     pendingItems.take(deleteUpTo).forEach { item ->
@@ -520,7 +512,6 @@ class ReaderViewModel @Inject constructor(
                                 }
 
                                 _player.prepare(); _player.play()
-                                prefetchNextChapters()
                             }
                             _uiState.update { it.copy(audioGenerating = false) }
                         }
@@ -570,15 +561,8 @@ class ReaderViewModel @Inject constructor(
         }
     }
 
-    private fun prefetchNextChapters() {
-        // LOCAL_ANDROID synthesis is on-demand (real-time); no pre-download needed.
-        // Batch TTS (VOLCENGINE / GPT_SO_VITS) audio is user-managed from the reader.
-        // → no-op kept as a call-site placeholder in case prefetch is added later.
-    }
-
     private suspend fun loadChapterAt(book: EpubBook, position: ReadingPosition) {
         audioJob?.cancel()
-        prefetchJob?.cancel()
         positionTrackJob?.cancel()
         batchStatusJob?.cancel()
         _player.stop()
@@ -721,7 +705,6 @@ class ReaderViewModel @Inject constructor(
 
     override fun onCleared() {
         audioJob?.cancel()
-        prefetchJob?.cancel()
         lookupJob?.cancel()
         positionTrackJob?.cancel()
         batchStatusJob?.cancel()

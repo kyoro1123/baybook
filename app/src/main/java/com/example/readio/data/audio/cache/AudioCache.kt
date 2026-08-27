@@ -24,8 +24,7 @@ import java.io.File
 interface AudioCache {
 
     /**
-     * Returns the leaf cache directory for ([chapterId], [cacheKey]).
-     * Created on first access if absent.
+     * Returns the leaf cache directory for ([chapterId], [cacheKey]). Does not create it.
      */
     fun chapterDir(chapterId: String, cacheKey: String): File
 

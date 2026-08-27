@@ -21,7 +21,7 @@ class AudioCacheImpl @Inject constructor(
     // ── Directory access ──────────────────────────────────────────────────────
 
     override fun chapterDir(chapterId: String, cacheKey: String): File =
-        File(root, "$chapterId/${cacheKey.sanitize()}").also { it.mkdirs() }
+        File(root, "$chapterId/${cacheKey.sanitize()}")
 
     // ── Manifest access ───────────────────────────────────────────────────────
 
@@ -37,6 +37,7 @@ class AudioCacheImpl @Inject constructor(
     }
 
     override fun writeManifest(cacheDir: File, manifest: SynthesisManifest) {
+        cacheDir.mkdirs()
         File(cacheDir, "manifest.json").writeText(serializeManifest(manifest))
     }
 
