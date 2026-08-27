@@ -449,6 +449,16 @@ synthesis_jobs  chapterId, audioKey, state, attempts, updatedAt   <i>新表</i><
   <h2>十、缺陷登记</h2>
   <p class="sec-note">全部经代码核实。修复阶段见右列。</p>
 
+  <div class="callout callout--good">
+    <p><strong>P0 + P1 已完成（4 次提交，分支 refactor/2.0）。已修：</strong>
+    B1 B2 B3 B4 B5 B6 B7 B8 B12 B14 B15 B16 B19 B21 B22 B23，以及章节标题兜底。</p>
+    <p><strong>B24 重新归类为非缺陷</strong>——<code>popUpTo(Reader){inclusive}</code> 得到的返回栈是
+    [书库, 新阅读器]，从阅读器返回到书库是合理行为，原判断有误。</p>
+    <p><strong>B17 部分解决</strong>：导入时的元数据、标题兜底与封面已合并为一次 ZipFile 打开；
+    章节正文仍在首次读取时各开一次，彻底解决需要把分句结果落库（P2）。</p>
+    <p><strong>剩余：</strong>B9 B10 B11 B13 B18（均属 P2，依赖协议与前台服务）、B20（P3）。</p>
+  </div>
+
   <div class="tbl-wrap">
     <table>
       <thead><tr><th class="n">#</th><th>缺陷</th><th>位置</th><th>阶段</th></tr></thead>
@@ -497,13 +507,13 @@ synthesis_jobs  chapterId, audioKey, state, attempts, updatedAt   <i>新表</i><
       <thead><tr><th>阶段</th><th>客户端</th><th>服务端</th><th>验证方式</th></tr></thead>
       <tbody>
         <tr>
-          <td><span class="st st--p0">P0</span></td>
+          <td><span class="st st--done">✓ P0</span></td>
           <td>删死代码 · 删火山 TTS · 删每本书覆盖 · 删翻译引擎选择器 · 收窄到中英 · 三处终止符合并 · 三个一行级性能修复（B6 B7 B8）</td>
           <td>—</td>
           <td>编译器</td>
         </tr>
         <tr>
-          <td><span class="st st--p1">P1</span></td>
+          <td><span class="st st--done">✓ P1</span></td>
           <td><code>ChapterText</code> · 分句重写 · <code>Grouping</code> · follow 模式 · 设置四分 · 进度改存句索引 · audioKey · Room 重建 · 封面抽取 · 章节标题兜底</td>
           <td>—</td>
           <td>JVM 单测 + 编译器</td>
