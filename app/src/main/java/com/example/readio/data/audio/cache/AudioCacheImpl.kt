@@ -16,87 +16,69 @@ class AudioCacheImpl @Inject constructor(
     @ApplicationContext private val context: Context
 ) : AudioCache {
 
-    private val root = File(context.filesDir, "audio_cache")
+    private val root = File(context.filesDir, "audio")
 
-    // ── Directory access ──────────────────────────────────────────────────────
+    override fun chapterDir(audioKey: String, chapterId: String): File =
+        File(root, "${audioKey.safe()}/${chapterId.safe()}")
 
-    override fun chapterDir(chapterId: String, cacheKey: String): File =
-        File(root, "$chapterId/${cacheKey.sanitize()}")
-
-    // ── Manifest access ───────────────────────────────────────────────────────
-
-    override fun isReady(chapterId: String, cacheKey: String): Boolean =
-        readManifest(chapterId, cacheKey) != null
-
-    override fun readManifest(chapterId: String, cacheKey: String): SynthesisManifest? =
-        readManifest(chapterDir(chapterId, cacheKey))
+    override fun isReady(audioKey: String, chapterId: String): Boolean =
+        readManifest(chapterDir(audioKey, chapterId)) != null
 
     override fun readManifest(cacheDir: File): SynthesisManifest? {
-        val f = File(cacheDir, "manifest.json")
-        return if (f.exists()) parseManifest(f.readText()) else null
+        val file = File(cacheDir, "manifest.json")
+        return if (file.exists()) parse(file.readText()) else null
     }
 
     override fun writeManifest(cacheDir: File, manifest: SynthesisManifest) {
         cacheDir.mkdirs()
-        File(cacheDir, "manifest.json").writeText(serializeManifest(manifest))
+        File(cacheDir, "manifest.json").writeText(serialize(manifest))
     }
 
-    // ── Cache management ──────────────────────────────────────────────────────
+    override fun clearChapter(audioKey: String, chapterId: String) {
+        chapterDir(audioKey, chapterId).deleteRecursively()
+    }
 
-    override fun clearChapter(chapterId: String) {
-        File(root, chapterId).deleteRecursively()
+    override fun clearChapterEverywhere(chapterId: String) {
+        root.listFiles()?.forEach { voice -> File(voice, chapterId.safe()).deleteRecursively() }
     }
 
     override fun clearAll() {
         root.deleteRecursively()
     }
 
-    // ── JSON serialization ────────────────────────────────────────────────────
+    // ── JSON ──────────────────────────────────────────────────────────────────
 
-    private fun serializeManifest(m: SynthesisManifest): String {
-        val timingsArr = JSONArray().also { arr ->
-            m.timings.forEach { t ->
-                arr.put(JSONObject().apply {
-                    put("sentenceIndex", t.sentenceIndex)
-                    put("startMs",       t.startMs)
-                    put("endMs",         t.endMs)
+    private fun serialize(m: SynthesisManifest): String = JSONObject().apply {
+        put("version", m.version)
+        put("format", m.format.name)
+        put("audioKey", m.audioKey)
+        put("audioFileName", m.audioFileName)
+        put("timings", JSONArray().apply {
+            m.timings.forEach {
+                put(JSONObject().apply {
+                    put("sentenceIndex", it.sentenceIndex)
+                    put("startMs", it.startMs)
+                    put("endMs", it.endMs)
                 })
             }
-        }
-        return JSONObject().apply {
-            put("version",       m.version)
-            put("format",        m.format.name)
-            put("audioFileName", m.audioFileName)
-            put("timings",       timingsArr)
-        }.toString()
-    }
+        })
+    }.toString()
 
-    private fun parseManifest(json: String): SynthesisManifest? = runCatching {
-        val obj    = JSONObject(json)
-        val format = AudioFormat.valueOf(obj.getString("format"))
-        val arr    = obj.getJSONArray("timings")
-        val timings = List(arr.length()) { i ->
-            val t = arr.getJSONObject(i)
-            SentenceTiming(
-                sentenceIndex = t.getInt("sentenceIndex"),
-                startMs       = t.getLong("startMs"),
-                endMs         = t.getLong("endMs"),
-            )
-        }
+    private fun parse(json: String): SynthesisManifest? = runCatching {
+        val obj = JSONObject(json)
+        val array = obj.getJSONArray("timings")
         SynthesisManifest(
-            version       = obj.optInt("version", 2),
-            format        = format,
-            timings       = timings,
-            audioFileName = obj.optString("audioFileName", "")
+            version = obj.optInt("version", 2),
+            format = AudioFormat.valueOf(obj.getString("format")),
+            audioKey = obj.optString("audioKey", ""),
+            timings = List(array.length()) { i ->
+                val t = array.getJSONObject(i)
+                SentenceTiming(t.getInt("sentenceIndex"), t.getLong("startMs"), t.getLong("endMs"))
+            },
+            audioFileName = obj.optString("audioFileName", ""),
         )
     }.getOrNull()
 
-    // ── Helpers ───────────────────────────────────────────────────────────────
-
-    /**
-     * Replace filesystem-unsafe characters with underscores.
-     * Keeps alphanumerics, dot, hyphen, pipe (used in cache keys like "VOLC|BV406_V2_streaming").
-     */
-    private fun String.sanitize(): String =
-        replace(Regex("[^A-Za-z0-9._\\-|]"), "_")
+    /** Keep path segments to characters every filesystem accepts. */
+    private fun String.safe(): String = replace(Regex("[^A-Za-z0-9._-]"), "_")
 }

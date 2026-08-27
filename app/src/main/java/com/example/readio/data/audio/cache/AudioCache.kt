@@ -4,45 +4,37 @@ import com.example.readio.domain.engine.SynthesisManifest
 import java.io.File
 
 /**
- * Central manager for the batch-audio cache directory tree.
+ * The batch-audio cache tree.
  *
- * Directory layout (root = [android.content.Context.filesDir]/audio_cache):
  * ```
- * audio_cache/
- *   $chapterId/
- *     $sanitizedCacheKey/       ← one sub-dir per TtsConfig.cacheKey
- *       manifest.json           ← serialized [SynthesisManifest]
- *       audio.mp3               ← SINGLE_FILE engines (e.g. Volcengine)
- *       task.id                 ← (optional) pending async task ID for crash recovery
- *       0.wav 1.wav …           ← PER_SENTENCE engines
+ * audio/
+ *   $audioKey/            ← one directory per voice + language
+ *     $chapterId/
+ *       manifest.json
+ *       audio.wav | 0.wav 1.wav …
  * ```
  *
- * [BatchTtsEngine] implementations receive the leaf directory from [chapterDir] and
- * own its internal layout. This interface is responsible only for the tree structure,
- * manifest serialisation, and bulk-delete operations.
+ * The voice comes before the chapter deliberately: deleting one voice's audio is then
+ * a single directory removal, and deleting one chapter cannot take the other voices
+ * with it. The previous layout made the destructive case the easy one.
  */
 interface AudioCache {
 
-    /**
-     * Returns the leaf cache directory for ([chapterId], [cacheKey]). Does not create it.
-     */
-    fun chapterDir(chapterId: String, cacheKey: String): File
+    /** Leaf directory for one chapter in one voice. Does not create it. */
+    fun chapterDir(audioKey: String, chapterId: String): File
 
-    /** True if a parseable [SynthesisManifest] exists for ([chapterId], [cacheKey]). */
-    fun isReady(chapterId: String, cacheKey: String): Boolean
+    /** True when a parseable manifest exists for this chapter in this voice. */
+    fun isReady(audioKey: String, chapterId: String): Boolean
 
-    /** Read manifest by chapter ID + cache key; null if absent or unparseable. */
-    fun readManifest(chapterId: String, cacheKey: String): SynthesisManifest?
-
-    /** Read manifest from an already-known [cacheDir]; null if absent or unparseable. */
     fun readManifest(cacheDir: File): SynthesisManifest?
 
-    /** Serialize and write [manifest] to [cacheDir]/manifest.json. */
     fun writeManifest(cacheDir: File, manifest: SynthesisManifest)
 
-    /** Delete all cached content for [chapterId] (all cache keys). Blocking — call from IO thread. */
-    fun clearChapter(chapterId: String)
+    /** Remove one chapter's audio in one voice. */
+    fun clearChapter(audioKey: String, chapterId: String)
 
-    /** Delete everything under the cache root. Blocking — call from IO thread. */
+    /** Remove a chapter's audio across every voice — used when a book is deleted. */
+    fun clearChapterEverywhere(chapterId: String)
+
     fun clearAll()
 }

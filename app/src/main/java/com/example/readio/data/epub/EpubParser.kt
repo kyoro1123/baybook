@@ -20,8 +20,11 @@ class EpubParser @Inject constructor() {
         val title: String,
         val author: String?,
         val language: String,
-        val chapters: List<ChapterMeta>
+        val chapters: List<ChapterMeta>,
+        val cover: Cover?,
     )
+
+    data class Cover(val bytes: ByteArray, val extension: String)
 
     data class ChapterMeta(
         val id: String,
@@ -194,14 +197,46 @@ class EpubParser @Inject constructor() {
             val cleanHref = href.substringBefore("#")
             val hrefInZip = if (opfDir.isEmpty()) cleanHref else "$opfDir/$cleanHref"
 
+            // A great many EPUBs ship a useless NCX, leaving chapters named "part0012.html".
+            // Falling back to the first line of the chapter itself is almost always right.
             val chapterTitle = chapterTitles[cleanHref]
                 ?: chapterTitles[cleanHref.substringAfterLast("/")]
-                ?: "Chapter ${index + 1}"
+                ?: firstLineOf(zip, hrefInZip)
+                ?: "第 ${index + 1} 章"
 
             ChapterMeta(id = idref, title = chapterTitle, hrefInZip = hrefInZip, indexInBook = index)
         }
 
-        return BookMetadata(title, author, language, chapters)
+        return BookMetadata(title, author, language, chapters, findCover(zip, opfDoc, opfDir))
+    }
+
+    /** The first readable line of a chapter, used when the table of contents has no title. */
+    private fun firstLineOf(zip: ZipFile, hrefInZip: String): String? {
+        val entry = zip.getEntry(hrefInZip) ?: return null
+        val html = zip.getInputStream(entry).reader(Charsets.UTF_8).readText()
+        val doc = Jsoup.parse(html)
+        doc.select("rt, rp, nav").remove()
+        val body = doc.body() ?: return null
+        return extractTextBlocks(body)
+            .map { TextNormalizer.normalize(it) }
+            .firstOrNull { it.isNotBlank() }
+            ?.take(40)
+    }
+
+    /**
+     * EPUB3 marks the cover with properties="cover-image"; EPUB2 points at it through
+     * a &lt;meta name="cover"&gt; that names a manifest id.
+     */
+    private fun findCover(zip: ZipFile, opfDoc: Document, opfDir: String): Cover? {
+        val href = opfDoc.selectFirst("manifest > item[properties~=cover-image]")?.attr("href")
+            ?: opfDoc.selectFirst("metadata > meta[name=cover]")?.attr("content")
+                ?.let { id -> opfDoc.selectFirst("manifest > item[id=\"$id\"]")?.attr("href") }
+            ?: return null
+        val path = if (opfDir.isEmpty()) href else "$opfDir/$href"
+        val entry = zip.getEntry(path.substringBefore("#")) ?: return null
+        val bytes = zip.getInputStream(entry).use { it.readBytes() }
+        if (bytes.isEmpty()) return null
+        return Cover(bytes, href.substringAfterLast('.', "jpg").lowercase())
     }
 
     // ── TOC parsing — EPUB3 Navigation Document ───────────────────────────────

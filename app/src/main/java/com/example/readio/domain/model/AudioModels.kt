@@ -3,10 +3,10 @@ package com.example.readio.domain.model
 import com.example.readio.domain.engine.SentenceTiming
 import java.io.File
 
-enum class TtsProvider(val displayName: String) {
+enum class TtsProvider {
     /** On-device fallback. Never offered as an explicit choice (decision D1). */
-    LOCAL_ANDROID("内置音色"),
-    GPT_SO_VITS("克隆音色"),
+    LOCAL_ANDROID,
+    GPT_SO_VITS,
 }
 
 /**
@@ -27,7 +27,7 @@ data class TtsConfig(
      * Identifies the audio content on disk. Speech rate is excluded (applied locally
      * by ExoPlayer) and so is the token (it does not change the audio).
      */
-    val cacheKey: String get() = when (provider) {
+    val audioKey: String get() = when (provider) {
         TtsProvider.LOCAL_ANDROID -> "local|${language.code}"
         TtsProvider.GPT_SO_VITS   -> "gpt|$voiceId|${language.code}"
     }

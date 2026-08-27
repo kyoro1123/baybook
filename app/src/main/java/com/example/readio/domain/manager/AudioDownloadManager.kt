@@ -8,15 +8,15 @@ import com.example.readio.domain.model.Chapter
 import com.example.readio.domain.model.ChapterAudioStatus
 import com.example.readio.domain.model.TtsConfig
 import com.example.readio.domain.model.TtsProvider
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -24,10 +24,15 @@ import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 
-data class DownloadManagerState(
-    val statusMap: Map<String, ChapterAudioStatus> = emptyMap()
-)
+private const val TAG = "AudioDownloadManager"
 
+/**
+ * Owns every in-flight chapter synthesis.
+ *
+ * Status is keyed by voice *and* chapter, because the same chapter can be synthesised
+ * separately in each voice. Keying by chapter alone is what forced the old code to wipe
+ * the whole table whenever the voice changed — which in turn killed running jobs.
+ */
 @Singleton
 class AudioDownloadManager @Inject constructor(
     batchEngines: Set<@JvmSuppressWildcards BatchTtsEngine>,
@@ -35,136 +40,103 @@ class AudioDownloadManager @Inject constructor(
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    private val batchEngineMap: Map<TtsProvider, BatchTtsEngine> =
-        batchEngines.associateBy { it.provider }
+    private val engines: Map<TtsProvider, BatchTtsEngine> = batchEngines.associateBy { it.provider }
 
-    private val _state = MutableStateFlow(DownloadManagerState())
-    val state: StateFlow<DownloadManagerState> = _state.asStateFlow()
+    private val statuses = MutableStateFlow<Map<String, ChapterAudioStatus>>(emptyMap())
 
-    /**
-     * Thread-safe job registry. Written from any thread (callers may be on Main or IO);
-     * iterated and cleared from the IO-scope config-change handler.
-     * [ConcurrentHashMap] prevents ConcurrentModificationException on concurrent access.
-     */
-    private val chapterJobs = ConcurrentHashMap<String, kotlinx.coroutines.Job>()
+    /** Callers arrive from any thread. */
+    private val jobs = ConcurrentHashMap<String, Job>()
 
-    companion object { private const val TAG = "AudioDownloadManager" }
-
-    // ── Status checking ───────────────────────────────────────────────────────
+    /** Live status of one chapter in one voice. */
+    fun status(config: TtsConfig, chapterId: String): Flow<ChapterAudioStatus> {
+        val key = key(config, chapterId)
+        return statuses.map { it[key] ?: ChapterAudioStatus.NotDownloaded }.distinctUntilChanged()
+    }
 
     /**
-     * Seed the initial status for [chapterId] if not yet in the map.
+     * Fill in the status by looking at disk, unless it is already known.
      *
-     * Uses [setStatusIfAbsent] at write time so a concurrent [clearChapter] that already
-     * wrote NotDownloaded is never overwritten with a stale Downloaded result.
+     * Writes only into an empty slot, so a [clearChapter] racing this cannot have its
+     * NotDownloaded overwritten by a stale "already downloaded" result.
      */
-    fun ensureStatusChecked(chapterId: String, ttsConfig: TtsConfig) {
-        if (_state.value.statusMap[chapterId] != null) return
+    fun ensureStatusChecked(chapterId: String, config: TtsConfig) {
+        val key = key(config, chapterId)
+        if (statuses.value[key] != null) return
         scope.launch {
-            val engine = batchEngineMap[ttsConfig.provider]
-                ?: run { setStatusIfAbsent(chapterId, ChapterAudioStatus.NotApplicable); return@launch }
-            val pending = engine.pendingTaskId(chapterId, ttsConfig)
-            val status: ChapterAudioStatus = when {
-                engine.hasChapter(chapterId, ttsConfig) -> ChapterAudioStatus.Downloaded
-                pending != null                         -> ChapterAudioStatus.HasTaskId(pending)
-                else                                    -> ChapterAudioStatus.NotDownloaded
+            val engine = engines[config.provider]
+            val status = when {
+                engine == null -> ChapterAudioStatus.NotApplicable
+                engine.hasChapter(chapterId, config) -> ChapterAudioStatus.Downloaded
+                else -> engine.pendingTaskId(chapterId, config)
+                    ?.let { ChapterAudioStatus.HasTaskId(it) }
+                    ?: ChapterAudioStatus.NotDownloaded
             }
-            setStatusIfAbsent(chapterId, status)
+            statuses.update { if (it[key] == null) it + (key to status) else it }
         }
     }
 
-    // ── Download ──────────────────────────────────────────────────────────────
-
-    /**
-     * Start (or resume) synthesis for [chapter] using its already-parsed sentence list.
-     * Called from the reader where the chapter is already in memory — avoids re-parsing EPUB.
-     */
+    /** Start or resume synthesis. The chapter is already parsed, so no EPUB work happens here. */
     fun download(chapter: Chapter, config: TtsConfig) {
-        val id = chapter.id
-        if (_state.value.statusMap[id] is ChapterAudioStatus.Downloading) return
-        chapterJobs[id]?.cancel()
-        chapterJobs[id] = scope.launch {
-            val engine = batchEngineMap[config.provider]
-                ?: run { setStatus(id, ChapterAudioStatus.Error("当前 TTS 模式不支持离线下载")); return@launch }
-            runSynthesis(chapter.text.sentences(), id, engine, config)
+        val key = key(config, chapter.id)
+        if (statuses.value[key] is ChapterAudioStatus.Downloading) return
+        jobs[key]?.cancel()
+        jobs[key] = scope.launch {
+            val engine = engines[config.provider] ?: run {
+                set(key, ChapterAudioStatus.Error("当前音色不支持预先合成"))
+                return@launch
+            }
+            synthesise(chapter, engine, config, key)
         }
     }
 
-    // ── Clearing ──────────────────────────────────────────────────────────────
-
     /**
-     * Cancel any in-flight synthesis and delete all cached audio for [chapterId].
-     *
-     * Handles both "cancel during download" and "delete completed audio"; both cases
-     * reset to NotDownloaded so the user can re-trigger synthesis.
-     *
-     * Status is set eagerly before the async file deletion so the UI responds immediately.
-     * Idempotent: concurrent calls safely overlap because file deletions are no-ops on
-     * already-deleted paths.
+     * Cancel any running synthesis and delete this chapter's audio in this voice.
+     * Serves both "cancel" and "delete", which reach the same resting state.
      */
     fun clearChapter(chapterId: String, config: TtsConfig) {
-        chapterJobs[chapterId]?.cancel()
-        chapterJobs.remove(chapterId)
-        setStatus(chapterId, ChapterAudioStatus.NotDownloaded)
-        scope.launch { batchEngineMap.values.forEach { it.clearChapter(chapterId, config) } }
+        val key = key(config, chapterId)
+        jobs.remove(key)?.cancel()
+        set(key, ChapterAudioStatus.NotDownloaded)
+        scope.launch { engines[config.provider]?.clearChapter(chapterId, config) }
     }
 
-    // ── Private synthesis loop ────────────────────────────────────────────────
-
-    /**
-     * Shared synthesis coroutine body used by both [downloadChapterFull] and [downloadChapter].
-     * Drives the submit → poll → download flow and translates [BatchSynthesisEvent]s
-     * into [ChapterAudioStatus] updates.
-     */
-    private suspend fun runSynthesis(
-        sentences: List<String>,
-        chapterId: String,
+    private suspend fun synthesise(
+        chapter: Chapter,
         engine: BatchTtsEngine,
-        config: TtsConfig
+        config: TtsConfig,
+        key: String,
     ) {
-        val cacheDir = audioCache.chapterDir(chapterId, config.cacheKey)
-        setStatus(chapterId, ChapterAudioStatus.Downloading(0f))
-        engine.synthesize(sentences, config, cacheDir)
+        val dir = audioCache.chapterDir(config.audioKey, chapter.id)
+        set(key, ChapterAudioStatus.Downloading(0f))
+        engine.synthesize(chapter.text.sentences(), config, dir)
             .catch { e ->
-                if (e is kotlinx.coroutines.CancellationException) throw e
-                Log.e(TAG, "Synthesis failed for $chapterId [${config.provider}]", e)
-                setStatus(chapterId, ChapterAudioStatus.Error(e.message ?: "Unknown error"))
+                if (e is CancellationException) throw e
+                Log.e(TAG, "Synthesis failed for ${chapter.id}", e)
+                set(key, ChapterAudioStatus.Error(e.message ?: "合成失败"))
             }
             .collect { event ->
-                when (event) {
-                    is BatchSynthesisEvent.Progress  -> setStatus(chapterId,
-                        ChapterAudioStatus.Downloading(
+                set(
+                    key,
+                    when (event) {
+                        is BatchSynthesisEvent.Progress -> ChapterAudioStatus.Downloading(
                             progress = if (event.total > 0) event.done.toFloat() / event.total else -1f,
-                            label    = event.label))
-                    BatchSynthesisEvent.Complete     -> setStatus(chapterId, ChapterAudioStatus.Downloaded)
-                    is BatchSynthesisEvent.Submitted -> setStatus(chapterId, ChapterAudioStatus.HasTaskId(event.taskId))
-                    is BatchSynthesisEvent.Failed    -> setStatus(chapterId,
-                        ChapterAudioStatus.Error(event.error.message ?: "Unknown error"))
-                }
+                            label = event.label,
+                        )
+
+                        BatchSynthesisEvent.Complete -> ChapterAudioStatus.Downloaded
+
+                        is BatchSynthesisEvent.Submitted -> ChapterAudioStatus.HasTaskId(event.taskId)
+
+                        is BatchSynthesisEvent.Failed ->
+                            ChapterAudioStatus.Error(event.error.message ?: "合成失败")
+                    }
+                )
             }
     }
 
-    // ── State helpers ─────────────────────────────────────────────────────────
-
-    private fun setStatus(chapterId: String, status: ChapterAudioStatus) =
-        _state.update { it.copy(statusMap = it.statusMap + (chapterId to status)) }
-
-    private fun setStatuses(entries: Map<String, ChapterAudioStatus>) =
-        _state.update { it.copy(statusMap = it.statusMap + entries) }
-
-    /**
-     * Write [status] only if the slot is currently null (absent from the map).
-     *
-     * Implemented as a single [MutableStateFlow.update] call, which is atomic under
-     * Kotlin's flow lock — no concurrent [clearChapter] can slip between the read and
-     * the write and have its NotDownloaded overwritten by a stale hasChapter() result.
-     */
-    private fun setStatusIfAbsent(chapterId: String, status: ChapterAudioStatus) {
-        _state.update { current ->
-            if (current.statusMap[chapterId] == null)
-                current.copy(statusMap = current.statusMap + (chapterId to status))
-            else
-                current
-        }
+    private fun set(key: String, status: ChapterAudioStatus) {
+        statuses.update { it + (key to status) }
     }
+
+    private fun key(config: TtsConfig, chapterId: String) = "${config.audioKey}|$chapterId"
 }

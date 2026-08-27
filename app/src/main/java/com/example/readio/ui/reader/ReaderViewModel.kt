@@ -18,7 +18,6 @@ import com.example.readio.domain.engine.SentenceTiming
 import com.example.readio.domain.manager.AudioDownloadManager
 import com.example.readio.domain.model.AudioSource
 import com.example.readio.domain.model.Chapter
-import com.example.readio.domain.model.ChapterAudio
 import com.example.readio.domain.model.ChapterAudioStatus
 import com.example.readio.domain.model.EpubBook
 import com.example.readio.domain.model.Language
@@ -102,7 +101,19 @@ class ReaderViewModel @Inject constructor(
     val readingPrefs = settingsRepository.reading
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ReadingPreferences())
 
-    private var audio: ChapterAudio? = null
+    /**
+     * What the player is currently fed. Only the two facts the view model needs to turn a
+     * playback position into a sentence — not the audio itself.
+     */
+    private sealed interface Playing {
+        /** One file per sentence; playlist index + [offset] is the sentence index. */
+        data class Sentences(val offset: Int) : Playing
+
+        /** One file for the chapter; position maps to a sentence through [timings]. */
+        data class Whole(val timings: List<SentenceTiming>) : Playing
+    }
+
+    private var playing: Playing? = null
     private var audioJob: Job? = null
     private var trackJob: Job? = null
     private var statusJob: Job? = null
@@ -113,8 +124,9 @@ class ReaderViewModel @Inject constructor(
     private val playerListener = object : Player.Listener {
         override fun onMediaItemTransition(item: MediaItem?, reason: Int) {
             if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED) return
-            if (audio?.source is AudioSource.PerSentence) {
-                setPlaybackSentence(player.currentMediaItemIndex + (audio?.playlistOffset ?: 0))
+            val current = playing
+            if (current is Playing.Sentences) {
+                setPlaybackSentence(player.currentMediaItemIndex + current.offset)
             }
         }
 
@@ -202,14 +214,14 @@ class ReaderViewModel @Inject constructor(
 
     private fun seekToSentence(sentence: Int) {
         setPlaybackSentence(sentence)
-        when (val source = audio?.source) {
-            is AudioSource.SingleFile -> {
-                player.seekTo(0, source.timings.getOrNull(sentence)?.startMs ?: 0L)
+        when (val current = playing) {
+            is Playing.Whole -> {
+                player.seekTo(0, current.timings.getOrNull(sentence)?.startMs ?: 0L)
                 if (!player.isPlaying) player.play()
             }
 
-            is AudioSource.PerSentence -> {
-                val item = sentence - (audio?.playlistOffset ?: 0)
+            is Playing.Sentences -> {
+                val item = sentence - current.offset
                 if (item in 0 until player.mediaItemCount) {
                     player.seekTo(item, 0L)
                     if (!player.isPlaying) player.play()
@@ -254,12 +266,7 @@ class ReaderViewModel @Inject constructor(
                             // Start on a small buffer so the reader hears something within
                             // a couple of seconds rather than after the whole chapter.
                             if (pending.size >= BUFFER_SENTENCES) {
-                                audio = ChapterAudio(
-                                    chapter.id,
-                                    AudioSource.PerSentence(emptyList()),
-                                    config,
-                                    playlistOffset = from,
-                                )
+                                playing = Playing.Sentences(offset = from)
                                 player.setMediaItems(pending, 0, 0L)
                                 player.prepare()
                                 player.play()
@@ -270,17 +277,23 @@ class ReaderViewModel @Inject constructor(
                     }
 
                     is ChapterAudioState.Ready -> {
-                        audio = state.audio
-                        if (!started) {
-                            when (val source = state.audio.source) {
-                                is AudioSource.PerSentence ->
+                        when (val source = state.audio.source) {
+                            is AudioSource.PerSentence -> {
+                                playing = Playing.Sentences(state.audio.playlistOffset)
+                                if (!started) {
                                     player.setMediaItems(source.files.map { mediaItem(it, metadata) }, 0, 0L)
+                                }
+                            }
 
-                                is AudioSource.SingleFile -> {
+                            is AudioSource.SingleFile -> {
+                                playing = Playing.Whole(source.timings)
+                                if (!started) {
                                     player.setMediaItems(listOf(mediaItem(source.audioFile, metadata)))
                                     player.seekTo(0, source.timings.getOrNull(from)?.startMs ?: 0L)
                                 }
                             }
+                        }
+                        if (!started) {
                             player.prepare()
                             player.play()
                         }
@@ -300,11 +313,11 @@ class ReaderViewModel @Inject constructor(
      * only runs while audio is actually playing.
      */
     private fun startPositionTracking() {
-        val source = audio?.source as? AudioSource.SingleFile ?: return
+        val current = playing as? Playing.Whole ?: return
         trackJob?.cancel()
         trackJob = viewModelScope.launch {
             while (true) {
-                setPlaybackSentence(sentenceAt(source.timings, player.currentPosition))
+                setPlaybackSentence(sentenceAt(current.timings, player.currentPosition))
                 delay(TRACK_INTERVAL_MS)
             }
         }
@@ -423,19 +436,15 @@ class ReaderViewModel @Inject constructor(
                 return@launch
             }
             downloadManager.ensureStatusChecked(chapter.id, config)
-            downloadManager.state
-                .map { it.statusMap[chapter.id] }
-                .distinctUntilChanged()
-                .collect { status ->
-                    val effective = status ?: ChapterAudioStatus.NotDownloaded
-                    _uiState.update {
-                        it.copy(
-                            batchStatus = effective,
-                            showStatusCard =
-                                if (effective is ChapterAudioStatus.Downloaded) false else it.showStatusCard
-                        )
-                    }
+            downloadManager.status(config, chapter.id).collect { status ->
+                _uiState.update {
+                    it.copy(
+                        batchStatus = status,
+                        showStatusCard =
+                            if (status is ChapterAudioStatus.Downloaded) false else it.showStatusCard
+                    )
                 }
+            }
         }
     }
 
@@ -457,7 +466,7 @@ class ReaderViewModel @Inject constructor(
             player.stop()
             player.clearMediaItems()
         }
-        audio = null
+        playing = null
         _uiState.update { it.copy(isPlaying = false, audioGenerating = false) }
     }
 

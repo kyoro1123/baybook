@@ -53,34 +53,46 @@ class EpubRepositoryImpl @Inject constructor(
             ?.use { input -> destFile.outputStream().use { input.copyTo(it) } }
             ?: error("无法读取所选文件")
 
-        val metadata = epubParser.parseBookMetadata(destFile)
+        register(bookId, destFile)
+    }
 
-        val bookEntity = BookEntity(
+    override suspend fun recoverOrphanedBooks() = withContext(Dispatchers.IO) {
+        val known = bookDao.allIds().toSet()
+        File(context.filesDir, "epubs").listFiles { f -> f.extension == "epub" }
+            ?.filter { it.nameWithoutExtension !in known }
+            ?.forEach { file -> runCatching { register(file.nameWithoutExtension, file) } }
+        Unit
+    }
+
+    private suspend fun register(bookId: String, file: File): EpubBook {
+        val metadata = epubParser.parseBookMetadata(file)
+        val book = BookEntity(
             id = bookId,
             title = metadata.title,
             author = metadata.author,
             language = metadata.language,
-            coverImagePath = null,
-            importedAt = System.currentTimeMillis()
+            coverImagePath = metadata.cover?.let { saveCover(bookId, it) },
+            importedAt = System.currentTimeMillis(),
         )
-        bookDao.insert(bookEntity)
+        bookDao.insert(book)
 
-        val chapterEntities = metadata.chapters.map { chapter ->
+        val chapters = metadata.chapters.map {
             ChapterIndexEntity(
-                id = "${bookId}_${chapter.id}",
+                id = "${bookId}_${it.id}",
                 bookId = bookId,
-                title = chapter.title,
-                href = chapter.hrefInZip,
-                indexInBook = chapter.indexInBook
+                title = it.title,
+                href = it.hrefInZip,
+                indexInBook = it.indexInBook,
             )
         }
-        chapterIndexDao.insertAll(chapterEntities)
-
-        bookEntity.toDomain(chapterEntities)
+        chapterIndexDao.insertAll(chapters)
+        return book.toDomain(chapters)
     }
 
     override suspend fun deleteBook(bookId: String) {
         epubFileFor(bookId).delete()
+        File(context.filesDir, "covers").listFiles { f -> f.nameWithoutExtension == bookId }
+            ?.forEach { it.delete() }
         bookDao.deleteById(bookId)
         synchronized(cache) { cache.keys.removeIf { it.startsWith("${bookId}_") } }
     }
@@ -110,6 +122,11 @@ class EpubRepositoryImpl @Inject constructor(
         // Metadata language is frequently missing or wrong; the text itself is authoritative.
         val language = Language.detect(paragraphs.take(3).joinToString(""))
         return Parsed(ChapterText.of(paragraphs, latin = language == Language.EN), language)
+    }
+
+    private fun saveCover(bookId: String, cover: EpubParser.Cover): String {
+        val dir = File(context.filesDir, "covers").also { it.mkdirs() }
+        return File(dir, "$bookId.${cover.extension}").apply { writeBytes(cover.bytes) }.absolutePath
     }
 
     private fun epubFileFor(bookId: String): File {

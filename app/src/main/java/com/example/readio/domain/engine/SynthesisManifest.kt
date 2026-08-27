@@ -11,6 +11,8 @@ package com.example.readio.domain.engine
 data class SynthesisManifest(
     val version: Int = 2,
     val format: AudioFormat,
+    /** Which voice and language produced this, so the artifact declares what it is. */
+    val audioKey: String = "",
     val timings: List<SentenceTiming>,
     /** File name inside the chapter cache directory; empty for per-sentence formats. */
     val audioFileName: String = "",

@@ -24,6 +24,11 @@ class LibraryViewModel @Inject constructor(
     val books = epubRepository.observeBooks()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    init {
+        // A schema rebuild drops the library rows but leaves the EPUB files; bring them back.
+        viewModelScope.launch { runCatching { epubRepository.recoverOrphanedBooks() } }
+    }
+
     private val _importing = MutableStateFlow(false)
     val importing = _importing.asStateFlow()
 
@@ -38,7 +43,7 @@ class LibraryViewModel @Inject constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _error.value = "Import failed: ${e.message}"
+                _error.value = e.message ?: "导入失败"
             } finally {
                 _importing.value = false
             }

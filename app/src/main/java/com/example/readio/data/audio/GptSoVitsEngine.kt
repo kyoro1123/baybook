@@ -40,8 +40,9 @@ class GptSoVitsEngine @Inject constructor(
     ): Flow<BatchSynthesisEvent> = flow {
         if (sentences.isEmpty()) {
             audioCache.writeManifest(cacheDir, SynthesisManifest(
-                format  = AudioFormat.SINGLE_FILE,
-                timings = emptyList()
+                format   = AudioFormat.SINGLE_FILE,
+                audioKey = config.audioKey,
+                timings  = emptyList()
             ))
             emit(BatchSynthesisEvent.Complete)
             return@flow
@@ -97,6 +98,7 @@ class GptSoVitsEngine @Inject constructor(
             val timings = mapTimings(serverManifest)
             audioCache.writeManifest(cacheDir, SynthesisManifest(
                 format        = AudioFormat.SINGLE_FILE,
+                audioKey      = config.audioKey,
                 audioFileName = "audio.wav",
                 timings       = timings
             ))
@@ -112,22 +114,22 @@ class GptSoVitsEngine @Inject constructor(
         audioCache.readManifest(cacheDir)
 
     override fun hasChapter(chapterId: String, config: TtsConfig): Boolean =
-        audioCache.isReady(chapterId, config.cacheKey)
+        audioCache.isReady(config.audioKey, chapterId)
 
     override fun pendingTaskId(chapterId: String, config: TtsConfig): String? =
-        loadTaskId(audioCache.chapterDir(chapterId, config.cacheKey))
+        loadTaskId(audioCache.chapterDir(config.audioKey, chapterId))
 
     override fun clearChapter(chapterId: String, config: TtsConfig) {
         val url   = config.serverUrl.trimEnd('/')
         val token = config.serverToken
         if (url.isNotEmpty()) {
-            val cacheDir = audioCache.chapterDir(chapterId, config.cacheKey)
+            val cacheDir = audioCache.chapterDir(config.audioKey, chapterId)
             val taskId   = loadTaskId(cacheDir)
             if (taskId != null) {
                 try { deleteServerJob(taskId, url, token) } catch (e: Exception) { }
             }
         }
-        audioCache.clearChapter(chapterId)
+        audioCache.clearChapter(config.audioKey, chapterId)
     }
 
     override fun clearAll() { audioCache.clearAll() }

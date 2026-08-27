@@ -34,9 +34,21 @@ android {
         // TTS credentials are user-provided via Settings, not baked into the build.
     }
 
+    // ML Kit ships a 15 MB native translation library per ABI. Bundling all four puts
+    // 60 MB of native code in one APK, of which a device uses a quarter.
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("arm64-v8a", "armeabi-v7a")
+            isUniversalApk = false
+        }
+    }
+
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"

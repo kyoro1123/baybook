@@ -14,6 +14,12 @@ interface EpubRepository {
     suspend fun deleteBook(bookId: String)
 
     /**
+     * Re-registers EPUBs still on disk whose database rows are gone — after a schema
+     * rebuild, the files survive even though the library does not.
+     */
+    suspend fun recoverOrphanedBooks()
+
+    /**
      * 懒加载章节内容，以 [chunkSize] 为目标字数切分文本。
      * LRU 缓存由实现层管理（key = chapterId|chunkSize）。
      */

@@ -110,7 +110,7 @@ class AudioRepositoryImpl @Inject constructor(
         try {
             val engine = batch[config.provider]
                 ?: return@channelFlow send(ChapterAudioState.Error("未知的朗读引擎: ${config.provider}"))
-            val dir = audioCache.chapterDir(chapter.id, config.cacheKey)
+            val dir = audioCache.chapterDir(config.audioKey, chapter.id)
             val manifest = engine.loadManifest(dir)
                 ?: return@channelFlow send(ChapterAudioState.Error("本章尚未合成"))
             send(ChapterAudioState.Ready(build(chapter.id, manifest, dir, config)))
@@ -138,7 +138,7 @@ class AudioRepositoryImpl @Inject constructor(
     }
 
     override suspend fun clearChapterAudio(chapterId: String) = withContext(Dispatchers.IO) {
-        audioCache.clearChapter(chapterId)
+        audioCache.clearChapterEverywhere(chapterId)
         deleteRealtimeFiles("tts_${chapterId}_")
     }
 
