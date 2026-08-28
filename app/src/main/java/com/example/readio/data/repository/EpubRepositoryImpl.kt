@@ -7,6 +7,7 @@ import com.example.readio.data.db.dao.BookDao
 import com.example.readio.data.db.dao.ChapterIndexDao
 import com.example.readio.data.db.entity.BookEntity
 import com.example.readio.data.db.entity.ChapterIndexEntity
+import com.example.readio.data.db.toDomain
 import com.example.readio.data.db.entity.toDomain
 import com.example.readio.data.epub.EpubParser
 import com.example.readio.domain.model.Chapter
@@ -39,6 +40,9 @@ class EpubRepositoryImpl @Inject constructor(
     private val cache = object : LinkedHashMap<String, ChapterText>(4, 0.75f, true) {
         override fun removeEldestEntry(eldest: Map.Entry<String, ChapterText>) = size > 3
     }
+
+    override fun observeBook(bookId: String): Flow<EpubBook?> =
+        bookDao.observeWithChapters(bookId).map { it?.toDomain() }
 
     override fun observeBooks(): Flow<List<EpubBook>> =
         bookDao.observeAllWithChapters().map { list -> list.map { it.book.toDomain(it.chapters) } }

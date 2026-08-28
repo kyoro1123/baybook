@@ -13,6 +13,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -82,9 +83,9 @@ class SynthesisQueue @Inject constructor(
      * not that three more units of work are wanted, so asking twice queues nothing the
      * second time. The window moves forward on its own as the reader does.
      */
-    suspend fun enqueueNext(book: EpubBook, fromIndex: Int, count: Int): Int {
+    suspend fun enqueueNext(book: EpubBook, fromIndex: Int, count: Int): Int = withContext(Dispatchers.IO) {
         val voice = book.voice
-        if (voice.isBuiltIn) return 0
+        if (voice.isBuiltIn) return@withContext 0
         var added = 0
         val start = fromIndex.coerceAtLeast(0)
         for (index in start until minOf(start + count, book.chapters.size)) {
@@ -111,18 +112,23 @@ class SynthesisQueue @Inject constructor(
             )
             added++
         }
-        return added
+        added
     }
 
-    /** How many chapters could still be added — the ceiling on "cache the next N". */
-    suspend fun remainingUncached(book: EpubBook, fromIndex: Int): Int {
+    /**
+     * How many chapters could still be added — the ceiling on "cache the next N".
+     *
+     * One stat per chapter, so this belongs on IO: a long book asked from the main
+     * thread is a visible pause on the book screen.
+     */
+    suspend fun remainingUncached(book: EpubBook, fromIndex: Int): Int = withContext(Dispatchers.IO) {
         val voice = book.voice
-        if (voice.isBuiltIn) return 0
-        return book.chapters.drop(fromIndex.coerceAtLeast(0))
+        if (voice.isBuiltIn) return@withContext 0
+        book.chapters.drop(fromIndex.coerceAtLeast(0))
             .count { !cache.isReady(voice.audioKey, it.id) }
     }
 
-    suspend fun cancel(chapterId: String, voice: VoiceSpec) {
+    suspend fun cancel(chapterId: String, voice: VoiceSpec) = withContext(Dispatchers.IO) {
         dao.delete(chapterId, voice.audioKey.value)
         cache.clearChapter(voice.audioKey, chapterId)
     }

@@ -44,6 +44,8 @@ import com.example.readio.ui.error.describe
 @Composable
 fun BookScreen(
     onBack: () -> Unit,
+    /** Distinct from [onBack]: the screen below this one is showing the deleted book. */
+    onDeleted: () -> Unit,
     onRead: (chapterId: String) -> Unit,
     viewModel: BookViewModel = hiltViewModel(),
 ) {
@@ -61,7 +63,7 @@ fun BookScreen(
             title = { Text("删除这本书？") },
             text = { Text("「${state.book?.title.orEmpty()}」及其全部缓存音频与阅读进度都会被移除。") },
             confirmButton = {
-                TextButton(onClick = { confirmDelete = false; viewModel.delete(onBack) }) {
+                TextButton(onClick = { confirmDelete = false; viewModel.delete(onDeleted) }) {
                     Text("删除", color = MaterialTheme.colorScheme.error)
                 }
             },

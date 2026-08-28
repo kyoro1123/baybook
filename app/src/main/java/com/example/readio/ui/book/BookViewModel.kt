@@ -21,7 +21,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -38,6 +38,8 @@ data class BookUiState(
     val book: EpubBook? = null,
     /** Where opening the book would land — also where "cache the next N" starts. */
     val resumeChapterId: String? = null,
+    /** Index of the chapter "cache the next N" counts from. */
+    val cacheFrom: Int = 0,
     val chapters: List<ChapterRow> = emptyList(),
     /** Built-in first, then whatever the server offers. */
     val voices: List<ClonedVoice> = emptyList(),
@@ -78,20 +80,21 @@ class BookViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            // collectLatest: changing the voice replaces the book, and the chapter
-            // states being watched are the old voice's.
-            epubRepository.observeBooks()
-                .mapNotNull { list -> list.find { it.id == bookId } }
-                .collectLatest { book -> watch(book) }
+            // collectLatest: changing the voice replaces the book, and the chapter states
+            // still being watched belong to the voice it replaced.
+            epubRepository.observeBook(bookId).filterNotNull().collectLatest(::watch)
         }
         viewModelScope.launch { loadVoices() }
     }
 
     private suspend fun watch(book: EpubBook) {
         val resumeId = progress.resumePoint(bookId)?.chapterId
-        _uiState.update { it.copy(book = book, resumeChapterId = resumeId) }
+        val from = book.chapters.indexOfFirst { it.id == resumeId }.coerceAtLeast(0)
+        _uiState.update { it.copy(book = book, resumeChapterId = resumeId, cacheFrom = from) }
         queue.states(book).collectLatest { states ->
-            val ceiling = ceiling(book)
+            // Bounded from where caching would actually start, so the stepper can never
+            // promise more than the button will do.
+            val ceiling = minOf(MAX_CACHE_AHEAD, queue.remainingUncached(book, from))
             _uiState.update { state ->
                 state.copy(
                     chapters = book.chapters.map {
@@ -108,9 +111,6 @@ class BookViewModel @Inject constructor(
             }
         }
     }
-
-    private suspend fun ceiling(book: EpubBook): Int =
-        minOf(MAX_CACHE_AHEAD, queue.remainingUncached(book, 0))
 
     private suspend fun loadVoices() {
         val server = settings.server()
@@ -137,9 +137,8 @@ class BookViewModel @Inject constructor(
     fun cacheNext() {
         val state = _uiState.value
         val book = state.book ?: return
-        val from = book.chapters.indexOfFirst { it.id == state.resumeChapterId }
         viewModelScope.launch {
-            val added = queue.enqueueNext(book, from.coerceAtLeast(0), state.cacheCount)
+            val added = queue.enqueueNext(book, state.cacheFrom, state.cacheCount)
             SynthesisWorker.checkNow(context)
             _uiState.update {
                 it.copy(notice = if (added > 0) "已加入队列 · $added 章" else "这些章节都已缓存或在队列中")

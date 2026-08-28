@@ -193,20 +193,36 @@ class Grouping(
 ) {
     val chunkCount: Int get() = chunkStarts.size - 1
 
-    fun sentenceRange(chunk: Int): IntRange = chunkStarts[chunk] until chunkStarts[chunk + 1]
+    /**
+     * Every lookup is total.
+     *
+     * An EPUB spine routinely contains pages with nothing speakable on them — a cover,
+     * a section divider — and those parse to a chapter with no sentences at all. The
+     * screen reads a chunk index and a highlight range before it gets to check whether
+     * there is anything to show, so out-of-range has to mean "nothing", not a crash.
+     */
+    val isEmpty: Boolean get() = chunkCount == 0
 
-    fun chunkText(chunk: Int): String = source.span(chunkStarts[chunk], chunkStarts[chunk + 1])
+    fun sentenceRange(chunk: Int): IntRange =
+        if (chunk !in 0 until chunkCount) IntRange.EMPTY
+        else chunkStarts[chunk] until chunkStarts[chunk + 1]
+
+    fun chunkText(chunk: Int): String =
+        if (chunk !in 0 until chunkCount) ""
+        else source.span(chunkStarts[chunk], chunkStarts[chunk + 1])
 
     fun chunkOf(sentence: Int): Int {
-        val hit = chunkStarts.binarySearch(sentence, 0, chunkCount)
+        if (isEmpty) return 0
+        val hit = chunkStarts.binarySearch(sentence.coerceIn(0, source.sentenceCount - 1), 0, chunkCount)
         return if (hit >= 0) hit else -hit - 2
     }
 
     /** First sentence of [chunk] — where playback resumes when the reader lands there. */
-    fun firstSentenceOf(chunk: Int): Int = chunkStarts[chunk]
+    fun firstSentenceOf(chunk: Int): Int = chunkStarts[chunk.coerceIn(0, chunkCount)]
 
     /** Where [sentence] sits inside the rendered text of its chunk, for highlighting. */
     fun highlightRange(sentence: Int): IntRange {
+        if (sentence !in 0 until source.sentenceCount) return IntRange.EMPTY
         val chunkStart = source.sentenceStarts[chunkStarts[chunkOf(sentence)]]
         return (source.sentenceStarts[sentence] - chunkStart) until
             (source.sentenceStarts[sentence + 1] - chunkStart)

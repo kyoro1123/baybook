@@ -40,10 +40,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -160,7 +159,12 @@ class ReaderViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            player = connectToService()
+            val controller = connectToService()
+            if (controller == null) {
+                _uiState.update { it.copy(isLoading = false, error = "无法连接播放服务") }
+                return@launch
+            }
+            player = controller
             player.addListener(playerListener)
 
             settings.speechRate
@@ -171,21 +175,40 @@ class ReaderViewModel @Inject constructor(
             readingPrefs
                 .map { it.chunkSize }
                 .distinctUntilChanged()
-                .onEach { size -> regroup(size) }
+                .onEach(::regroup)
                 .launchIn(viewModelScope)
 
-            val loaded = epubRepository.observeBooks()
-                .mapNotNull { list -> list.find { it.id == bookId } }
-                .first()
-            book = loaded
-            voice = loaded.voice
-
-            val chapterId = startChapterId
-                ?: progress.resumePoint(bookId)?.chapterId
-                ?: loaded.chapters.first().id
-            loadChapter(chapterId)
+            observeBook()
         }
     }
+
+    /**
+     * The book is watched, not sampled. Voice and language live on the book and are set
+     * on the detail screen, which is one tap away and comes straight back here — a value
+     * read once at open would leave this screen playing the previous voice and
+     * translating in the previous direction.
+     */
+    private suspend fun observeBook() {
+        epubRepository.observeBook(bookId)
+            .filterNotNull()
+            .distinctUntilChanged()
+            .collect { loaded ->
+                val previous = book
+                book = loaded
+                voice = loaded.voice
+                _uiState.update { it.copy(bookTitle = loaded.title) }
+                when {
+                    previous == null -> loadChapter(openingChapter(loaded))
+                    // A different voice is different audio; the chapter has to be reloaded
+                    // for it, and whatever was playing belonged to the old one.
+                    previous.voice != loaded.voice ->
+                        _uiState.value.chapter?.let { loadChapter(it.id) }
+                }
+            }
+    }
+
+    private suspend fun openingChapter(book: EpubBook): String =
+        startChapterId ?: progress.resumePoint(bookId)?.chapterId ?: book.chapters.first().id
 
     // ── Events in ─────────────────────────────────────────────────────────────
 
@@ -376,11 +399,13 @@ class ReaderViewModel @Inject constructor(
                                 player.seekTo(0, sentenceStartsMs.getOrElse(from) { 0L })
                             }
                         }
+                        // Set before play: an empty chapter reaches STATE_ENDED almost
+                        // at once, and that has to read as "chapter over", not "ran dry".
+                        audioComplete = true
                         if (!started) {
                             player.prepare()
                             if (_uiState.value.reader.playing) player.play()
                         }
-                        audioComplete = true
                         _uiState.update { it.copy(synthesising = false, needsCaching = false) }
                     }
 
@@ -434,23 +459,29 @@ class ReaderViewModel @Inject constructor(
             .onSuccess { chapter ->
                 val at = progress.positionIn(bookId, chapterId)
                     .coerceIn(0, (chapter.text.sentenceCount - 1).coerceAtLeast(0))
-                // The position is set before the chapter is published, so the wheel is
-                // composed already centred instead of scrolling there from the top.
-                send(ReaderEvent.ChapterLoaded(at, autoPlay))
+
+                // A spine entry with nothing speakable on it — a cover, a divider — is
+                // not "not cached yet"; there is simply nothing here to read.
+                val blank = chapter.text.sentenceCount == 0
+                val playable = !blank && audioRepository.isPlayable(chapterId, voice)
+
+                // Decided before the state is published, so the reader never shows a
+                // pause button for audio that was never going to start.
+                send(ReaderEvent.ChapterLoaded(at, autoPlay && playable))
                 _uiState.update {
                     it.copy(
-                        bookTitle = book?.title.orEmpty(),
                         chapterTitle = chapter.title,
                         chapter = chapter,
                         isLoading = false,
-                        needsCaching = false,
+                        needsCaching = !playable && !blank,
                     )
                 }
                 progress.markChapterOpened(bookId, chapterId)
-                if (!audioRepository.isPlayable(chapterId, voice)) {
-                    _uiState.update { it.copy(needsCaching = true) }
-                } else {
-                    prepare(at)
+
+                when {
+                    playable -> prepare(at)
+                    // A blank page is not a place to stop listening.
+                    blank && autoPlay -> advance()
                 }
             }
             .onFailure { e -> _uiState.update { it.copy(error = e.message, isLoading = false) } }
@@ -498,11 +529,15 @@ class ReaderViewModel @Inject constructor(
     private fun mediaItem(file: File, metadata: MediaMetadata): MediaItem =
         MediaItem.Builder().setUri(file.toUri()).setMediaMetadata(metadata).build()
 
-    private suspend fun connectToService(): MediaController {
+    /** Null when the session cannot be reached — the screen says so rather than crashing. */
+    private suspend fun connectToService(): MediaController? {
         val token = SessionToken(context, ComponentName(context, PlaybackService::class.java))
         return suspendCancellableCoroutine { cont ->
             val future = MediaController.Builder(context, token).buildAsync()
-            future.addListener({ cont.resume(future.get()) }, ContextCompat.getMainExecutor(context))
+            future.addListener(
+                { cont.resume(runCatching { future.get() }.getOrNull()) },
+                ContextCompat.getMainExecutor(context),
+            )
             cont.invokeOnCancellation { future.cancel(false) }
         }
     }

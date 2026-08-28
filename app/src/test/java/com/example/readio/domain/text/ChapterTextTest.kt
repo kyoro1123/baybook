@@ -168,4 +168,27 @@ class ChapterTextTest {
             )
         }
     }
+
+    // ── Chapters with nothing in them ─────────────────────────────────────────
+
+    @Test
+    fun `a chapter with nothing speakable is empty rather than broken`() {
+        // A cover page or a section divider parses to this, and the reader asks it for
+        // a chunk index and a highlight range before it checks whether it is empty.
+        val blank = ChapterText.of(emptyList())
+        val grouping = blank.group(150)
+        assertEquals(0, blank.sentenceCount)
+        assertTrue(grouping.isEmpty)
+        assertEquals(0, grouping.chunkOf(0))
+        assertEquals(IntRange.EMPTY, grouping.highlightRange(0))
+        assertEquals("", grouping.chunkText(0))
+        assertEquals(IntRange.EMPTY, grouping.sentenceRange(0))
+    }
+
+    @Test
+    fun `a sentence past the end does not read off the array`() {
+        val grouping = ChapterText.of(listOf("一句话。")).group(150)
+        assertEquals(0, grouping.chunkOf(99))
+        assertEquals(IntRange.EMPTY, grouping.highlightRange(99))
+    }
 }

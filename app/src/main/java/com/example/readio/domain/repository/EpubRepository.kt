@@ -9,6 +9,13 @@ interface EpubRepository {
 
     fun observeBooks(): Flow<List<EpubBook>>
 
+    /**
+     * One book, watched rather than sampled: its voice and language are set on a screen
+     * the reader can reach and come back from, so a snapshot goes stale in normal use.
+     * Emits null once the book is deleted.
+     */
+    fun observeBook(bookId: String): Flow<EpubBook?>
+
     suspend fun importBook(sourceUri: Uri): EpubBook
 
     suspend fun deleteBook(bookId: String)
@@ -26,8 +33,8 @@ interface EpubRepository {
     suspend fun setLanguage(bookId: String, language: com.example.readio.domain.model.Language)
 
     /**
-     * 懒加载章节内容，以 [chunkSize] 为目标字数切分文本。
-     * LRU 缓存由实现层管理（key = chapterId|chunkSize）。
+     * Chapter text, grouped for display at [chunkSize]. Parsed text is cached by chapter
+     * alone — grouping is derived, so changing the size costs an array, not a re-parse.
      */
     suspend fun loadChapter(bookId: String, chapterId: String, chunkSize: Int): Chapter
 

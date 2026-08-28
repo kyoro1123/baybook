@@ -49,6 +49,7 @@ fun ReadioNavGraph(navController: NavHostController = rememberNavController()) {
             val bookId = entry.arguments?.getString("bookId").orEmpty()
             BookScreen(
                 onBack = { navController.popBackStack() },
+                onDeleted = { navController.popBackStack(Screen.Library.route, inclusive = false) },
                 onRead = { chapterId ->
                     navController.navigate(Screen.Reader.createRoute(bookId, chapterId))
                 },

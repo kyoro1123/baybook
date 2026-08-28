@@ -16,6 +16,10 @@ interface BookDao {
     @Query("SELECT * FROM books ORDER BY lastOpenedAt DESC, importedAt DESC")
     fun observeAllWithChapters(): Flow<List<BookWithChapters>>
 
+    @Transaction
+    @Query("SELECT * FROM books WHERE id = :id")
+    fun observeWithChapters(id: String): Flow<BookWithChapters?>
+
     @Query("SELECT id FROM books")
     suspend fun allIds(): List<String>
 

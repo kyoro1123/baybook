@@ -220,6 +220,7 @@ class SynthesisQueueTest {
 
     private class FakeEpubRepository : EpubRepository {
         override fun observeBooks(): Flow<List<EpubBook>> = MutableStateFlow(emptyList())
+        override fun observeBook(bookId: String): Flow<EpubBook?> = MutableStateFlow(null)
         override suspend fun importBook(sourceUri: Uri): EpubBook = error("not used")
         override suspend fun deleteBook(bookId: String) = Unit
         override suspend fun recoverOrphanedBooks() = Unit

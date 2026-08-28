@@ -42,6 +42,7 @@ class SystemTts @Inject constructor(
     private val synthesizeMutex = Mutex()
     private var configuredVoice = ""
 
+    /** [text] must already be TTS-cleaned; the caller does that to decide it is speakable. */
     suspend fun synthesize(text: String, language: Language): ByteArray =
         withContext(Dispatchers.IO) {
             initDeferred.await()
@@ -74,8 +75,9 @@ class SystemTts @Inject constructor(
                                 )
                             }
                         })
-                        val cleaned = cleanForTts(text)
-                if (tts.synthesizeToFile(cleaned, Bundle(), tempFile, tempFile.name) == TextToSpeech.ERROR) {
+                        // [text] arrives already cleaned: the repository has to clean it
+                        // anyway to decide whether anything speakable is left.
+                        if (tts.synthesizeToFile(text, Bundle(), tempFile, tempFile.name) == TextToSpeech.ERROR) {
                             if (cont.isActive) cont.resumeWithException(
                                 IOException("Android TTS: failed to queue synthesis")
                             )

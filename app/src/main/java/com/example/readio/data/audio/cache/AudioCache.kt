@@ -27,8 +27,14 @@ class AudioCache @Inject constructor(
     fun chapterDir(audioKey: AudioKey, chapterId: String): File =
         File(root, "${audioKey.value.safe()}/${chapterId.safe()}")
 
+    /**
+     * Existence, not content: the manifest is written atomically, so its presence is
+     * already the proof that the audio beside it is complete. This gets asked once per
+     * chapter for a whole book at a time, and parsing each one would make that a
+     * noticeable pause.
+     */
     fun isReady(audioKey: AudioKey, chapterId: String): Boolean =
-        readManifest(chapterDir(audioKey, chapterId)) != null
+        File(chapterDir(audioKey, chapterId), MANIFEST).exists()
 
     fun readManifest(cacheDir: File): SynthesisManifest? {
         val file = File(cacheDir, MANIFEST)
@@ -38,10 +44,19 @@ class AudioCache @Inject constructor(
         }.getOrNull()
     }
 
+    /**
+     * Written to one side and renamed, so the file never exists half-written. A process
+     * killed mid-download leaves audio with no manifest, which reads as "not cached" and
+     * gets fetched again — the safe direction.
+     */
     fun writeManifest(cacheDir: File, manifest: SynthesisManifest) {
         cacheDir.mkdirs()
-        File(cacheDir, MANIFEST)
-            .writeText(json.encodeToString(SynthesisManifest.serializer(), manifest))
+        val temp = File(cacheDir, "$MANIFEST.part")
+        temp.writeText(json.encodeToString(SynthesisManifest.serializer(), manifest))
+        if (!temp.renameTo(File(cacheDir, MANIFEST))) {
+            temp.delete()
+            error("could not publish manifest in $cacheDir")
+        }
     }
 
     fun sizeOf(audioKey: AudioKey): Long = File(root, audioKey.value.safe()).sizeOnDisk()
