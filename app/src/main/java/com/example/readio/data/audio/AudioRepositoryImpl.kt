@@ -5,21 +5,18 @@ import android.util.Log
 import com.example.readio.data.audio.cache.AudioCache
 import com.example.readio.domain.engine.AudioFormat
 import com.example.readio.domain.engine.BatchTtsEngine
-import com.example.readio.domain.engine.RealtimeTtsEngine
-import com.example.readio.domain.engine.SynthesisManifest
 import com.example.readio.domain.model.AudioSource
 import com.example.readio.domain.model.Chapter
 import com.example.readio.domain.model.ChapterAudio
-import com.example.readio.domain.model.TtsConfig
-import com.example.readio.domain.model.TtsProvider
+import com.example.readio.domain.model.VoiceSpec
 import com.example.readio.domain.repository.AudioRepository
 import com.example.readio.domain.repository.ChapterAudioState
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
-import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
@@ -34,45 +31,40 @@ private const val SENTENCE_TIMEOUT_MS = 60_000L
 @Singleton
 class AudioRepositoryImpl @Inject constructor(
     @ApplicationContext private val context: Context,
-    realtimeEngines: Set<@JvmSuppressWildcards RealtimeTtsEngine>,
-    batchEngines: Set<@JvmSuppressWildcards BatchTtsEngine>,
-    private val audioCache: AudioCache
+    private val systemTts: SystemTts,
+    private val cloudTts: BatchTtsEngine,
+    private val cache: AudioCache,
 ) : AudioRepository {
-
-    private val realtime: Map<TtsProvider, RealtimeTtsEngine> = realtimeEngines.associateBy { it.provider }
-    private val batch: Map<TtsProvider, BatchTtsEngine> = batchEngines.associateBy { it.provider }
 
     override fun getChapterAudio(
         chapter: Chapter,
-        ttsConfig: TtsConfig,
-        startSentenceIndex: Int
-    ): Flow<ChapterAudioState> = when (ttsConfig.provider) {
-        in realtime -> realtimeFlow(chapter, ttsConfig, startSentenceIndex)
-        in batch -> cachedFlow(chapter, ttsConfig)
-        else -> flow { emit(ChapterAudioState.Error("未知的朗读引擎: ${ttsConfig.provider}")) }
-    }
+        voice: VoiceSpec,
+        startSentenceIndex: Int,
+    ): Flow<ChapterAudioState> =
+        if (voice.isBuiltIn) onDevice(chapter, voice, startSentenceIndex) else cached(chapter, voice)
+
+    override suspend fun isPlayable(chapterId: String, voice: VoiceSpec): Boolean =
+        voice.isBuiltIn || withContext(Dispatchers.IO) { cache.isReady(voice.audioKey, chapterId) }
 
     /**
-     * Synthesises one file per sentence from [startFrom] onwards, emitting each as soon
-     * as it is ready so playback can begin before the chapter is finished.
+     * Synthesises one file per sentence from [startFrom] onwards, emitting each as it
+     * lands so playback can begin before the chapter finishes.
      *
-     * Playlist index + [ChapterAudio.playlistOffset] is exactly the sentence index —
-     * every sentence produces exactly one file, with no filtering, so the two sequences
-     * can never drift apart.
+     * Every sentence produces exactly one file, with no filtering, so playlist index +
+     * [ChapterAudio.playlistOffset] is exactly the sentence index and the two sequences
+     * cannot drift apart.
      */
-    private fun realtimeFlow(
+    private fun onDevice(
         chapter: Chapter,
-        config: TtsConfig,
-        startFrom: Int
+        voice: VoiceSpec,
+        startFrom: Int,
     ): Flow<ChapterAudioState> = channelFlow {
         try {
             val text = chapter.text
             if (text.sentenceCount == 0) {
-                send(ChapterAudioState.Ready(ChapterAudio(chapter.id, AudioSource.PerSentence(emptyList()), config)))
+                send(ChapterAudioState.Ready(ChapterAudio(chapter.id, AudioSource.PerSentence(emptyList()))))
                 return@channelFlow
             }
-            val engine = realtime[config.provider]
-                ?: throw IOException("未知的本地朗读引擎: ${config.provider}")
 
             val start = startFrom.coerceIn(0, text.sentenceCount - 1)
             val total = text.sentenceCount - start
@@ -81,10 +73,10 @@ class AudioRepositoryImpl @Inject constructor(
             val files = mutableListOf<File>()
             for (index in start until text.sentenceCount) {
                 // A pause mark keeps the file count aligned with the sentence count when a
-                // sentence carries no speakable content (a bare URL, for example).
+                // sentence carries nothing speakable (a bare URL, for example).
                 val spoken = cleanForTts(text.sentence(index)).ifBlank { "，" }
                 val bytes = try {
-                    withTimeout(SENTENCE_TIMEOUT_MS) { engine.synthesize(spoken, config) }
+                    withTimeout(SENTENCE_TIMEOUT_MS) { systemTts.synthesize(spoken, voice.language) }
                 } catch (e: TimeoutCancellationException) {
                     throw IOException("朗读合成超时（第 ${index + 1} 句）")
                 }
@@ -94,27 +86,33 @@ class AudioRepositoryImpl @Inject constructor(
                 send(ChapterAudioState.SentenceReady(index, file))
                 send(ChapterAudioState.Generating(index - start + 1, total))
             }
-            send(ChapterAudioState.Ready(
-                ChapterAudio(chapter.id, AudioSource.PerSentence(files), config, playlistOffset = start)
-            ))
-        } catch (e: kotlinx.coroutines.CancellationException) {
+            send(
+                ChapterAudioState.Ready(
+                    ChapterAudio(chapter.id, AudioSource.PerSentence(files), playlistOffset = start)
+                )
+            )
+        } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Log.e(TAG, "Realtime synthesis failed", e)
+            Log.e(TAG, "On-device synthesis failed", e)
             send(ChapterAudioState.Error(e.message ?: "朗读合成失败"))
         }
     }.flowOn(Dispatchers.IO)
 
-    /** Serves already-downloaded audio. Synthesis is started from the player, not here. */
-    private fun cachedFlow(chapter: Chapter, config: TtsConfig): Flow<ChapterAudioState> = channelFlow {
+    /** Serves what the queue already downloaded. Never reaches for the network. */
+    private fun cached(chapter: Chapter, voice: VoiceSpec): Flow<ChapterAudioState> = channelFlow {
         try {
-            val engine = batch[config.provider]
-                ?: return@channelFlow send(ChapterAudioState.Error("未知的朗读引擎: ${config.provider}"))
-            val dir = audioCache.chapterDir(config.audioKey, chapter.id)
-            val manifest = engine.loadManifest(dir)
-                ?: return@channelFlow send(ChapterAudioState.Error("本章尚未合成"))
-            send(ChapterAudioState.Ready(build(chapter.id, manifest, dir, config)))
-        } catch (e: kotlinx.coroutines.CancellationException) {
+            val dir = cache.chapterDir(voice.audioKey, chapter.id)
+            val manifest = cloudTts.loadManifest(dir)
+                ?: return@channelFlow send(ChapterAudioState.NotCached)
+            val source = when (manifest.format) {
+                AudioFormat.SINGLE_FILE ->
+                    AudioSource.SingleFile(File(dir, manifest.audioFileName), manifest.timings)
+                AudioFormat.PER_SENTENCE ->
+                    AudioSource.PerSentence(manifest.timings.map { File(dir, "${it.sentenceIndex}.wav") })
+            }
+            send(ChapterAudioState.Ready(ChapterAudio(chapter.id, source)))
+        } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Log.e(TAG, "Loading cached audio failed", e)
@@ -122,32 +120,21 @@ class AudioRepositoryImpl @Inject constructor(
         }
     }.flowOn(Dispatchers.IO)
 
-    private fun build(
-        chapterId: String,
-        manifest: SynthesisManifest,
-        dir: File,
-        config: TtsConfig
-    ): ChapterAudio {
-        val source = when (manifest.format) {
-            AudioFormat.SINGLE_FILE ->
-                AudioSource.SingleFile(File(dir, manifest.audioFileName), manifest.timings)
-            AudioFormat.PER_SENTENCE ->
-                AudioSource.PerSentence(manifest.timings.map { File(dir, "${it.sentenceIndex}.wav") })
-        }
-        return ChapterAudio(chapterId, source, config)
+    override suspend fun clearChapterAudio(chapterId: String) = withContext(Dispatchers.IO) {
+        cache.clearChapterEverywhere(chapterId)
+        deleteOnDeviceFiles("tts_${chapterId}_")
     }
 
-    override suspend fun clearChapterAudio(chapterId: String) = withContext(Dispatchers.IO) {
-        audioCache.clearChapterEverywhere(chapterId)
-        deleteRealtimeFiles("tts_${chapterId}_")
+    override suspend fun clearVoiceAudio(voice: VoiceSpec) = withContext(Dispatchers.IO) {
+        cache.clearVoice(voice.audioKey)
     }
 
     override suspend fun clearAllAudio() = withContext(Dispatchers.IO) {
-        audioCache.clearAll()
-        deleteRealtimeFiles("tts_")
+        cache.clearAll()
+        deleteOnDeviceFiles("tts_")
     }
 
-    private fun deleteRealtimeFiles(prefix: String) {
+    private fun deleteOnDeviceFiles(prefix: String) {
         context.cacheDir.listFiles { f -> f.name.startsWith(prefix) }?.forEach { it.delete() }
     }
 }

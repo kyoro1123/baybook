@@ -7,7 +7,6 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
-import com.example.readio.ui.chapters.ChapterListScreen
 import com.example.readio.ui.library.LibraryScreen
 import com.example.readio.ui.reader.ReaderScreen
 import com.example.readio.ui.settings.SettingsScreen
@@ -36,24 +35,6 @@ fun ReadioNavGraph(navController: NavHostController = rememberNavController()) {
         ) {
             ReaderScreen(
                 onBack = { navController.popBackStack() },
-                onChapterList = { bookId ->
-                    navController.navigate(Screen.ChapterList.createRoute(bookId))
-                }
-            )
-        }
-
-        composable(
-            route = Screen.ChapterList.route,
-            arguments = listOf(navArgument("bookId") { type = NavType.StringType })
-        ) { backStackEntry ->
-            val bookId = backStackEntry.arguments?.getString("bookId") ?: return@composable
-            ChapterListScreen(
-                onBack = { navController.popBackStack() },
-                onOpenChapter = { chapterId ->
-                    navController.navigate(Screen.Reader.createRoute(bookId, chapterId)) {
-                        popUpTo(Screen.Reader.route) { inclusive = true }
-                    }
-                }
             )
         }
 

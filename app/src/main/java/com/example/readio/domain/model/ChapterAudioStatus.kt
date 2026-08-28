@@ -1,8 +1,6 @@
 package com.example.readio.domain.model
 
 sealed class ChapterAudioStatus {
-    /** Provider is realtime (LOCAL_ANDROID) — no pre-download needed. */
-    data object NotApplicable : ChapterAudioStatus()
     data object NotDownloaded : ChapterAudioStatus()
     /**
      * An async TTS task has been submitted but the result has not been fetched yet.

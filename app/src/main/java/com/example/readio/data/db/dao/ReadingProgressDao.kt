@@ -9,12 +9,15 @@ import com.example.readio.data.db.entity.ReadingProgressEntity
 @Dao
 interface ReadingProgressDao {
 
-    @Query("SELECT * FROM reading_progress WHERE bookId = :bookId LIMIT 1")
-    suspend fun getByBookId(bookId: String): ReadingProgressEntity?
+    @Query("SELECT * FROM reading_progress WHERE bookId = :bookId AND chapterId = :chapterId")
+    suspend fun get(bookId: String, chapterId: String): ReadingProgressEntity?
+
+    @Query("SELECT * FROM reading_progress WHERE bookId = :bookId")
+    suspend fun allForBook(bookId: String): List<ReadingProgressEntity>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(progress: ReadingProgressEntity)
 
     @Query("DELETE FROM reading_progress WHERE bookId = :bookId")
-    suspend fun deleteByBookId(bookId: String)
+    suspend fun deleteBook(bookId: String)
 }

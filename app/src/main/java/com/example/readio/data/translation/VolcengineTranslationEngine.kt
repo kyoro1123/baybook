@@ -1,7 +1,7 @@
 package com.example.readio.data.translation
 
 import android.util.Log
-import com.example.readio.domain.repository.SettingsRepository
+import com.example.readio.data.repository.SettingsStore
 import com.example.readio.domain.translation.TranslationEngine
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -36,7 +36,7 @@ private const val SUCCESS_CODE  = 20000000
  */
 @Singleton
 class VolcengineTranslationEngine @Inject constructor(
-    private val settingsRepository: SettingsRepository
+    private val settingsRepository: SettingsStore
 ) : TranslationEngine {
 
     /**

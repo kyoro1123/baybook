@@ -3,7 +3,7 @@ package com.example.readio
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.readio.domain.model.ReadingPreferences
-import com.example.readio.domain.repository.SettingsRepository
+import com.example.readio.data.repository.SettingsStore
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.stateIn
@@ -11,7 +11,7 @@ import javax.inject.Inject
 
 @HiltViewModel
 class AppViewModel @Inject constructor(
-    settingsRepository: SettingsRepository
+    settingsRepository: SettingsStore
 ) : ViewModel() {
     val readingPrefs = settingsRepository.reading
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ReadingPreferences())

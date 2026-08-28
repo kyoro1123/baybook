@@ -1,7 +1,7 @@
 package com.example.readio.data.translation
 
 import android.util.Log
-import com.example.readio.domain.repository.SettingsRepository
+import com.example.readio.data.repository.SettingsStore
 import com.example.readio.domain.translation.TranslationEngine
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -17,11 +17,11 @@ private const val TAG = "SmartTranslation"
 class SmartTranslationEngine @Inject constructor(
     private val volcengine: VolcengineTranslationEngine,
     private val mlKit: MlKitTranslationEngine,
-    private val settingsRepository: SettingsRepository
+    private val settingsRepository: SettingsStore
 ) : TranslationEngine {
 
     override suspend fun translate(text: String, targetLang: String, sourceLang: String?): String? {
-        if (!settingsRepository.translation().isConfigured) {
+        if (!settingsRepository.translation().canUseOnline) {
             return mlKit.translate(text, targetLang, sourceLang)
         }
         return runCatching { volcengine.translate(text, targetLang, sourceLang) }

@@ -8,7 +8,4 @@ sealed class Screen(val route: String) {
             if (startChapterId != null) "reader/$bookId?startChapterId=$startChapterId"
             else "reader/$bookId"
     }
-    data object ChapterList : Screen("chapters/{bookId}") {
-        fun createRoute(bookId: String) = "chapters/$bookId"
-    }
 }

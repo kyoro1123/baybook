@@ -14,21 +14,22 @@ import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.example.readio.PlaybackService
+import com.example.readio.data.repository.ProgressStore
+import com.example.readio.data.repository.SettingsStore
 import com.example.readio.domain.engine.SentenceTiming
-import com.example.readio.domain.manager.AudioDownloadManager
 import com.example.readio.domain.model.AudioSource
 import com.example.readio.domain.model.Chapter
-import com.example.readio.domain.model.ChapterAudioStatus
 import com.example.readio.domain.model.EpubBook
-import com.example.readio.domain.model.Language
 import com.example.readio.domain.model.ReadingPosition
 import com.example.readio.domain.model.ReadingPreferences
-import com.example.readio.domain.model.TtsConfig
+import com.example.readio.domain.model.VoiceSpec
+import com.example.readio.domain.reader.ReaderCommand
+import com.example.readio.domain.reader.ReaderEvent
+import com.example.readio.domain.reader.ReaderState
+import com.example.readio.domain.reader.on
 import com.example.readio.domain.repository.AudioRepository
 import com.example.readio.domain.repository.ChapterAudioState
 import com.example.readio.domain.repository.EpubRepository
-import com.example.readio.domain.repository.ReadingProgressRepository
-import com.example.readio.domain.repository.SettingsRepository
 import com.example.readio.domain.translation.TranslationEngine
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -62,22 +63,20 @@ data class ReaderUiState(
     val bookTitle: String = "",
     val chapterTitle: String = "",
     val chapter: Chapter? = null,
-    /** Where the voice is. Written only by [setPlaybackSentence]. */
-    val playbackSentence: Int = 0,
-    /** Whether the wheel tracks playback. Written only by gestures and explicit commands. */
-    val following: Boolean = true,
+    val reader: ReaderState = ReaderState(),
     val isLoading: Boolean = true,
-    val isPlaying: Boolean = false,
     val error: String? = null,
-    val audioGenerating: Boolean = false,
-    val audioProgress: Float = 0f,
-    val audioError: String? = null,
+    /** Cloned voice with nothing cached: playback is unavailable until it is. */
+    val needsCaching: Boolean = false,
+    val synthesising: Boolean = false,
     val translation: TranslationState? = null,
-    /** Non-null only for the server engine; drives the download button. */
-    val batchStatus: ChapterAudioStatus? = null,
-    val showStatusCard: Boolean = false,
 ) {
-    val playbackChunk: Int get() = chapter?.grouping?.chunkOf(playbackSentence) ?: 0
+    val chunk: Int get() = chapter?.grouping?.chunkOf(reader.sentence) ?: 0
+    val progress: Float
+        get() {
+            val total = chapter?.text?.sentenceCount ?: 0
+            return if (total > 1) reader.sentence.toFloat() / (total - 1) else 0f
+        }
 }
 
 @HiltViewModel
@@ -85,11 +84,10 @@ class ReaderViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     @ApplicationContext private val context: Context,
     private val epubRepository: EpubRepository,
-    private val progressRepository: ReadingProgressRepository,
-    private val settingsRepository: SettingsRepository,
+    private val progress: ProgressStore,
+    private val settings: SettingsStore,
     private val audioRepository: AudioRepository,
     private val translationEngine: TranslationEngine,
-    private val downloadManager: AudioDownloadManager,
 ) : ViewModel() {
 
     val bookId: String = checkNotNull(savedStateHandle["bookId"])
@@ -98,25 +96,17 @@ class ReaderViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(ReaderUiState())
     val uiState = _uiState.asStateFlow()
 
-    val readingPrefs = settingsRepository.reading
+    val readingPrefs = settings.reading
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ReadingPreferences())
 
-    /**
-     * What the player is currently fed. Only the two facts the view model needs to turn a
-     * playback position into a sentence — not the audio itself.
-     */
-    private sealed interface Playing {
-        /** One file per sentence; playlist index + [offset] is the sentence index. */
-        data class Sentences(val offset: Int) : Playing
+    private var book: EpubBook? = null
+    private var voice: VoiceSpec = VoiceSpec()
+    private var timings: List<SentenceTiming> = emptyList()
+    private var playlistOffset = 0
+    private var perSentence = true
 
-        /** One file for the chapter; position maps to a sentence through [timings]. */
-        data class Whole(val timings: List<SentenceTiming>) : Playing
-    }
-
-    private var playing: Playing? = null
     private var audioJob: Job? = null
     private var trackJob: Job? = null
-    private var statusJob: Job? = null
     private var translateJob: Job? = null
 
     private lateinit var player: MediaController
@@ -124,26 +114,22 @@ class ReaderViewModel @Inject constructor(
     private val playerListener = object : Player.Listener {
         override fun onMediaItemTransition(item: MediaItem?, reason: Int) {
             if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED) return
-            val current = playing
-            if (current is Playing.Sentences) {
-                setPlaybackSentence(player.currentMediaItemIndex + current.offset)
-            }
+            if (perSentence) send(ReaderEvent.PlaybackAdvanced(player.currentMediaItemIndex + playlistOffset))
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
-            _uiState.update { it.copy(isPlaying = isPlaying) }
-            if (isPlaying) startPositionTracking() else trackJob?.cancel()
+            if (isPlaying) startTracking() else trackJob?.cancel()
         }
 
         override fun onPlaybackStateChanged(state: Int) {
             if (state == Player.STATE_ENDED) {
                 trackJob?.cancel()
-                _uiState.update { it.copy(isPlaying = false) }
+                send(ReaderEvent.ChapterEnded)
             }
         }
 
         override fun onPlayerError(error: PlaybackException) {
-            _uiState.update { it.copy(isPlaying = false, audioError = error.message) }
+            _uiState.update { it.copy(error = error.message) }
         }
     }
 
@@ -152,89 +138,99 @@ class ReaderViewModel @Inject constructor(
             player = connectToService()
             player.addListener(playerListener)
 
-            settingsRepository.tts
-                .map { it.speechRate }
-                .distinctUntilChanged()
+            settings.speechRate
                 .onEach { player.setPlaybackSpeed(it) }
                 .launchIn(viewModelScope)
 
-            // Chunk size only regroups the display. It never reloads the chapter, never
-            // touches audio, and never moves the reading position.
+            // Chunk size only regroups the display: same sentences, same position.
             readingPrefs
                 .map { it.chunkSize }
                 .distinctUntilChanged()
                 .onEach { size -> regroup(size) }
                 .launchIn(viewModelScope)
 
-            val book = epubRepository.observeBooks()
+            val loaded = epubRepository.observeBooks()
                 .mapNotNull { list -> list.find { it.id == bookId } }
                 .first()
+            book = loaded
+            voice = loaded.voice
 
-            val position = startChapterId?.let { ReadingPosition(bookId, it, 0) }
-                ?: progressRepository.getPosition(bookId)
-                ?: ReadingPosition(bookId, book.chapters.first().id, 0)
-            loadChapter(book, position)
+            val chapterId = startChapterId
+                ?: progress.resumePoint(bookId)?.chapterId
+                ?: loaded.chapters.first().id
+            loadChapter(chapterId)
         }
     }
 
-    // ── Wheel ─────────────────────────────────────────────────────────────────
+    // ── Events in ─────────────────────────────────────────────────────────────
 
-    /** The first touch on the wheel hands scroll ownership to the reader. */
-    fun onUserScroll() {
-        if (_uiState.value.following) _uiState.update { it.copy(following = false) }
+    fun onTouchDown() = send(ReaderEvent.TouchDown)
+    fun onTouchUp() = send(ReaderEvent.TouchUp)
+    fun onPlayPause() = send(ReaderEvent.PlayPause)
+
+    fun onScrolledToChunk(chunk: Int) {
+        val grouping = _uiState.value.chapter?.grouping ?: return
+        send(ReaderEvent.Scrolled(grouping.firstSentenceOf(chunk)))
     }
 
-    /** The "back to playing" pill. */
-    fun onFollowAgain() = _uiState.update { it.copy(following = true) }
+    fun onLongPressChunk(chunk: Int) = send(ReaderEvent.LongPress(chunk))
 
-    /**
-     * Tapping the chunk being spoken translates it; tapping any other chunk seeks
-     * there and resumes following.
-     */
-    fun onChunkTap(chunk: Int) {
-        val state = _uiState.value
-        if (state.following && chunk == state.playbackChunk) {
-            translate(chunk)
-            return
+    /** ⏮ restarts the chapter, or steps back when already near its start. */
+    fun onPrevious() {
+        val chapter = _uiState.value.chapter ?: return
+        if (_uiState.value.reader.sentence > NEAR_START_SENTENCES) {
+            send(ReaderEvent.Scrolled(0)); send(ReaderEvent.TouchUp)
+        } else {
+            moveChapter(chapter.indexInBook - 1)
         }
-        val chapter = state.chapter ?: return
-        _uiState.update { it.copy(following = true, translation = null) }
-        seekToSentence(chapter.grouping.firstSentenceOf(chunk))
     }
 
-    // ── Transport ─────────────────────────────────────────────────────────────
+    fun onNext() {
+        val chapter = _uiState.value.chapter ?: return
+        moveChapter(chapter.indexInBook + 1)
+    }
 
-    fun onPlayPause() {
+    fun dismissTranslation() = _uiState.update { it.copy(translation = null) }
+    fun dismissError() = _uiState.update { it.copy(error = null) }
+
+    private fun send(event: ReaderEvent) {
+        val (next, commands) = _uiState.value.reader.on(event)
+        _uiState.update { it.copy(reader = next) }
+        commands.forEach(::run)
+    }
+
+    // ── Commands out ──────────────────────────────────────────────────────────
+
+    private fun run(command: ReaderCommand) = when (command) {
+        ReaderCommand.Play -> player.play()
+        ReaderCommand.Pause -> player.pause()
+        is ReaderCommand.SeekTo -> seekTo(command.sentence)
+        is ReaderCommand.Translate -> translate(command.chunk)
+        is ReaderCommand.SaveProgress -> saveProgress(command.sentence)
+        ReaderCommand.NextChapter -> onNext()
+    }
+
+    private fun seekTo(sentence: Int) {
         when {
-            player.isPlaying -> player.pause()
-            player.mediaItemCount > 0 -> player.play()
-            else -> play(from = _uiState.value.playbackSentence)
+            !perSentence && timings.isNotEmpty() ->
+                player.seekTo(0, timings.getOrNull(sentence)?.startMs ?: 0L)
+
+            player.mediaItemCount > 0 && sentence - playlistOffset in 0 until player.mediaItemCount ->
+                player.seekTo(sentence - playlistOffset, 0L)
+
+            // Nothing loaded here yet: synthesise (or load) starting at this sentence.
+            else -> prepare(sentence)
         }
     }
 
-    private fun seekToSentence(sentence: Int) {
-        setPlaybackSentence(sentence)
-        when (val current = playing) {
-            is Playing.Whole -> {
-                player.seekTo(0, current.timings.getOrNull(sentence)?.startMs ?: 0L)
-                if (!player.isPlaying) player.play()
-            }
-
-            is Playing.Sentences -> {
-                val item = sentence - current.offset
-                if (item in 0 until player.mediaItemCount) {
-                    player.seekTo(item, 0L)
-                    if (!player.isPlaying) player.play()
-                } else {
-                    play(from = sentence)   // outside the synthesised window
-                }
-            }
-
-            null -> Unit   // nothing loaded yet; the next play() starts here
-        }
+    private fun saveProgress(sentence: Int) {
+        val chapter = _uiState.value.chapter ?: return
+        viewModelScope.launch { progress.save(ReadingPosition(bookId, chapter.id, sentence)) }
     }
 
-    private fun play(from: Int) {
+    // ── Audio ─────────────────────────────────────────────────────────────────
+
+    private fun prepare(from: Int) {
         val chapter = _uiState.value.chapter ?: return
         val metadata = MediaMetadata.Builder()
             .setTitle(_uiState.value.chapterTitle)
@@ -242,20 +238,17 @@ class ReaderViewModel @Inject constructor(
             .build()
 
         audioJob?.cancel()
-        stopPlayback()
-        _uiState.update { it.copy(audioGenerating = true, audioProgress = 0f) }
+        player.stop()
+        player.clearMediaItems()
+        _uiState.update { it.copy(synthesising = true) }
 
         audioJob = viewModelScope.launch {
-            val config = effectiveTtsConfig()
             var started = false
             val pending = mutableListOf<MediaItem>()
 
-            audioRepository.getChapterAudio(chapter, config, from).collect { state ->
+            audioRepository.getChapterAudio(chapter, voice, from).collect { state ->
                 when (state) {
-                    is ChapterAudioState.Generating ->
-                        if (!started) _uiState.update {
-                            it.copy(audioProgress = state.done.toFloat() / state.total.coerceAtLeast(1))
-                        }
+                    is ChapterAudioState.Generating -> Unit
 
                     is ChapterAudioState.SentenceReady -> {
                         val item = mediaItem(state.file, metadata)
@@ -263,15 +256,14 @@ class ReaderViewModel @Inject constructor(
                             player.addMediaItem(item)
                         } else {
                             pending += item
-                            // Start on a small buffer so the reader hears something within
-                            // a couple of seconds rather than after the whole chapter.
                             if (pending.size >= BUFFER_SENTENCES) {
-                                playing = Playing.Sentences(offset = from)
+                                perSentence = true
+                                playlistOffset = from
                                 player.setMediaItems(pending, 0, 0L)
                                 player.prepare()
-                                player.play()
+                                if (_uiState.value.reader.playing) player.play()
                                 started = true
-                                _uiState.update { it.copy(audioGenerating = false) }
+                                _uiState.update { it.copy(synthesising = false) }
                             }
                         }
                     }
@@ -279,81 +271,97 @@ class ReaderViewModel @Inject constructor(
                     is ChapterAudioState.Ready -> {
                         when (val source = state.audio.source) {
                             is AudioSource.PerSentence -> {
-                                playing = Playing.Sentences(state.audio.playlistOffset)
+                                perSentence = true
+                                playlistOffset = state.audio.playlistOffset
                                 if (!started) {
                                     player.setMediaItems(source.files.map { mediaItem(it, metadata) }, 0, 0L)
                                 }
                             }
-
                             is AudioSource.SingleFile -> {
-                                playing = Playing.Whole(source.timings)
-                                if (!started) {
-                                    player.setMediaItems(listOf(mediaItem(source.audioFile, metadata)))
-                                    player.seekTo(0, source.timings.getOrNull(from)?.startMs ?: 0L)
-                                }
+                                perSentence = false
+                                timings = source.timings
+                                player.setMediaItems(listOf(mediaItem(source.audioFile, metadata)))
+                                player.seekTo(0, source.timings.getOrNull(from)?.startMs ?: 0L)
                             }
                         }
                         if (!started) {
                             player.prepare()
-                            player.play()
+                            if (_uiState.value.reader.playing) player.play()
                         }
-                        _uiState.update { it.copy(audioGenerating = false) }
+                        _uiState.update { it.copy(synthesising = false, needsCaching = false) }
                     }
 
+                    ChapterAudioState.NotCached ->
+                        _uiState.update { it.copy(synthesising = false, needsCaching = true) }
+
                     is ChapterAudioState.Error ->
-                        _uiState.update { it.copy(audioGenerating = false, audioError = state.message) }
+                        _uiState.update { it.copy(synthesising = false, error = state.message) }
                 }
             }
         }
     }
 
-    /**
-     * For a single-file chapter the sentence has to be recovered from the playback
-     * position. Timings are sorted, so this is a binary search on a 250 ms tick that
-     * only runs while audio is actually playing.
-     */
-    private fun startPositionTracking() {
-        val current = playing as? Playing.Whole ?: return
+    /** A single-file chapter has to recover the sentence from the playback position. */
+    private fun startTracking() {
+        if (perSentence || timings.isEmpty()) return
         trackJob?.cancel()
         trackJob = viewModelScope.launch {
             while (true) {
-                setPlaybackSentence(sentenceAt(current.timings, player.currentPosition))
+                send(ReaderEvent.PlaybackAdvanced(sentenceAt(timings, player.currentPosition)))
                 delay(TRACK_INTERVAL_MS)
             }
         }
     }
 
-    /** The single writer of playback position — nothing else may set it. */
-    private fun setPlaybackSentence(sentence: Int) {
-        val state = _uiState.value
-        if (sentence == state.playbackSentence) return
-        val chapter = state.chapter ?: return
-        _uiState.update { it.copy(playbackSentence = sentence, translation = null) }
-        viewModelScope.launch {
-            progressRepository.savePosition(ReadingPosition(bookId, chapter.id, sentence))
+    // ── Chapters ──────────────────────────────────────────────────────────────
+
+    private fun moveChapter(index: Int) {
+        val chapters = book?.chapters ?: return
+        val target = chapters.getOrNull(index) ?: return
+        viewModelScope.launch { loadChapter(target.id) }
+    }
+
+    private suspend fun loadChapter(chapterId: String) {
+        audioJob?.cancel()
+        trackJob?.cancel()
+        if (::player.isInitialized) {
+            player.stop()
+            player.clearMediaItems()
         }
+        timings = emptyList()
+        playlistOffset = 0
+        _uiState.update { it.copy(isLoading = true, error = null, translation = null) }
+
+        val chunkSize = settings.reading().chunkSize
+        runCatching { epubRepository.loadChapter(bookId, chapterId, chunkSize) }
+            .onSuccess { chapter ->
+                val at = progress.positionIn(bookId, chapterId)
+                    .coerceIn(0, (chapter.text.sentenceCount - 1).coerceAtLeast(0))
+                _uiState.update {
+                    it.copy(
+                        bookTitle = book?.title.orEmpty(),
+                        chapterTitle = chapter.title,
+                        chapter = chapter,
+                        isLoading = false,
+                        needsCaching = false,
+                    )
+                }
+                send(ReaderEvent.ChapterLoaded(at))
+                progress.markChapterOpened(bookId, chapterId)
+                if (!audioRepository.isPlayable(chapterId, voice)) {
+                    _uiState.update { it.copy(needsCaching = true) }
+                } else {
+                    prepare(at)
+                }
+            }
+            .onFailure { e -> _uiState.update { it.copy(error = e.message, isLoading = false) } }
     }
 
-    // ── Synthesis ─────────────────────────────────────────────────────────────
-
-    fun onCacheChapter() {
+    /** Regrouping is pure: same sentences, new chunk boundaries, same position. */
+    private fun regroup(chunkSize: Int) {
         val chapter = _uiState.value.chapter ?: return
-        _uiState.update { it.copy(showStatusCard = true, translation = null) }
-        viewModelScope.launch { downloadManager.download(chapter, effectiveTtsConfig()) }
+        _uiState.update { it.copy(chapter = chapter.copy(grouping = chapter.text.group(chunkSize))) }
     }
-
-    fun onShowStatusCard() = _uiState.update { it.copy(showStatusCard = true, translation = null) }
-
-    fun dismissStatusCard() = _uiState.update { it.copy(showStatusCard = false) }
-
-    fun onClearChapterAudio() {
-        val chapter = _uiState.value.chapter ?: return
-        stopPlayback()
-        viewModelScope.launch { downloadManager.clearChapter(chapter.id, effectiveTtsConfig()) }
-        _uiState.update { it.copy(showStatusCard = false) }
-    }
-
-    fun dismissAudioError() = _uiState.update { it.copy(audioError = null) }
 
     // ── Translation ───────────────────────────────────────────────────────────
 
@@ -369,12 +377,10 @@ class ReaderViewModel @Inject constructor(
         }
 
         translateJob?.cancel()
-        _uiState.update { it.copy(translation = TranslationState(source = text), showStatusCard = false) }
+        _uiState.update { it.copy(translation = TranslationState(source = text)) }
         translateJob = viewModelScope.launch {
-            // With only two languages the direction is fully determined by the book.
-            val source = chapter.language
-            val target = if (source == Language.EN) Language.ZH else Language.EN
-            val result = runCatching { translationEngine.translate(text, target.code, source.code) }
+            val from = book?.language ?: return@launch
+            val result = runCatching { translationEngine.translate(text, from.translateTo.code, from.code) }
             _uiState.update { state ->
                 if (state.translation?.source != text) return@update state
                 state.copy(
@@ -388,87 +394,10 @@ class ReaderViewModel @Inject constructor(
         }
     }
 
-    fun dismissTranslation() = _uiState.update { it.copy(translation = null) }
-
-    // ── Chapter lifecycle ─────────────────────────────────────────────────────
-
-    private suspend fun loadChapter(book: EpubBook, position: ReadingPosition) {
-        audioJob?.cancel()
-        statusJob?.cancel()
-        stopPlayback()
-        _uiState.update {
-            it.copy(
-                isLoading = true, error = null, following = true,
-                translation = null, batchStatus = null, showStatusCard = false,
-            )
-        }
-        val chunkSize = settingsRepository.reading().chunkSize
-        runCatching { epubRepository.loadChapter(position.bookId, position.chapterId, chunkSize) }
-            .onSuccess { chapter ->
-                _uiState.update {
-                    it.copy(
-                        bookTitle = book.title,
-                        chapterTitle = chapter.title,
-                        chapter = chapter,
-                        playbackSentence = position.sentenceIndex
-                            .coerceIn(0, (chapter.text.sentenceCount - 1).coerceAtLeast(0)),
-                        isLoading = false,
-                    )
-                }
-                progressRepository.savePosition(position)
-                observeBatchStatus(chapter)
-            }
-            .onFailure { e -> _uiState.update { it.copy(error = e.message, isLoading = false) } }
-    }
-
-    /** Regrouping is pure: same sentences, new chunk boundaries, same reading position. */
-    private fun regroup(chunkSize: Int) {
-        val chapter = _uiState.value.chapter ?: return
-        _uiState.update { it.copy(chapter = chapter.copy(grouping = chapter.text.group(chunkSize))) }
-    }
-
-    private fun observeBatchStatus(chapter: Chapter) {
-        statusJob?.cancel()
-        statusJob = viewModelScope.launch {
-            val config = effectiveTtsConfig()
-            if (!config.isBatchProvider) {
-                _uiState.update { it.copy(batchStatus = null) }
-                return@launch
-            }
-            downloadManager.ensureStatusChecked(chapter.id, config)
-            downloadManager.status(config, chapter.id).collect { status ->
-                _uiState.update {
-                    it.copy(
-                        batchStatus = status,
-                        showStatusCard =
-                            if (status is ChapterAudioStatus.Downloaded) false else it.showStatusCard
-                    )
-                }
-            }
-        }
-    }
-
-    /** Language comes from the chapter, never from a setting (decision D8). */
-    private suspend fun effectiveTtsConfig(): TtsConfig {
-        val config = settingsRepository.tts()
-        val language = _uiState.value.chapter?.language ?: return config
-        return config.copy(language = language)
-    }
-
-    // ── Player plumbing ───────────────────────────────────────────────────────
+    // ── Plumbing ──────────────────────────────────────────────────────────────
 
     private fun mediaItem(file: File, metadata: MediaMetadata): MediaItem =
         MediaItem.Builder().setUri(file.toUri()).setMediaMetadata(metadata).build()
-
-    private fun stopPlayback() {
-        trackJob?.cancel()
-        if (::player.isInitialized) {
-            player.stop()
-            player.clearMediaItems()
-        }
-        playing = null
-        _uiState.update { it.copy(isPlaying = false, audioGenerating = false) }
-    }
 
     private suspend fun connectToService(): MediaController {
         val token = SessionToken(context, ComponentName(context, PlaybackService::class.java))
@@ -482,7 +411,6 @@ class ReaderViewModel @Inject constructor(
     override fun onCleared() {
         audioJob?.cancel()
         trackJob?.cancel()
-        statusJob?.cancel()
         translateJob?.cancel()
         if (::player.isInitialized) {
             player.stop()
@@ -493,12 +421,13 @@ class ReaderViewModel @Inject constructor(
 
     private companion object {
         const val TRACK_INTERVAL_MS = 250L
-        /** Sentences to synthesise before starting playback. */
         const val BUFFER_SENTENCES = 2
+        /** Within this many sentences of the top, ⏮ means "previous chapter". */
+        const val NEAR_START_SENTENCES = 2
     }
 }
 
-/** Last timing whose start is at or before [positionMs]. Timings are sorted. */
+/** Last timing at or before [positionMs]. Timings are sorted. */
 internal fun sentenceAt(timings: List<SentenceTiming>, positionMs: Long): Int {
     var low = 0
     var high = timings.lastIndex

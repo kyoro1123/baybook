@@ -5,14 +5,14 @@ import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.readio.data.audio.GptSoVitsEngine
-import com.example.readio.domain.model.GptSoVitsVoice
+import com.example.readio.data.repository.SettingsStore
+import com.example.readio.domain.model.ClonedVoice
 import com.example.readio.domain.model.ReadingPreferences
 import com.example.readio.domain.model.ReadingTheme
+import com.example.readio.domain.model.ServerConfig
 import com.example.readio.domain.model.TranslationConfig
-import com.example.readio.domain.model.TtsConfig
-import com.example.readio.domain.model.TtsProvider
+import com.example.readio.domain.model.TranslationMode
 import com.example.readio.domain.repository.AudioRepository
-import com.example.readio.domain.repository.SettingsRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
@@ -25,7 +25,7 @@ import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 data class VoiceListState(
-    val voices: List<GptSoVitsVoice> = emptyList(),
+    val voices: List<ClonedVoice> = emptyList(),
     val loading: Boolean = false,
     val uploading: Boolean = false,
     val error: String? = null,
@@ -34,90 +34,81 @@ data class VoiceListState(
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
-    private val settings: SettingsRepository,
+    private val settings: SettingsStore,
     private val audioRepository: AudioRepository,
     private val engine: GptSoVitsEngine,
 ) : ViewModel() {
 
-    // Eagerly so text fields render stored values on first composition, no blank flash.
-    val tts = settings.tts.stateIn(viewModelScope, SharingStarted.Eagerly, TtsConfig())
+    val server = settings.server.stateIn(viewModelScope, SharingStarted.Eagerly, ServerConfig())
     val reading = settings.reading.stateIn(viewModelScope, SharingStarted.Eagerly, ReadingPreferences())
     val translation = settings.translation.stateIn(viewModelScope, SharingStarted.Eagerly, TranslationConfig())
+    val speechRate = settings.speechRate.stateIn(viewModelScope, SharingStarted.Eagerly, 1f)
 
     private val _voices = MutableStateFlow(VoiceListState())
     val voices = _voices.asStateFlow()
 
-    private val _clearingAudio = MutableStateFlow(false)
-    val clearingAudio = _clearingAudio.asStateFlow()
-
-    // ── Settings writes — one field each ──────────────────────────────────────
+    private val _clearing = MutableStateFlow(false)
+    val clearing = _clearing.asStateFlow()
 
     fun setServer(url: String, token: String) = edit { settings.setServer(url.trimEnd('/'), token) }
-    fun setVoiceId(id: String) = edit {
-        settings.setVoiceId(id)
-        settings.setProvider(if (id.isBlank()) TtsProvider.LOCAL_ANDROID else TtsProvider.GPT_SO_VITS)
-    }
+    fun setTranslationMode(mode: TranslationMode) = edit { settings.setTranslationMode(mode) }
+    fun setTranslationCredentials(appId: String, key: String) =
+        edit { settings.setTranslationCredentials(appId.trim(), key.trim()) }
     fun setSpeechRate(rate: Float) = edit { settings.setSpeechRate(rate) }
     fun setChunkSize(size: Int) = edit { settings.setChunkSize(size) }
     fun setFontSize(size: Int) = edit { settings.setFontSize(size) }
-    fun setLineHeight(v: Float) = edit { settings.setLineHeight(v) }
-    fun setReadingTheme(theme: ReadingTheme) = edit { settings.setReadingTheme(theme) }
-    fun setTranslationCredentials(appId: String, key: String) =
-        edit { settings.setTranslationCredentials(appId.trim(), key.trim()) }
+    fun setTheme(theme: ReadingTheme) = edit { settings.setTheme(theme) }
 
     private fun edit(block: suspend () -> Unit) { viewModelScope.launch { block() } }
 
     // ── Voice management ──────────────────────────────────────────────────────
 
-    /** Uses the live text-field values so the user can verify a server before saving it. */
-    fun fetchVoices(url: String, token: String) {
+    fun fetchVoices() {
         if (_voices.value.loading) return
+        val config = server.value
+        if (!config.isConfigured) return
         _voices.value = _voices.value.copy(loading = true, error = null)
         viewModelScope.launch {
-            runCatching { withContext(Dispatchers.IO) { engine.listVoices(url.trimEnd('/'), token) } }
+            runCatching { withContext(Dispatchers.IO) { engine.listVoices(config.baseUrl, config.token) } }
                 .onSuccess { _voices.value = VoiceListState(voices = it) }
-                .onFailure { _voices.value = _voices.value.copy(loading = false, error = it.message ?: "获取音色列表失败") }
+                .onFailure { _voices.value = _voices.value.copy(loading = false, error = it.message) }
         }
     }
 
-    fun uploadVoice(
-        displayName: String, referenceLanguage: String, transcript: String,
-        audioUri: Uri, url: String, token: String,
-    ) {
+    fun uploadVoice(displayName: String, referenceLanguage: String, transcript: String, audioUri: Uri) {
+        val config = server.value
         _voices.value = _voices.value.copy(uploading = true, error = null)
         viewModelScope.launch {
             runCatching {
                 withContext(Dispatchers.IO) {
                     val bytes = context.contentResolver.openInputStream(audioUri)?.use { it.readBytes() }
                         ?: throw IllegalStateException("无法读取所选音频文件")
-                    engine.uploadVoice(displayName, referenceLanguage, transcript, bytes, url.trimEnd('/'), token)
+                    engine.uploadVoice(
+                        displayName, referenceLanguage, transcript, bytes, config.baseUrl, config.token
+                    )
                 }
             }
-                .onSuccess { _voices.value = _voices.value.copy(uploading = false); fetchVoices(url, token) }
-                .onFailure { _voices.value = _voices.value.copy(uploading = false, error = it.message ?: "音色上传失败") }
+                .onSuccess { _voices.value = _voices.value.copy(uploading = false); fetchVoices() }
+                .onFailure { _voices.value = _voices.value.copy(uploading = false, error = it.message) }
         }
     }
 
-    fun deleteVoice(voiceId: String, url: String, token: String) {
+    fun deleteVoice(voiceId: String) {
+        val config = server.value
         viewModelScope.launch {
-            runCatching { withContext(Dispatchers.IO) { engine.deleteVoice(voiceId, url.trimEnd('/'), token) } }
-                .onSuccess {
-                    if (tts.value.voiceId == voiceId) setVoiceId("")
-                    fetchVoices(url, token)
-                }
-                .onFailure { _voices.value = _voices.value.copy(error = it.message ?: "删除音色失败") }
+            runCatching { withContext(Dispatchers.IO) { engine.deleteVoice(voiceId, config.baseUrl, config.token) } }
+                .onSuccess { fetchVoices() }
+                .onFailure { _voices.value = _voices.value.copy(error = it.message) }
         }
     }
 
     fun dismissVoiceError() { _voices.value = _voices.value.copy(error = null) }
 
-    // ── Storage ───────────────────────────────────────────────────────────────
-
     fun clearAllAudio() {
         viewModelScope.launch {
-            _clearingAudio.value = true
+            _clearing.value = true
             runCatching { audioRepository.clearAllAudio() }
-            _clearingAudio.value = false
+            _clearing.value = false
         }
     }
 }

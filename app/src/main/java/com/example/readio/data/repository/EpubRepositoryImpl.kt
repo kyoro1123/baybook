@@ -32,7 +32,7 @@ class EpubRepositoryImpl @Inject constructor(
     @ApplicationContext private val context: Context
 ) : EpubRepository {
 
-    private class Parsed(val text: ChapterText, val language: Language)
+    private class Parsed(val text: ChapterText)
 
     /**
      * Keyed by chapter alone, deliberately not by chunk size: grouping is derived, so
@@ -66,13 +66,20 @@ class EpubRepositoryImpl @Inject constructor(
 
     private suspend fun register(bookId: String, file: File): EpubBook {
         val metadata = epubParser.parseBookMetadata(file)
+        val now = System.currentTimeMillis()
+        // Metadata is often wrong, but as an initial value the user can change it beats
+        // the device locale — an English book on a Chinese phone would start out mute.
+        val language = Language.fromTag(metadata.language) ?: deviceLanguage()
         val book = BookEntity(
             id = bookId,
             title = metadata.title,
             author = metadata.author,
-            language = metadata.language,
             coverImagePath = metadata.cover?.let { saveCover(bookId, it) },
-            importedAt = System.currentTimeMillis(),
+            importedAt = now,
+            language = language.code,
+            voiceId = "",
+            lastChapterId = metadata.chapters.firstOrNull()?.let { "${bookId}_${it.id}" },
+            lastOpenedAt = now,
         )
         bookDao.insert(book)
 
@@ -108,7 +115,6 @@ class EpubRepositoryImpl @Inject constructor(
                 bookId = bookId,
                 title = entity.title,
                 indexInBook = entity.indexInBook,
-                language = parsed.language,
                 text = parsed.text,
                 grouping = parsed.text.group(chunkSize),
             )
@@ -119,15 +125,16 @@ class EpubRepositoryImpl @Inject constructor(
         // Drop paragraphs with nothing speakable (bare URLs, stray brackets) once, here,
         // so every sentence downstream is both displayable and synthesisable.
         val paragraphs = raw.filter { cleanForTts(it).isNotBlank() }
-        // Metadata language is frequently missing or wrong; the text itself is authoritative.
-        val language = Language.detect(paragraphs.take(3).joinToString(""))
-        return Parsed(ChapterText.of(paragraphs, latin = language == Language.EN), language)
+        return Parsed(ChapterText.of(paragraphs))
     }
 
     private fun saveCover(bookId: String, cover: EpubParser.Cover): String {
         val dir = File(context.filesDir, "covers").also { it.mkdirs() }
         return File(dir, "$bookId.${cover.extension}").apply { writeBytes(cover.bytes) }.absolutePath
     }
+
+    private fun deviceLanguage(): Language =
+        if (java.util.Locale.getDefault().language == "zh") Language.ZH else Language.EN
 
     private fun epubFileFor(bookId: String): File {
         val dir = File(context.filesDir, "epubs").also { it.mkdirs() }

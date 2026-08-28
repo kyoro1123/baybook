@@ -10,17 +10,22 @@ data class BookEntity(
     @PrimaryKey val id: String,
     val title: String,
     val author: String?,
-    val language: String,
     val coverImagePath: String?,
     val importedAt: Long,
+    val language: String,
+    val voiceId: String,
+    val lastChapterId: String?,
+    val lastOpenedAt: Long,
 )
 
 fun BookEntity.toDomain(chapters: List<ChapterIndexEntity>): EpubBook = EpubBook(
     id = id,
     title = title,
     author = author,
-    language = Language.fromTag(language),
     coverImagePath = coverImagePath,
     chapters = chapters.sortedBy { it.indexInBook }.map { it.toDomain() },
     importedAt = importedAt,
+    language = Language.fromTag(language) ?: Language.ZH,
+    voiceId = voiceId,
+    lastChapterId = lastChapterId,
 )

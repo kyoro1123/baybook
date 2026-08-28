@@ -3,19 +3,21 @@ package com.example.readio.domain.text
 /**
  * A chapter's text plus the sentence boundaries inside it.
  *
- * Sentences are stored as offsets rather than as separate strings because they are
- * contiguous: any run of sentences — and therefore any display chunk — is a single
- * substring of [text]. Nothing needs to be joined back together.
+ * Sentences are stored as offsets rather than separate strings because they are
+ * contiguous: any run of them — and therefore any display chunk — is one substring.
  *
- * Sentences are the only atom in the system. They are the synthesis unit, the sync
- * unit, and the unit reading progress is stored in. Display chunks are a grouping
- * over them (see [Grouping]) and are derived, never stored.
+ * The sentence is the system's only atom: the synthesis unit, the sync unit, and the
+ * unit reading progress is stored in. Chunks are a grouping over sentences (see
+ * [Grouping]), derived from a display preference and never stored.
+ *
+ * Nothing here knows what language the text is in. Sizing counts CJK characters and
+ * Latin words in the same pass, and the sentence rules apply to both scripts, so mixed
+ * Chinese/English prose is handled correctly without ever labelling it.
  */
 class ChapterText(
     val text: String,
     /** Size [sentenceCount] + 1; the last entry is `text.length`. */
     val sentenceStarts: IntArray,
-    val latin: Boolean,
 ) {
     val sentenceCount: Int get() = sentenceStarts.size - 1
 
@@ -23,8 +25,8 @@ class ChapterText(
     fun sentence(index: Int): String = span(index, index + 1).trim()
 
     /**
-     * The text of sentences `[from, toExclusive)` — one substring, no joining.
-     * Not trimmed, so that offsets into the result stay exact for highlighting.
+     * The text of sentences `[from, toExclusive)`. Not trimmed, so offsets into the
+     * result stay exact for highlighting.
      */
     fun span(from: Int, toExclusive: Int): String =
         text.substring(sentenceStarts[from], sentenceStarts[toExclusive])
@@ -32,12 +34,9 @@ class ChapterText(
     fun sentences(): List<String> = List(sentenceCount) { sentence(it) }
 
     /**
-     * Groups sentences into display chunks of roughly [maxUnits] each, where a unit is
-     * one CJK character or one quarter of a Latin word — so a single slider gives both
-     * languages a comparable visual density.
-     *
-     * Greedy: a chunk takes sentences until the next one would overflow, and always
-     * takes at least one.
+     * Groups sentences into chunks of roughly [maxUnits], greedily, always taking at
+     * least one. A unit is one CJK character or a quarter of a Latin word, so a single
+     * slider gives both scripts a comparable visual density.
      */
     fun group(maxUnits: Int): Grouping {
         if (sentenceCount == 0) return Grouping(this, intArrayOf(0))
@@ -56,20 +55,20 @@ class ChapterText(
         return Grouping(this, starts.toIntArray())
     }
 
-    /** Visual size of `text[from, to)` without allocating a substring. */
+    /** Visual size of `text[from, to)`, counting both scripts, without allocating. */
     private fun units(from: Int, to: Int): Int {
-        if (!latin) return to - from
+        var squares = 0
         var words = 0
         var inWord = false
         for (i in from until to) {
-            if (text[i].isWhitespace()) {
-                inWord = false
-            } else if (!inWord) {
-                inWord = true
-                words++
+            val c = text[i]
+            when {
+                isSquare(c) -> { squares++; inWord = false }
+                c.isWhitespace() -> inWord = false
+                !inWord -> { inWord = true; words++ }
             }
         }
-        return words * LATIN_WORD_WEIGHT
+        return squares + words * LATIN_WORD_WEIGHT
     }
 
     companion object {
@@ -77,10 +76,10 @@ class ChapterText(
         const val LATIN_WORD_WEIGHT = 4
 
         /**
-         * Guard against pathological input (a "sentence" with no terminal punctuation
-         * for thousands of characters). Deliberately a constant rather than a function
-         * of the display chunk size, so that sentence boundaries never depend on a
-         * user preference.
+         * Guard against pathological input — a "sentence" running thousands of
+         * characters without terminal punctuation. A constant, deliberately not a
+         * function of the display chunk size, so sentence boundaries never depend on
+         * a user preference.
          */
         const val HARD_CAP_CHARS = 400
 
@@ -88,20 +87,26 @@ class ChapterText(
         private const val OPENERS = "「『“‘（("
         private const val CLOSERS = "」』”’）)"
 
+        /** Ideographs, kana, hangul, CJK punctuation and fullwidth forms occupy one square. */
+        private fun isSquare(c: Char): Boolean =
+            c.code in 0x2E80..0xA4CF || c.code in 0xAC00..0xD7AF ||
+                c.code in 0xF900..0xFAFF || c.code in 0xFF00..0xFFEF
+
         /**
-         * Splits [paragraphs] into sentences in a single left-to-right scan.
+         * Splits [paragraphs] into sentences in one left-to-right scan.
          *
-         * Paragraph breaks are always sentence boundaries. Terminal punctuation inside
-         * a bracket pair is not, so quoted dialogue stays whole. For Latin text a period
-         * only ends a sentence when followed by whitespace and a capital or an opening
-         * quote, which leaves most abbreviations intact.
+         * A paragraph break always ends a sentence. Terminal punctuation inside a
+         * bracket pair does not, so quoted dialogue stays whole. A period ends a
+         * sentence only when it follows neither an abbreviation nor a lone initial and
+         * is followed by whitespace and a capital or opening quote — which keeps
+         * "Dr. Smith", "U.S." and Chinese decimals intact.
          */
-        fun of(paragraphs: List<String>, latin: Boolean): ChapterText {
+        fun of(paragraphs: List<String>): ChapterText {
             val text = paragraphs.asSequence()
                 .map { it.trim() }
                 .filter { it.isNotEmpty() }
                 .joinToString("\n")
-            if (text.isEmpty()) return ChapterText("", intArrayOf(0), latin)
+            if (text.isEmpty()) return ChapterText("", intArrayOf(0))
 
             val starts = ArrayList<Int>()
             starts.add(0)
@@ -111,32 +116,28 @@ class ChapterText(
                 val c = text[i]
                 if (c in OPENERS) depth++ else if (c in CLOSERS && depth > 0) depth--
 
-                val isBoundary = when {
+                val boundary = when {
                     c == '\n' -> true
                     depth > 0 -> false
                     c in ENDERS -> true
-                    latin && c == '.' -> endsLatinSentence(text, i)
+                    c == '.' -> endsSentence(text, i)
                     else -> false
                 }
                 i++
-                if (!isBoundary) continue
+                if (!boundary) continue
 
-                // Keep runs of punctuation and any closing quote with the sentence they end.
-                while (i < text.length &&
-                    (text[i] in ENDERS || text[i] in CLOSERS || (latin && text[i] == '.'))
-                ) i++
-                // Trailing spaces belong to the sentence that just ended, so that
-                // consecutive sentences remain exactly contiguous.
+                while (i < text.length && (text[i] in ENDERS || text[i] in CLOSERS || text[i] == '.')) i++
+                // Trailing spaces belong to the sentence that just ended, keeping
+                // consecutive sentences exactly contiguous.
                 while (i < text.length && (text[i] == ' ' || text[i] == '\t')) i++
                 if (i > starts.last()) starts.add(i)
             }
             if (starts.last() != text.length) starts.add(text.length)
 
-            return ChapterText(text, capLongSentences(text, starts, latin), latin)
+            return ChapterText(text, capLongSentences(text, starts))
         }
 
-        /** Splits any sentence longer than [HARD_CAP_CHARS] at a word or character boundary. */
-        private fun capLongSentences(text: String, starts: List<Int>, latin: Boolean): IntArray {
+        private fun capLongSentences(text: String, starts: List<Int>): IntArray {
             if (starts.size < 2) return starts.toIntArray()
             val out = ArrayList<Int>(starts.size)
             out.add(starts[0])
@@ -145,10 +146,8 @@ class ChapterText(
                 val to = starts[k]
                 while (to - from > HARD_CAP_CHARS) {
                     var cut = from + HARD_CAP_CHARS
-                    if (latin) {
-                        val space = text.lastIndexOf(' ', cut)
-                        if (space > from) cut = space + 1
-                    }
+                    val space = text.lastIndexOf(' ', cut)
+                    if (space > from) cut = space + 1
                     out.add(cut)
                     from = cut
                 }
@@ -157,11 +156,10 @@ class ChapterText(
             return out.toIntArray()
         }
 
-        /** Titles and common abbreviations are followed by a capital but do not end a sentence. */
         private val ABBREVIATIONS =
             setOf("mr", "mrs", "ms", "dr", "prof", "st", "jr", "sr", "vs", "etc", "fig")
 
-        private fun endsLatinSentence(text: String, dot: Int): Boolean {
+        private fun endsSentence(text: String, dot: Int): Boolean {
             if (precedesAbbreviation(text, dot)) return false
             var j = dot + 1
             while (j < text.length && text[j] == '.') j++
@@ -184,12 +182,9 @@ class ChapterText(
 }
 
 /**
- * A grouping of sentences into display chunks.
- *
- * Derived from a [ChapterText] and the user's chunk-size preference, and recomputed
- * whenever that preference changes. Because it holds only offsets, regrouping costs
- * one array allocation and touches no strings — and it can never invalidate audio,
- * which is addressed by sentence index alone.
+ * Sentences grouped into display chunks. Derived from a [ChapterText] and the chunk-size
+ * preference; regrouping allocates one array and touches no strings, so it can never
+ * invalidate audio or move the reading position — both are addressed by sentence index.
  */
 class Grouping(
     private val source: ChapterText,
@@ -202,13 +197,12 @@ class Grouping(
 
     fun chunkText(chunk: Int): String = source.span(chunkStarts[chunk], chunkStarts[chunk + 1])
 
-    /** Which chunk a sentence is displayed in. */
     fun chunkOf(sentence: Int): Int {
         val hit = chunkStarts.binarySearch(sentence, 0, chunkCount)
         return if (hit >= 0) hit else -hit - 2
     }
 
-    /** First sentence of [chunk] — where playback resumes when the user taps it. */
+    /** First sentence of [chunk] — where playback resumes when the reader lands there. */
     fun firstSentenceOf(chunk: Int): Int = chunkStarts[chunk]
 
     /** Where [sentence] sits inside the rendered text of its chunk, for highlighting. */

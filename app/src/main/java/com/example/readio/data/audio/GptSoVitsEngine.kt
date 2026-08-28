@@ -7,9 +7,9 @@ import com.example.readio.domain.engine.BatchSynthesisEvent
 import com.example.readio.domain.engine.BatchTtsEngine
 import com.example.readio.domain.engine.SentenceTiming
 import com.example.readio.domain.engine.SynthesisManifest
-import com.example.readio.domain.model.GptSoVitsVoice
-import com.example.readio.domain.model.TtsConfig
-import com.example.readio.domain.model.TtsProvider
+import com.example.readio.domain.model.ClonedVoice
+import com.example.readio.domain.model.ServerConfig
+import com.example.readio.domain.model.VoiceSpec
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
@@ -31,35 +31,34 @@ class GptSoVitsEngine @Inject constructor(
     private val audioCache: AudioCache
 ) : BatchTtsEngine {
 
-    override val provider: TtsProvider = TtsProvider.GPT_SO_VITS
-
     override fun synthesize(
         sentences: List<String>,
-        config: TtsConfig,
-        cacheDir: File
+        server: ServerConfig,
+        voice: VoiceSpec,
+        cacheDir: File,
     ): Flow<BatchSynthesisEvent> = flow {
         if (sentences.isEmpty()) {
             audioCache.writeManifest(cacheDir, SynthesisManifest(
                 format   = AudioFormat.SINGLE_FILE,
-                audioKey = config.audioKey,
+                audioKey = voice.audioKey.value,
                 timings  = emptyList()
             ))
             emit(BatchSynthesisEvent.Complete)
             return@flow
         }
 
-        val baseUrl = config.serverUrl.trimEnd('/')
+        val baseUrl = server.baseUrl.trimEnd('/')
         if (baseUrl.isEmpty()) {
             emit(BatchSynthesisEvent.Failed(IOException("GPT-SoVITS 服务器地址未配置")))
             return@flow
         }
-        if (config.voiceId.isBlank()) {
+        if (voice.voiceId.isBlank()) {
             emit(BatchSynthesisEvent.Failed(IOException("Voice ID 未配置，请在设置中选择音色")))
             return@flow
         }
 
-        val token    = config.serverToken
-        val textLang = config.language.code
+        val token    = server.token
+        val textLang = voice.language.code
 
         val validSentences = sentences.filter { cleanForTts(it).isNotBlank() }
         if (validSentences.isEmpty()) {
@@ -69,7 +68,7 @@ class GptSoVitsEngine @Inject constructor(
 
         var jobId: String = loadTaskId(cacheDir) ?: run {
             emit(BatchSynthesisEvent.Progress(0, sentences.size, "提交合成任务…"))
-            submit(validSentences, baseUrl, config.voiceId, textLang, token, cacheDir).also {
+            submit(validSentences, baseUrl, voice.voiceId, textLang, token, cacheDir).also {
                 saveTaskId(cacheDir, it)
                 Log.d(TAG, "Submitted job $it to $baseUrl")
             }
@@ -83,7 +82,7 @@ class GptSoVitsEngine @Inject constructor(
             try { deleteServerJob(jobId, baseUrl, token) } catch (ex: Exception) { }
             clearTaskId(cacheDir)
             emit(BatchSynthesisEvent.Progress(0, sentences.size, "提交合成任务…"))
-            jobId = submit(validSentences, baseUrl, config.voiceId, textLang, token, cacheDir).also {
+            jobId = submit(validSentences, baseUrl, voice.voiceId, textLang, token, cacheDir).also {
                 saveTaskId(cacheDir, it)
                 Log.d(TAG, "Re-submitted fresh job $it")
             }
@@ -98,7 +97,7 @@ class GptSoVitsEngine @Inject constructor(
             val timings = mapTimings(serverManifest)
             audioCache.writeManifest(cacheDir, SynthesisManifest(
                 format        = AudioFormat.SINGLE_FILE,
-                audioKey      = config.audioKey,
+                audioKey      = voice.audioKey.value,
                 audioFileName = "audio.wav",
                 timings       = timings
             ))
@@ -113,28 +112,20 @@ class GptSoVitsEngine @Inject constructor(
     override fun loadManifest(cacheDir: File): SynthesisManifest? =
         audioCache.readManifest(cacheDir)
 
-    override fun hasChapter(chapterId: String, config: TtsConfig): Boolean =
-        audioCache.isReady(config.audioKey, chapterId)
-
-    override fun pendingTaskId(chapterId: String, config: TtsConfig): String? =
-        loadTaskId(audioCache.chapterDir(config.audioKey, chapterId))
-
-    override fun clearChapter(chapterId: String, config: TtsConfig) {
-        val url   = config.serverUrl.trimEnd('/')
-        val token = config.serverToken
+    override fun clearChapter(chapterId: String, server: ServerConfig, voice: VoiceSpec) {
+        val url   = server.baseUrl.trimEnd('/')
+        val token = server.token
         if (url.isNotEmpty()) {
-            val cacheDir = audioCache.chapterDir(config.audioKey, chapterId)
+            val cacheDir = audioCache.chapterDir(voice.audioKey, chapterId)
             val taskId   = loadTaskId(cacheDir)
             if (taskId != null) {
                 try { deleteServerJob(taskId, url, token) } catch (e: Exception) { }
             }
         }
-        audioCache.clearChapter(config.audioKey, chapterId)
+        audioCache.clearChapter(voice.audioKey, chapterId)
     }
 
-    override fun clearAll() { audioCache.clearAll() }
-
-    fun listVoices(baseUrl: String, token: String): List<GptSoVitsVoice> {
+    fun listVoices(baseUrl: String, token: String): List<ClonedVoice> {
         val conn = openConn("$baseUrl/v1/voices", token)
         try {
             conn.requestMethod = "GET"
@@ -149,7 +140,7 @@ class GptSoVitsEngine @Inject constructor(
     fun uploadVoice(
         displayName: String, referenceLanguage: String, transcript: String,
         audioBytes: ByteArray, baseUrl: String, token: String
-    ): GptSoVitsVoice {
+    ): ClonedVoice {
         val boundary = "Readio-${System.currentTimeMillis()}"
         val conn = openConn("$baseUrl/v1/voices", token)
         try {
@@ -294,10 +285,9 @@ class GptSoVitsEngine @Inject constructor(
     private fun mapTimings(serverSentences: List<ServerSentence>): List<SentenceTiming> =
         serverSentences.mapIndexed { i, ss -> SentenceTiming(i, ss.beginMs, ss.endMs) }
 
-    private fun parseVoice(obj: JSONObject): GptSoVitsVoice = GptSoVitsVoice(
+    private fun parseVoice(obj: JSONObject): ClonedVoice = ClonedVoice(
         id = obj.getString("voice_id"),
         displayName = obj.optString("display_name", obj.getString("voice_id")),
-        referenceLanguage = obj.optString("reference_language", "zh"),
     )
 
     private data class ServerSentence(val id: String, val beginMs: Long, val endMs: Long)

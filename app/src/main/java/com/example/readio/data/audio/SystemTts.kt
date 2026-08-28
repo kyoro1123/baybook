@@ -4,10 +4,7 @@ import android.content.Context
 import android.os.Bundle
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
-import com.example.readio.domain.engine.RealtimeTtsEngine
 import com.example.readio.domain.model.Language
-import com.example.readio.domain.model.TtsConfig
-import com.example.readio.domain.model.TtsProvider
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -24,11 +21,9 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
 @Singleton
-class AndroidTtsEngine @Inject constructor(
+class SystemTts @Inject constructor(
     @ApplicationContext private val context: Context
-) : RealtimeTtsEngine {
-
-    override val provider: TtsProvider = TtsProvider.LOCAL_ANDROID
+) {
 
     private val initDeferred = CompletableDeferred<Unit>()
 
@@ -47,11 +42,11 @@ class AndroidTtsEngine @Inject constructor(
     private val synthesizeMutex = Mutex()
     private var configuredVoice = ""
 
-    override suspend fun synthesize(text: String, config: TtsConfig): ByteArray =
+    suspend fun synthesize(text: String, language: Language): ByteArray =
         withContext(Dispatchers.IO) {
             initDeferred.await()
             synthesizeMutex.withLock {
-                val tag = if (config.language == Language.EN) "en-US" else "zh-CN"
+                val tag = if (language == Language.EN) "en-US" else "zh-CN"
                 if (tag != configuredVoice) {
                     val locale = Locale.forLanguageTag(tag)
                     val result = tts.setLanguage(locale)

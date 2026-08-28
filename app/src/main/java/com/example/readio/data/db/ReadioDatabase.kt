@@ -11,7 +11,7 @@ import com.example.readio.data.db.entity.ReadingProgressEntity
 
 @Database(
     entities = [BookEntity::class, ChapterIndexEntity::class, ReadingProgressEntity::class],
-    version = 3,
+    version = 4,
     exportSchema = true
 )
 abstract class ReadioDatabase : RoomDatabase() {

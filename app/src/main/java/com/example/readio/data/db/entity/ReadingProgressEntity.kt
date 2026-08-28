@@ -1,12 +1,12 @@
 package com.example.readio.data.db.entity
 
 import androidx.room.Entity
-import androidx.room.PrimaryKey
 import com.example.readio.domain.model.ReadingPosition
 
-@Entity(tableName = "reading_progress")
+/** One row per chapter: jumping between chapters must not lose where each one was. */
+@Entity(tableName = "reading_progress", primaryKeys = ["bookId", "chapterId"])
 data class ReadingProgressEntity(
-    @PrimaryKey val bookId: String,
+    val bookId: String,
     val chapterId: String,
     /** Sentence index — stable across changes to the display chunk size. */
     val sentenceIndex: Int,

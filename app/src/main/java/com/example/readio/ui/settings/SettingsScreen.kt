@@ -23,13 +23,14 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.readio.domain.model.ReadingTheme
-import com.example.readio.domain.model.TranslationConfig
+import com.example.readio.domain.model.TranslationMode
 import kotlin.math.roundToInt
 
 /**
- * Settings hold only what cannot be derived: server connection, translation
- * credentials, and storage. Display and playback parameters sit here temporarily —
- * P3 moves them into the player, where their effect is visible while adjusting.
+ * Global settings: the server, voices installed on it, how translation runs, and
+ * storage. Anything about one book (its language and voice) lives on that book.
+ *
+ * Display and playback sliders sit here until the reader grows its own panel.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -37,36 +38,35 @@ fun SettingsScreen(
     onBack: () -> Unit,
     viewModel: SettingsViewModel = hiltViewModel()
 ) {
-    val tts by viewModel.tts.collectAsStateWithLifecycle()
+    val server by viewModel.server.collectAsStateWithLifecycle()
     val reading by viewModel.reading.collectAsStateWithLifecycle()
     val translation by viewModel.translation.collectAsStateWithLifecycle()
+    val speechRate by viewModel.speechRate.collectAsStateWithLifecycle()
     val voices by viewModel.voices.collectAsStateWithLifecycle()
-    val clearingAudio by viewModel.clearingAudio.collectAsStateWithLifecycle()
+    val clearing by viewModel.clearing.collectAsStateWithLifecycle()
 
-    var showClearDialog by remember { mutableStateOf(false) }
-    var showDeleteVoiceDialog by remember { mutableStateOf(false) }
+    var confirmClear by remember { mutableStateOf(false) }
+    var confirmDeleteVoice by remember { mutableStateOf<String?>(null) }
 
-    if (showClearDialog) {
+    if (confirmClear) {
         ConfirmDialog(
             title = "清除所有音频缓存？",
-            body = "所有离线音频将被删除，下次播放需要重新合成。",
-            confirmLabel = "清除",
-            onConfirm = { showClearDialog = false; viewModel.clearAllAudio() },
-            onDismiss = { showClearDialog = false },
+            body = "所有已缓存的章节音频将被删除，需要重新合成。阅读进度不受影响。",
+            action = "清除",
+            onConfirm = { confirmClear = false; viewModel.clearAllAudio() },
+            onDismiss = { confirmClear = false },
         )
     }
 
-    if (showDeleteVoiceDialog && tts.voiceId.isNotEmpty()) {
-        val name = voices.voices.firstOrNull { it.id == tts.voiceId }?.displayName ?: tts.voiceId
+    confirmDeleteVoice?.let { voiceId ->
+        val name = voices.voices.firstOrNull { it.id == voiceId }?.displayName ?: voiceId
         ConfirmDialog(
             title = "删除音色？",
-            body = "「$name」将从服务器删除，此操作不可撤销。",
-            confirmLabel = "删除",
-            onConfirm = {
-                showDeleteVoiceDialog = false
-                viewModel.deleteVoice(tts.voiceId, tts.serverUrl, tts.serverToken)
-            },
-            onDismiss = { showDeleteVoiceDialog = false },
+            body = "「$name」将从服务器删除，用它缓存过的章节音频也会一并清除，" +
+                "相关书籍会回落到内置音色。",
+            action = "删除",
+            onConfirm = { confirmDeleteVoice = null; viewModel.deleteVoice(voiceId) },
+            onDismiss = { confirmDeleteVoice = null },
         )
     }
 
@@ -96,69 +96,75 @@ fun SettingsScreen(
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 24.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(24.dp)
+            verticalArrangement = Arrangement.spacedBy(22.dp)
         ) {
-            ServerSection(
-                url = tts.serverUrl,
-                token = tts.serverToken,
-                voiceId = tts.voiceId,
+            SectionTitle("朗读服务器")
+            Text(
+                "连接推理服务器后可以使用克隆音色。未连接时所有书都用内置音色朗读。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            CommitField("服务器地址", server.baseUrl, "http://192.168.x.x:8000") {
+                viewModel.setServer(it, server.token)
+            }
+            CommitField("API Token（可选）", server.token, "留空表示无鉴权", secret = true) {
+                viewModel.setServer(server.baseUrl, it)
+            }
+
+            HorizontalDivider()
+            VoiceManagement(
                 voices = voices,
-                onServerChange = viewModel::setServer,
-                onFetch = { viewModel.fetchVoices(tts.serverUrl, tts.serverToken) },
-                onVoiceSelect = viewModel::setVoiceId,
-                onVoiceDelete = { showDeleteVoiceDialog = true },
-                onUpload = { name, lang, transcript, uri ->
-                    viewModel.uploadVoice(name, lang, transcript, uri, tts.serverUrl, tts.serverToken)
-                },
+                enabled = server.isConfigured,
+                onFetch = viewModel::fetchVoices,
+                onDelete = { confirmDeleteVoice = it },
+                onUpload = viewModel::uploadVoice,
             )
 
             HorizontalDivider()
-            SectionTitle("朗读速度")
-            SliderRow(
-                label = { "语速 — " + "%.2f".format(it).trimEnd('0').trimEnd('.') + "×" },
-                value = tts.speechRate,
-                range = 0.5f..2f,
-                steps = 5,
-                snap = { (it * 4).roundToInt() / 4f },
-                onCommit = viewModel::setSpeechRate,
+            SectionTitle("翻译")
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                TranslationMode.entries.forEachIndexed { index, mode ->
+                    SegmentedButton(
+                        selected = translation.mode == mode,
+                        onClick = { viewModel.setTranslationMode(mode) },
+                        shape = SegmentedButtonDefaults.itemShape(index, TranslationMode.entries.size)
+                    ) { Text(mode.label) }
+                }
+            }
+            Text(
+                if (translation.mode == TranslationMode.ONLINE)
+                    "更准，需要联网，文本会发送到火山引擎。"
+                else
+                    "完全在设备上完成，不联网、不外传。首次使用需下载约 15 MB 语言包。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+            if (translation.mode == TranslationMode.ONLINE) {
+                CommitField("App ID", translation.appId, "火山引擎控制台 App ID") {
+                    viewModel.setTranslationCredentials(it, translation.accessKey)
+                }
+                CommitField("Access Key", translation.accessKey, "Bearer Token", secret = true) {
+                    viewModel.setTranslationCredentials(translation.appId, it)
+                }
+            }
 
             HorizontalDivider()
-            TranslationSection(config = translation, onCommit = viewModel::setTranslationCredentials)
-
-            HorizontalDivider()
-            SectionTitle("阅读显示")
-            SliderRow(
-                label = { "每段字数 — 约 ${it.roundToInt()} 字" },
-                value = reading.chunkSize.toFloat(),
-                range = 50f..300f,
-                steps = 4,
-                snap = { (it / 50).roundToInt() * 50f },
-                onCommit = { viewModel.setChunkSize(it.roundToInt()) },
-            )
-            SliderRow(
-                label = { "字体大小 — ${it.roundToInt()}sp" },
-                value = reading.fontSize.toFloat(),
-                range = 12f..24f,
-                steps = 11,
-                snap = { it.roundToInt().toFloat() },
-                onCommit = { viewModel.setFontSize(it.roundToInt()) },
-            )
-            SliderRow(
-                label = { "行高 — " + "%.1f".format(it) + "×" },
-                value = reading.lineHeightMultiplier,
-                range = 1f..2f,
-                steps = 9,
-                snap = { (it * 10).roundToInt() / 10f },
-                onCommit = viewModel::setLineHeight,
-            )
+            SectionTitle("朗读与显示")
+            Slider2("语速", "%.2f".format(speechRate).trimEnd('0').trimEnd('.') + "×",
+                speechRate, 0.5f..2f, 5, { (it * 4).roundToInt() / 4f }, viewModel::setSpeechRate)
+            Slider2("每段字数", "约 ${reading.chunkSize} 字",
+                reading.chunkSize.toFloat(), 50f..300f, 24, { (it / 10).roundToInt() * 10f },
+                { viewModel.setChunkSize(it.roundToInt()) })
+            Slider2("字体大小", "${reading.fontSize}sp",
+                reading.fontSize.toFloat(), 12f..24f, 11, { it.roundToInt().toFloat() },
+                { viewModel.setFontSize(it.roundToInt()) })
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("背景主题", style = MaterialTheme.typography.labelLarge)
-                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                Text("主题", style = MaterialTheme.typography.labelLarge)
+                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                     ReadingTheme.entries.forEachIndexed { index, theme ->
                         SegmentedButton(
                             selected = reading.readingTheme == theme,
-                            onClick = { viewModel.setReadingTheme(theme) },
+                            onClick = { viewModel.setTheme(theme) },
                             shape = SegmentedButtonDefaults.itemShape(index, ReadingTheme.entries.size)
                         ) { Text(theme.label) }
                     }
@@ -168,120 +174,75 @@ fun SettingsScreen(
             HorizontalDivider()
             SectionTitle("存储")
             OutlinedButton(
-                onClick = { showClearDialog = true },
-                enabled = !clearingAudio,
+                onClick = { confirmClear = true },
+                enabled = !clearing,
                 modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)
             ) {
-                if (clearingAudio) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                if (clearing) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
                 else Text("清除所有音频缓存")
             }
         }
     }
 }
 
-// ── Server + voices ───────────────────────────────────────────────────────────
+// ── Voice management ──────────────────────────────────────────────────────────
 
 @Composable
-private fun ServerSection(
-    url: String,
-    token: String,
-    voiceId: String,
+private fun VoiceManagement(
     voices: VoiceListState,
-    onServerChange: (String, String) -> Unit,
+    enabled: Boolean,
     onFetch: () -> Unit,
-    onVoiceSelect: (String) -> Unit,
-    onVoiceDelete: () -> Unit,
+    onDelete: (String) -> Unit,
     onUpload: (String, String, String, Uri) -> Unit,
 ) {
-    SectionTitle("朗读服务器")
+    SectionTitle("音色管理")
     Text(
-        "连接 readio-tts 推理服务器以使用克隆音色。未连接时使用系统内置音色。",
+        "上传的音色可以在每本书里单独选用。",
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant
     )
 
-    CommitField(
-        label = "服务器地址",
-        value = url,
-        placeholder = "http://192.168.x.x:8000",
-        onCommit = { onServerChange(it, token) },
-    )
-    CommitField(
-        label = "API Token（可选）",
-        value = token,
-        placeholder = "留空表示无鉴权",
-        secret = true,
-        onCommit = { onServerChange(url, it) },
-    )
-
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text("音色", style = MaterialTheme.typography.labelLarge)
-            TextButton(onClick = onFetch, enabled = !voices.loading && url.isNotBlank()) {
-                if (voices.loading) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-                else Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("获取音色列表")
-            }
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text("已安装音色", style = MaterialTheme.typography.labelLarge)
+        TextButton(onClick = onFetch, enabled = enabled && !voices.loading) {
+            if (voices.loading) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+            else Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(6.dp))
+            Text("刷新")
         }
+    }
 
-        VoiceRow(
-            label = "系统内置音色",
-            supporting = "即时 · 无需服务器",
-            selected = voiceId.isBlank(),
-            onSelect = { onVoiceSelect("") },
+    if (voices.voices.isEmpty()) {
+        Text(
+            if (enabled) "尚未获取，点击刷新" else "请先填写服务器地址",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
         )
+    } else {
         voices.voices.forEach { voice ->
-            VoiceRow(
-                label = voice.displayName,
-                supporting = "高音质 · 需服务器",
-                selected = voice.id == voiceId,
-                onSelect = { onVoiceSelect(voice.id) },
-                onDelete = if (voice.id == voiceId) onVoiceDelete else null,
-            )
-        }
-    }
-
-    UploadVoiceSection(enabled = url.isNotBlank(), uploading = voices.uploading, onUpload = onUpload)
-}
-
-@Composable
-private fun VoiceRow(
-    label: String,
-    supporting: String,
-    selected: Boolean,
-    onSelect: () -> Unit,
-    onDelete: (() -> Unit)? = null,
-) {
-    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        RadioButton(selected = selected, onClick = onSelect)
-        Column(Modifier.weight(1f)) {
-            Text(label, style = MaterialTheme.typography.bodyMedium)
-            Text(
-                supporting,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        if (onDelete != null) {
-            IconButton(onClick = onDelete) {
-                Icon(
-                    Icons.Default.Delete,
-                    contentDescription = "删除音色",
-                    tint = MaterialTheme.colorScheme.error
-                )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(voice.displayName, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                IconButton(onClick = { onDelete(voice.id) }) {
+                    Icon(
+                        Icons.Default.Delete,
+                        contentDescription = "删除音色 ${voice.displayName}",
+                        tint = MaterialTheme.colorScheme.error
+                    )
+                }
             }
         }
     }
+
+    UploadVoice(enabled = enabled, uploading = voices.uploading, onUpload = onUpload)
 }
 
 @Composable
-private fun UploadVoiceSection(
+private fun UploadVoice(
     enabled: Boolean,
     uploading: Boolean,
     onUpload: (String, String, String, Uri) -> Unit,
@@ -317,28 +278,21 @@ private fun UploadVoiceSection(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             OutlinedTextField(
-                value = name,
-                onValueChange = { name = it },
-                label = { Text("音色名称") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
+                value = name, onValueChange = { name = it },
+                label = { Text("音色名称") }, singleLine = true, modifier = Modifier.fillMaxWidth()
             )
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                LANGUAGE_CHOICES.forEachIndexed { index, choice ->
+                UPLOAD_LANGUAGES.forEachIndexed { index, choice ->
                     SegmentedButton(
                         selected = language == choice.first,
                         onClick = { language = choice.first },
-                        shape = SegmentedButtonDefaults.itemShape(index, LANGUAGE_CHOICES.size)
+                        shape = SegmentedButtonDefaults.itemShape(index, UPLOAD_LANGUAGES.size)
                     ) { Text(choice.second) }
                 }
             }
             OutlinedTextField(
-                value = transcript,
-                onValueChange = { transcript = it },
-                label = { Text("参考文字") },
-                minLines = 2,
-                maxLines = 4,
-                modifier = Modifier.fillMaxWidth()
+                value = transcript, onValueChange = { transcript = it },
+                label = { Text("参考文字") }, minLines = 2, maxLines = 4, modifier = Modifier.fillMaxWidth()
             )
             OutlinedButton(onClick = { picker.launch("audio/*") }, modifier = Modifier.fillMaxWidth()) {
                 Text(if (filename.isEmpty()) "选择音频文件" else "已选：$filename")
@@ -347,19 +301,14 @@ private fun UploadVoiceSection(
                 onClick = {
                     val picked = uri ?: return@Button
                     onUpload(name, language, transcript, picked)
-                    name = ""
-                    transcript = ""
-                    uri = null
-                    filename = ""
-                    expanded = false
+                    name = ""; transcript = ""; uri = null; filename = ""; expanded = false
                 },
                 enabled = !uploading && name.isNotBlank() && transcript.isNotBlank() && uri != null,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 if (uploading) {
                     CircularProgressIndicator(
-                        Modifier.size(16.dp),
-                        strokeWidth = 2.dp,
+                        Modifier.size(16.dp), strokeWidth = 2.dp,
                         color = MaterialTheme.colorScheme.onPrimary
                     )
                     Spacer(Modifier.width(8.dp))
@@ -370,45 +319,16 @@ private fun UploadVoiceSection(
     }
 }
 
-private val LANGUAGE_CHOICES = listOf("zh" to "中文", "en" to "English")
+private val UPLOAD_LANGUAGES = listOf("zh" to "中文", "en" to "English")
 
-// ── Translation ───────────────────────────────────────────────────────────────
-
-@Composable
-private fun TranslationSection(config: TranslationConfig, onCommit: (String, String) -> Unit) {
-    SectionTitle("翻译")
-    Text(
-        "留空则使用设备本地翻译。填入火山引擎凭据可获得更好的翻译质量。翻译方向由书籍语言自动决定。",
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant
-    )
-    CommitField(
-        label = "App ID",
-        value = config.appId,
-        placeholder = "火山引擎控制台 App ID",
-        onCommit = { onCommit(it, config.accessKey) },
-    )
-    CommitField(
-        label = "Access Key",
-        value = config.accessKey,
-        placeholder = "Bearer Token",
-        secret = true,
-        onCommit = { onCommit(config.appId, it) },
-    )
-}
-
-// ── Shared pieces ─────────────────────────────────────────────────────────────
+// ── Shared ────────────────────────────────────────────────────────────────────
 
 @Composable
 private fun SectionTitle(text: String) {
     Text(text, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
 }
 
-/**
- * Commits on focus loss rather than on every keystroke, and re-seeds only when the
- * stored value itself changes. There is no save button: the stored value is the
- * single source of truth, and nothing writes it back on navigation.
- */
+/** Commits on focus loss; the stored value is the single source of truth. */
 @Composable
 private fun CommitField(
     label: String,
@@ -451,8 +371,9 @@ private fun CommitField(
 }
 
 @Composable
-private fun SliderRow(
-    label: (Float) -> String,
+private fun Slider2(
+    label: String,
+    valueLabel: String,
     value: Float,
     range: ClosedFloatingPointRange<Float>,
     steps: Int,
@@ -460,8 +381,15 @@ private fun SliderRow(
     onCommit: (Float) -> Unit,
 ) {
     var draft by remember(value) { mutableFloatStateOf(value) }
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(label(draft), style = MaterialTheme.typography.labelLarge)
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(label, style = MaterialTheme.typography.labelLarge)
+            Text(
+                valueLabel,
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
         Slider(
             value = draft,
             onValueChange = { draft = snap(it) },
@@ -476,7 +404,7 @@ private fun SliderRow(
 private fun ConfirmDialog(
     title: String,
     body: String,
-    confirmLabel: String,
+    action: String,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -485,7 +413,7 @@ private fun ConfirmDialog(
         title = { Text(title) },
         text = { Text(body) },
         confirmButton = {
-            TextButton(onClick = onConfirm) { Text(confirmLabel, color = MaterialTheme.colorScheme.error) }
+            TextButton(onClick = onConfirm) { Text(action, color = MaterialTheme.colorScheme.error) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
     )

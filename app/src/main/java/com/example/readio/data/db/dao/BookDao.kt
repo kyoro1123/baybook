@@ -13,7 +13,7 @@ import kotlinx.coroutines.flow.Flow
 interface BookDao {
 
     @Transaction
-    @Query("SELECT * FROM books ORDER BY importedAt DESC")
+    @Query("SELECT * FROM books ORDER BY lastOpenedAt DESC, importedAt DESC")
     fun observeAllWithChapters(): Flow<List<BookWithChapters>>
 
     @Query("SELECT id FROM books")
@@ -22,8 +22,20 @@ interface BookDao {
     @Query("SELECT * FROM books WHERE id = :id")
     suspend fun getById(id: String): BookEntity?
 
+    @Query("SELECT * FROM books WHERE voiceId = :voiceId")
+    suspend fun usingVoice(voiceId: String): List<BookEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(book: BookEntity)
+
+    @Query("UPDATE books SET language = :language WHERE id = :bookId")
+    suspend fun setLanguage(bookId: String, language: String)
+
+    @Query("UPDATE books SET voiceId = :voiceId WHERE id = :bookId")
+    suspend fun setVoice(bookId: String, voiceId: String)
+
+    @Query("UPDATE books SET lastChapterId = :chapterId, lastOpenedAt = :at WHERE id = :bookId")
+    suspend fun setLastChapter(bookId: String, chapterId: String, at: Long)
 
     @Query("DELETE FROM books WHERE id = :bookId")
     suspend fun deleteById(bookId: String)

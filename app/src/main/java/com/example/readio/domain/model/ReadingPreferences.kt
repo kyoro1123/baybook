@@ -1,24 +1,29 @@
 package com.example.readio.domain.model
 
+/** Two settings, not four: this is a listening app, not a long-form reading app. */
 enum class ReadingTheme(val label: String) {
-    DEFAULT("默认"),
-    WARM("暖黄"),
-    SEPIA("羊皮纸"),
-    NIGHT("夜间")
+    SYSTEM("跟随系统"),
+    NIGHT("夜间"),
 }
 
-/** Display-only. Never affects audio (architecture principle 3). */
+/** Display-only. Never affects audio. */
 data class ReadingPreferences(
     val chunkSize: Int = 150,
     val fontSize: Int = 16,
-    val lineHeightMultiplier: Float = 1.5f,
-    val readingTheme: ReadingTheme = ReadingTheme.DEFAULT,
+    val readingTheme: ReadingTheme = ReadingTheme.SYSTEM,
 )
 
-/** Volcengine machine-translation credentials. Empty means "use on-device ML Kit". */
+/** How translation is performed. The user chooses; this is a privacy tradeoff. */
+enum class TranslationMode(val label: String) {
+    ON_DEVICE("设备内翻译"),
+    ONLINE("在线翻译"),
+}
+
 data class TranslationConfig(
+    val mode: TranslationMode = TranslationMode.ON_DEVICE,
     val appId: String = "",
     val accessKey: String = "",
 ) {
-    val isConfigured: Boolean get() = appId.isNotBlank() && accessKey.isNotBlank()
+    val canUseOnline: Boolean
+        get() = mode == TranslationMode.ONLINE && appId.isNotBlank() && accessKey.isNotBlank()
 }
