@@ -1,0 +1,475 @@
+<title>Readio 2.0 实现设计</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&family=Noto+Serif+SC:wght@600&display=swap">
+
+<style>
+:root {
+  --ground:#F6F5F2; --surface:#FFFFFF; --surface-2:#EDEBE6;
+  --line:#DEDAD2; --line-soft:#E9E5DE;
+  --ink:#1A1815; --ink-2:#4C4842; --ink-3:#7A756C;
+  --accent:#9A6B2F; --accent-wash:#F4EDE1;
+  --good:#2F6B52; --good-wash:#E3EFE8;
+  --crit:#A8452C; --crit-wash:#F7E8E3;
+  --serif:"Noto Serif SC",Georgia,serif;
+  --sans:"Instrument Sans",system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --ground:#151412; --surface:#1D1B18; --surface-2:#252320;
+    --line:#332F2A; --line-soft:#2A2724;
+    --ink:#EDEAE4; --ink-2:#B5AFA5; --ink-3:#847E74;
+    --accent:#D5A45E; --accent-wash:#2A2318;
+    --good:#6FB995; --good-wash:#18261F;
+    --crit:#DE8B72; --crit-wash:#2C1B16;
+  }
+}
+:root[data-theme="dark"] {
+  --ground:#151412; --surface:#1D1B18; --surface-2:#252320;
+  --line:#332F2A; --line-soft:#2A2724;
+  --ink:#EDEAE4; --ink-2:#B5AFA5; --ink-3:#847E74;
+  --accent:#D5A45E; --accent-wash:#2A2318;
+  --good:#6FB995; --good-wash:#18261F;
+  --crit:#DE8B72; --crit-wash:#2C1B16;
+}
+* { box-sizing:border-box; }
+body { margin:0; background:var(--ground); color:var(--ink); font-family:var(--sans); font-size:15.5px; line-height:1.7; -webkit-font-smoothing:antialiased; }
+.shell { max-width:1120px; margin:0 auto; padding:0 28px 100px; display:grid; grid-template-columns:1fr; }
+@media (min-width:1040px) { .shell { grid-template-columns:190px minmax(0,1fr); column-gap:52px; } .masthead { grid-column:1/-1; } }
+.masthead { padding:64px 0 32px; border-bottom:1px solid var(--line); margin-bottom:48px; }
+.eyebrow { font-family:var(--mono); font-size:11px; letter-spacing:.14em; text-transform:uppercase; color:var(--accent); margin:0 0 18px; }
+h1 { font-family:var(--serif); font-weight:600; font-size:clamp(34px,5vw,52px); line-height:1.08; letter-spacing:-.02em; margin:0 0 18px; }
+.lede { font-size:18px; line-height:1.65; color:var(--ink-2); max-width:58ch; margin:0; }
+.lede strong { color:var(--ink); font-weight:600; }
+.rail { display:none; }
+@media (min-width:1040px) {
+  .rail { display:block; position:sticky; top:32px; align-self:start; max-height:calc(100vh - 64px); overflow-y:auto; }
+  .rail ol { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:1px; counter-reset:t; }
+  .rail a { display:grid; grid-template-columns:20px 1fr; gap:8px; padding:5px 8px; border-radius:5px; color:var(--ink-2); text-decoration:none; font-size:13px; line-height:1.4; }
+  .rail a::before { counter-increment:t; content:counter(t,decimal-leading-zero); font-family:var(--mono); font-size:10px; color:var(--ink-3); padding-top:2px; }
+  .rail a:hover { background:var(--surface-2); color:var(--ink); }
+  .rail a:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
+}
+main { min-width:0; }
+section { margin-bottom:64px; scroll-margin-top:24px; }
+h2 { font-family:var(--serif); font-weight:600; font-size:26px; line-height:1.25; letter-spacing:-.01em; margin:0 0 5px; }
+.note { color:var(--ink-3); font-size:14px; margin:0 0 24px; padding-bottom:14px; border-bottom:1px solid var(--line-soft); }
+h3 { font-size:16px; font-weight:600; margin:32px 0 10px; }
+p { max-width:68ch; margin:0 0 14px; }
+ul,ol { max-width:68ch; padding-left:19px; margin:0 0 16px; }
+li { margin-bottom:6px; }
+code { font-family:var(--mono); font-size:.86em; background:var(--surface-2); padding:.08em .32em; border-radius:3px; }
+pre { font-family:var(--mono); font-size:12.5px; line-height:1.65; background:var(--surface); border:1px solid var(--line); border-radius:8px; padding:16px 18px; overflow-x:auto; margin:0 0 18px; color:var(--ink-2); white-space:pre; }
+pre b { color:var(--accent); font-weight:500; }
+pre i { color:var(--ink-3); font-style:normal; }
+pre s { color:var(--crit); }
+.tbl { overflow-x:auto; border:1px solid var(--line); border-radius:8px; background:var(--surface); margin-bottom:18px; }
+table { border-collapse:collapse; width:100%; min-width:600px; font-size:14px; }
+th,td { text-align:left; padding:10px 14px; border-bottom:1px solid var(--line-soft); vertical-align:top; }
+thead th { font-family:var(--mono); font-size:10px; letter-spacing:.1em; text-transform:uppercase; color:var(--ink-3); font-weight:500; background:var(--surface-2); border-bottom:1px solid var(--line); }
+tbody tr:last-child td { border-bottom:0; }
+td code { white-space:normal; }
+td.yes { color:var(--good); font-weight:500; }
+td.no { color:var(--crit); font-weight:500; }
+.box { border-left:2px solid var(--accent); background:var(--accent-wash); padding:14px 18px; border-radius:0 6px 6px 0; margin:0 0 18px; }
+.box p { margin:0; color:var(--ink-2); font-size:14.5px; max-width:none; }
+.box p + p { margin-top:8px; }
+.box strong { color:var(--ink); }
+.box--good { border-left-color:var(--good); background:var(--good-wash); }
+@media (prefers-reduced-motion: reduce) { * { animation:none!important; transition:none!important; } }
+</style>
+
+<div class="shell">
+<header class="masthead">
+  <p class="eyebrow">实现设计 · 配套《Readio 2.0 需求》</p>
+  <h1>Readio 2.0 实现设计</h1>
+  <p class="lede">
+    需求文档说要做什么，这份说怎么做。<strong>贯穿全篇的一条选择标准：把不能在设备上验证的行为，
+    尽可能变成可以在 JVM 上验证的纯函数。</strong>没有真机的情况下，这决定了哪些设计是可交付的。
+  </p>
+</header>
+
+<nav class="rail" aria-label="目录">
+  <ol>
+    <li><a href="#layers">分层与接口</a></li>
+    <li><a href="#text">文本与分句</a></li>
+    <li><a href="#model">数据模型</a></li>
+    <li><a href="#reader">阅读器状态机</a></li>
+    <li><a href="#queue">合成队列</a></li>
+    <li><a href="#epub">EPUB 解析</a></li>
+    <li><a href="#errors">错误模型</a></li>
+    <li><a href="#delete">删除清单</a></li>
+    <li><a href="#test">测试策略</a></li>
+    <li><a href="#order">实施顺序</a></li>
+  </ol>
+</nav>
+
+<main>
+
+<section id="layers">
+  <h2>一、分层与接口</h2>
+  <p class="note">接口存在的理由只有两个：有第二个实现，或者测试需要替身。都没有就是纯间接层。</p>
+
+  <p>当前 8 个接口，逐个用这条判据过一遍：</p>
+
+  <div class="tbl">
+    <table>
+      <thead><tr><th>接口</th><th>实现数</th><th>测试需要替身</th><th>处置</th></tr></thead>
+      <tbody>
+        <tr><td><code>TranslationEngine</code></td><td>3</td><td class="yes">要（路由逻辑需要两个假引擎）</td><td>保留</td></tr>
+        <tr><td><code>BatchTtsEngine</code></td><td>1</td><td class="yes">要（MockWebServer 契约测试）</td><td>保留</td></tr>
+        <tr><td><code>AudioRepository</code></td><td>1</td><td class="yes">要（播放路径不接真引擎）</td><td>保留</td></tr>
+        <tr><td><code>EpubRepository</code></td><td>1</td><td class="yes">要（ViewModel 测试不解压 EPUB）</td><td>保留</td></tr>
+        <tr><td><code>RealtimeTtsEngine</code></td><td>1</td><td class="no">不要（就是系统 TTS，不会有第二个）</td><td>合并进具体类</td></tr>
+        <tr><td><code>AudioCache</code></td><td>1</td><td class="no">不要（文件操作用临时目录真跑更准）</td><td>合并</td></tr>
+        <tr><td><code>SettingsRepository</code></td><td>1</td><td class="no">不要（DataStore 可用临时文件真跑）</td><td>合并</td></tr>
+        <tr><td><code>ReadingProgressRepository</code></td><td>1</td><td class="no">不要（Room 要 Robolectric，接口帮不上）</td><td>合并</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <p>删掉四个接口与对应的 Hilt binding，约 130 行纯转发消失。保留的四个都能说出具体的替身用途，
+  不是"以后可能需要"。</p>
+
+  <h3>包结构</h3>
+<pre><b>text/</b>      ChapterText · Grouping · Sentences      <i>纯函数，无 Android 依赖，全部可测</i>
+<b>reader/</b>    ReaderMachine · ReaderState · Command   <i>纯函数状态机，全部可测</i>
+<b>library/</b>   Book · Chapter · EpubImporter · EpubPaths
+<b>voice/</b>     Voice · AudioKey · SystemTts · CloudTts
+<b>queue/</b>     SynthesisJob · JobDao · SynthesisWorker
+<b>settings/</b>  Settings · SettingsStore
+<b>ui/</b>        各界面
+</pre>
+  <p>按<strong>能力</strong>分包而不是按<strong>技术层</strong>分包：<code>text/</code> 里既有模型也有算法，
+  但它们只做一件事、一起变化。原来的 <code>domain/model</code> ／ <code>domain/service</code> ／
+  <code>data/repository</code> 把同一件事拆到三个目录，改一处要开三个文件。</p>
+</section>
+
+<section id="text">
+  <h2>二、文本与分句</h2>
+  <p class="note">这一层不知道语言，不知道音频，不知道 Android。它是整个项目最容易测对的部分。</p>
+
+  <h3>删掉语言标志</h3>
+  <div class="box box--good">
+    <p><strong><code>ChapterText.latin</code> 整个删除。</strong>它现在由"取前三段、数 ASCII 字母是否过三分之一"
+    推出，样本太小且一章只有一个答案。但真正的发现是它不必要：</p>
+    <p><strong>尺寸混算</strong>——同一次扫描里 CJK 按字数、拉丁按词数×4，中英混排天然正确。
+    <strong>句号规则普遍适用</strong>——<code>。！？</code> 无条件断句；英文句点已被
+    缩写词表、单字母首字母、后接空格与大写三重约束，中文里的小数和网址过不了这三关。</p>
+  </div>
+
+<pre><b>class</b> ChapterText(
+    <b>val</b> text: String,
+    <b>val</b> sentenceStarts: IntArray,   <i>// n+1 个，末位 = text.length</i>
+)</pre>
+
+  <h3>分句：单趟扫描</h3>
+<pre>i = 0, depth = 0
+<b>while</b> i &lt; len:
+    c = text[i]
+    depth += (c ∈ 开括号) - (c ∈ 闭括号 且 depth &gt; 0)
+    boundary = c == '\n'
+            || (depth == 0 &amp;&amp; c ∈ 「。！？…!?」)
+            || (depth == 0 &amp;&amp; c == '.' &amp;&amp; 是英文句末(text, i))
+    i++
+    <b>if</b> boundary:
+        吃掉紧随的终止符、闭引号、句点
+        吃掉紧随的空格            <i>// 让相邻句子严格连续</i>
+        记录边界
+封顶：任何超过 400 字的句子按词/字边界切开   <i>// 常量，不随用户设置变化</i></pre>
+
+  <p>无正则、无中间字符串列表、无装箱（字符集判定用 <code>c in "「『（("</code>，
+  Kotlin 编译为 <code>String.indexOf(Char)</code>）。全章一次遍历，产出一个 IntArray。</p>
+
+  <h3>尺寸混算</h3>
+<pre><b>fun</b> units(from: Int, to: Int): Int {
+    <b>var</b> cjk = 0; <b>var</b> words = 0; <b>var</b> inWord = <b>false</b>
+    <b>for</b> (i <b>in</b> from until to) {
+        <b>val</b> c = text[i]
+        <b>when</b> {
+            isCjk(c)         -> { cjk++; inWord = <b>false</b> }
+            c.isWhitespace() -> inWord = <b>false</b>
+            !inWord          -> { inWord = <b>true</b>; words++ }
+        }
+    }
+    <b>return</b> cjk + words * 4
+}</pre>
+  <p><code>isCjk</code> 覆盖统一表意文字、假名、CJK 标点与全角形式——它们都占一个字宽。
+  拉丁标点跟着词走，不单独计。</p>
+
+  <h3>分组</h3>
+  <p>贪心：累加句子直到下一句会超出 <code>maxUnits</code>，至少取一句。产出
+  <code>chunkStarts: IntArray</code>。改「每段字数」只重算这一个数组，不碰 <code>text</code>
+  和 <code>sentenceStarts</code>，因此阅读位置（句索引）自动不动。</p>
+</section>
+
+<section id="model">
+  <h2>三、数据模型</h2>
+  <p class="note">语言与音色都落到书上，进度落到章上。</p>
+
+<pre><b>books</b>      id · title · author · coverPath · importedAt
+           <b>language</b>        <i>// 用户设定，语言的唯一来源</i>
+           <b>voiceId</b>         <i>// "" = 内置音色</i>
+           <b>lastChapterId</b>   <i>// 继续收听的入口</i>
+           <b>lastOpenedAt</b>    <i>// 书库排序</i>
+
+<b>chapters</b>   id · bookId · title · href · indexInBook
+
+<b>progress</b>   <b>(bookId, chapterId)</b> 复合主键 · sentenceIndex
+
+<b>jobs</b>       jobId 主键（内容哈希）· bookId · chapterId · audioKey
+           state · errorCode? · submittedAt? · updatedAt
+           唯一索引 (chapterId, audioKey)</pre>
+
+  <h3>AudioKey 用值类，不用裸 String</h3>
+<pre>@JvmInline <b>value class</b> AudioKey(<b>val</b> value: String) {
+    <b>companion object</b> {
+        <b>fun</b> of(voiceId: String, language: Language) =
+            AudioKey(<b>if</b> (voiceId.isEmpty()) <i>"builtin"</i> <b>else</b> <i>"$voiceId-${language.code}"</i>)
+    }
+}</pre>
+  <p>目录层级是 <code>audio/{audioKey}/{chapterId}/</code>。用值类是因为这个字符串会穿过缓存、
+  任务表、引擎和文件路径四层，裸 String 迟早会和 chapterId 或 voiceId 传混——
+  值类让编译器替我们盯着，零运行时开销。</p>
+
+  <h3>合成参数</h3>
+  <p>拆成两个来源不同的值，不再有一个混装的 <code>TtsConfig</code>：</p>
+<pre><b>data class</b> ServerConfig(<b>val</b> baseUrl: String, <b>val</b> token: String)   <i>// 来自设置</i>
+<b>data class</b> VoiceSpec(<b>val</b> voiceId: String, <b>val</b> language: Language)  <i>// 来自书</i></pre>
+  <p><code>TtsProvider</code> 枚举删除：<code>voiceId.isEmpty()</code> 就是"用内置音色"，
+  不需要第二个字段说同一件事。</p>
+</section>
+
+<section id="reader">
+  <h2>四、阅读器状态机</h2>
+  <p class="note">这是全项目最难在设备外验证的部分，所以把它压成纯函数。</p>
+
+  <div class="box">
+    <p><strong>把状态转移抽成 <code>reduce(state, event) → state + commands</code>。</strong>
+    ViewModel 退化为"把事件喂进去、把命令发给播放器、把状态画出来"。
+    于是拨动、长按、播放推进、章末续接这些转移可以在 JVM 上穷举测试，不需要真机。</p>
+  </div>
+
+<pre><b>data class</b> ReaderState(
+    <b>val</b> sentence: Int,        <i>// 位置：唯一真相</i>
+    <b>val</b> playing: Boolean,     <i>// 意图</i>
+    <b>val</b> scrubbing: Boolean,   <i>// 手指是否按着滚轮</i>
+)
+
+<b>sealed interface</b> Event {
+    <b>data class</b> PlaybackAdvanced(<b>val</b> sentence: Int) : Event
+    <b>data object</b> TouchDown : Event
+    <b>data class</b> Scrolled(<b>val</b> sentence: Int) : Event
+    <b>data object</b> TouchUp : Event
+    <b>data object</b> PlayPause : Event
+    <b>data class</b> LongPress(<b>val</b> chunk: Int) : Event
+    <b>data object</b> ChapterEnded : Event
+}
+
+<b>sealed interface</b> Command {
+    <b>data object</b> Play : Command
+    <b>data object</b> Pause : Command
+    <b>data class</b> SeekTo(<b>val</b> sentence: Int) : Command
+    <b>data class</b> Translate(<b>val</b> chunk: Int) : Command
+    <b>data class</b> SaveProgress(<b>val</b> sentence: Int) : Command
+    <b>data object</b> NextChapter : Command
+}</pre>
+
+  <div class="tbl">
+    <table>
+      <thead><tr><th>事件</th><th>条件</th><th>新状态</th><th>命令</th></tr></thead>
+      <tbody>
+        <tr><td><code>PlaybackAdvanced(n)</code></td><td>非拨动中</td><td>sentence = n</td><td>SaveProgress(n)</td></tr>
+        <tr><td><code>PlaybackAdvanced(n)</code></td><td>拨动中</td><td>不变</td><td>无 —— 手指拥有位置</td></tr>
+        <tr><td><code>TouchDown</code></td><td>—</td><td>scrubbing = true<br>playing = false</td><td>Pause</td></tr>
+        <tr><td><code>Scrolled(n)</code></td><td>拨动中</td><td>sentence = n</td><td>无</td></tr>
+        <tr><td><code>TouchUp</code></td><td>—</td><td>scrubbing = false</td><td>SeekTo · SaveProgress</td></tr>
+        <tr><td><code>PlayPause</code></td><td>playing</td><td>playing = false</td><td>Pause</td></tr>
+        <tr><td><code>PlayPause</code></td><td>!playing</td><td>playing = true</td><td>SeekTo · Play</td></tr>
+        <tr><td><code>LongPress(c)</code></td><td>—</td><td>playing = false</td><td>Pause · Translate(c)</td></tr>
+        <tr><td><code>ChapterEnded</code></td><td>—</td><td>—</td><td>NextChapter</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <p>值得单独指出第二行：<strong>拨动期间来自播放器的位置更新被丢弃</strong>。这是"所有权在触摸开始时移交"
+  这条规则唯一需要写的代码，而它在这里是一个 <code>if</code>，不是散落在四处的守卫。</p>
+
+  <h3>滚轮与状态机之间</h3>
+  <p>滚轮不知道句子，只知道段。<code>Scrolled</code> 事件由段索引经
+  <code>grouping.firstSentenceOf(chunk)</code> 换算而来，换算在 ViewModel 里做，状态机只见句索引。</p>
+  <p>渲染方向相反：<code>grouping.chunkOf(state.sentence)</code> 得到该滚到哪一段，
+  <code>grouping.highlightRange(state.sentence)</code> 得到段内该高亮哪一截。</p>
+</section>
+
+<section id="queue">
+  <h2>五、合成队列</h2>
+  <p class="note">一章要 2–3 小时，所以这不是下载器，是任务提交系统。</p>
+
+  <h3>为什么用 WorkManager 而不是前台服务</h3>
+  <div class="box">
+    <p>前台服务要挂三小时的常驻通知并持续占用进程；WorkManager 由系统批量调度，
+    自带网络约束和重试，进程不必活着。任务时长以小时计时，"实时进度"本身就不是真需求，
+    "完成时通知我"才是。</p>
+  </div>
+
+  <h3>状态机</h3>
+<pre>QUEUED ──提交──&gt; SUBMITTED ──查到完成──&gt; 下载 ──&gt; READY
+                     │
+                     └──查到失败──&gt; FAILED
+
+取消：任意态 → 删行 + 通知服务器删 job</pre>
+
+  <h3>周期检查</h3>
+<pre><b>SynthesisWorker</b>（CoroutineWorker，周期 30 分钟，约束 NetworkType.CONNECTED）
+  1. 取所有 SUBMITTED → 逐个 GET 状态
+  2. 完成 → 下载音频 → READY → 本地通知
+  3. 失败 → FAILED（记 errorCode）→ 本地通知
+  4. 无 SUBMITTED 且有 QUEUED → 提交一个（全局单队列）
+  5. 无任何未完结任务 → 取消周期任务（不空转耗电）
+
+App 进入前台 → enqueue 一个 OneTimeWorkRequest 做同样的事，不必等周期</pre>
+
+  <p>服务器在局域网内，出门连不上时 Worker 失败，任务停在 SUBMITTED；回家连上自动继续。
+  这个行为不需要写任何代码，是网络约束的自然结果。</p>
+
+  <h3>内容哈希</h3>
+<pre>jobId = sha256(voiceId ‖ language ‖ sentences.join(' ')).take(16).hex()</pre>
+  <p>同样的文本 + 同样的音色永远得到同一个 jobId。重装、杀进程、换设备后重发 POST，
+  服务器认得出来并返回现有任务的状态。<strong>客户端因此不需要持久化任何服务器侧的 id</strong>——
+  jobId 是算出来的，不是记住的。</p>
+</section>
+
+<section id="epub">
+  <h2>六、EPUB 解析</h2>
+  <p class="note">完整覆盖规范，对违规内容优雅拒绝——不为某本破书写补丁。</p>
+
+  <h3>用库自己的语义</h3>
+  <p>现有代码维护一张 30 项的块级标签表来判断哪里断行，这是在重新实现渲染引擎已知的事。
+  Jsoup 的 <code>Element.isBlock()</code> 来自 HTML 规范的标签表，覆盖
+  <code>table</code> / <code>figure</code> / <code>details</code> 等我们没列进去的。
+  <strong>改用它，删掉整张表</strong>，只保留 <code>&lt;br&gt;</code> 一个显式特例。</p>
+
+  <h3>路径解析</h3>
+<pre><b>fun</b> resolve(baseDir: String, href: String): String {
+    <b>val</b> decoded = URLDecoder.decode(href.substringBefore('#'), <i>"UTF-8"</i>)
+    <b>val</b> parts = ArrayDeque&lt;String&gt;()
+    (baseDir.split('/') + decoded.split('/')).forEach {
+        <b>when</b> (it) {
+            <i>""</i>, <i>"."</i> -&gt; {}
+            <i>".."</i>    -&gt; parts.removeLastOrNull()
+            <b>else</b>    -&gt; parts.addLast(it)
+        }
+    }
+    <b>return</b> parts.joinToString(<i>"/"</i>)
+}</pre>
+  <p>解决两个现存缺陷：文件名含空格时 href 是 <code>ch%201.xhtml</code>，未解码则
+  <code>getEntry</code> 找不到、该章静默变空；<code>../</code> 直接拼接会得到不存在的路径。
+  纯函数，直接可测。</p>
+
+  <h3>其余三项</h3>
+  <ul>
+    <li><strong>DRM</strong>：导入前检查 <code>META-INF/encryption.xml</code>，命中即以
+    <code>EPUB_DRM</code> 拒绝，不再解析出空白章节让用户困惑。</li>
+    <li><strong>编码</strong>：<code>Jsoup.parse(stream, null, baseUri)</code> —— charset 传 null
+    让 Jsoup 按 BOM 与 meta 嗅探，规范允许的 UTF-16 因此也能读。</li>
+    <li><strong>一次打开</strong>：元数据、标题兜底、封面在同一次 ZipFile 会话里完成。</li>
+  </ul>
+</section>
+
+<section id="errors">
+  <h2>七、错误模型</h2>
+  <p class="note">一条错误服务两个读者：用户读人话，日志读细节。</p>
+
+<pre>@JvmInline <b>value class</b> ErrorCode(<b>val</b> value: String)
+
+<b>data class</b> Failure(
+    <b>val</b> code: ErrorCode,
+    <b>val</b> detail: String? = <b>null</b>,   <i>// 只进日志，永不上屏</i>
+)</pre>
+
+  <p>UI 层持有唯一一张映射表 <code>ErrorCode → (文案, 下一步)</code>。
+  服务器返回 <code>{code, message, detail}</code>，客户端<strong>只取 code 与 detail，丢弃 message</strong>
+  ——否则后端换个版本文案就跟着变，而且英文技术错误会直接糊到用户脸上。</p>
+
+  <p>下一步用密封类型表达，让"每条错误必须有下一步"成为编译期约束：</p>
+<pre><b>sealed interface</b> Action {
+    <b>data object</b> OpenSettings : Action
+    <b>data object</b> OpenVoicePicker : Action
+    <b>data object</b> OpenStorage : Action
+    <b>data object</b> Retry : Action
+    <b>data object</b> None : Action        <i>// 纯信息性，必须显式选择</i>
+}</pre>
+</section>
+
+<section id="delete">
+  <h2>八、删除清单</h2>
+  <p class="note">按新需求已无存在理由的。</p>
+
+  <div class="tbl">
+    <table>
+      <thead><tr><th>删除</th><th>因为</th><th>约计</th></tr></thead>
+      <tbody>
+        <tr><td><code>ChapterListScreen</code> + <code>ViewModel</code> + 路由</td><td>章节列表并入书籍详情面板</td><td>140 行</td></tr>
+        <tr><td><code>TtsProvider</code> 枚举</td><td><code>voiceId.isEmpty()</code> 已表达同一件事</td><td>30 行</td></tr>
+        <tr><td><code>ChapterAudioStatus.NotApplicable</code></td><td>内置音色没有下载态这个概念</td><td>—</td></tr>
+        <tr><td><code>Language.detect</code></td><td>语言由用户在书上设定</td><td>10 行</td></tr>
+        <tr><td><code>ChapterText.latin</code></td><td>尺寸混算 + 句号规则普遍适用</td><td>20 行</td></tr>
+        <tr><td><code>following</code> 与浏览模式全部分支</td><td>换成 <code>scrubbing</code>，无持久模式</td><td>60 行</td></tr>
+        <tr><td>「回到播放位置」药丸</td><td>拨完即落地，无需回去</td><td>20 行</td></tr>
+        <tr><td>四个纯间接接口 + Hilt binding</td><td>单实现且测试不用替身</td><td>130 行</td></tr>
+        <tr><td><code>TtsConfig</code> 混装类</td><td>拆成 ServerConfig + VoiceSpec</td><td>—</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section id="test">
+  <h2>九、测试策略</h2>
+  <p class="note">没有真机，所以哪些东西可测决定了哪些设计可交付。</p>
+
+  <div class="tbl">
+    <table>
+      <thead><tr><th>层</th><th>怎么测</th><th>覆盖什么</th></tr></thead>
+      <tbody>
+        <tr><td><code>text/</code></td><td>纯 JVM 单测</td><td>分句规则 · 连续性不变量 · 分组覆盖性 · 混算尺寸 · 高亮区间</td></tr>
+        <tr><td><code>reader/</code></td><td>纯 JVM 单测</td><td><strong>状态机全部转移</strong>，含拨动期间丢弃播放更新这类难以手测的情形</td></tr>
+        <tr><td><code>library/EpubPaths</code></td><td>纯 JVM 单测</td><td>URL 解码 · 相对路径 · 锚点</td></tr>
+        <tr><td>协议客户端</td><td>MockWebServer</td><td>提交 · 查询 · 下载 · 各错误码 · 超时</td></tr>
+        <tr><td>队列</td><td>MockWebServer + 内存 DAO</td><td>状态机 · 单队列串行 · 取消</td></tr>
+        <tr><td>Room / Compose / 播放</td><td>—</td><td><strong>只能真机</strong>，因此逻辑要尽量搬出这一层</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <p>前五行都能在 <code>./gradlew testDebugUnitTest</code> 里跑完，约 1.4 秒的增量构建。
+  这是"完全重构算法和数据结构"最实际的收益：<strong>重写之后，绝大部分行为不必等真机就能验证</strong>。</p>
+</section>
+
+<section id="order">
+  <h2>十、实施顺序</h2>
+  <p class="note">每一步结束时编译通过、测试通过，可独立提交。</p>
+
+  <div class="tbl">
+    <table>
+      <thead><tr><th>步</th><th>内容</th><th>验证</th></tr></thead>
+      <tbody>
+        <tr><td>1</td><td>删除清单里的九项 + 四个接口合并</td><td>编译</td></tr>
+        <tr><td>2</td><td><code>text/</code>：删 latin、尺寸混算、分句重写</td><td>单测（扩充现有 17 个）</td></tr>
+        <tr><td>3</td><td>数据模型：语言与音色落到书上、进度复合主键、AudioKey 值类</td><td>编译 + schema 导出</td></tr>
+        <tr><td>4</td><td><code>reader/</code>：状态机 + ViewModel 瘦身 + 滚轮改 scrubbing</td><td><strong>状态机单测</strong></td></tr>
+        <tr><td>5</td><td>EPUB：isBlock、路径解析、DRM、编码嗅探</td><td>路径解析单测</td></tr>
+        <tr><td>6</td><td>错误模型 + 全部错误点接入</td><td>编译</td></tr>
+        <tr><td>7</td><td>队列：Room 表 + Worker + 通知</td><td>MockWebServer</td></tr>
+        <tr><td>8</td><td>界面：书籍详情面板 · 迷你播放器 · 五键播放区 · 设置重排</td><td>真机</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <p>1–7 全部不依赖真机，也不依赖后端改造完成——协议客户端对着约定写，用 MockWebServer 验证。
+  第 8 步才需要设备。</p>
+</section>
+
+</main>
+</div>
