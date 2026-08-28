@@ -129,9 +129,18 @@ class SynthesisApiTest {
     }
 
     @Test
-    fun `404 on a voice route becomes a missing-voice code`() = runBlocking {
+    fun `404 on a job route means the server forgot the job, not that the voice is gone`() = runBlocking {
+        // The two are recoverable in different ways: a lost job is re-submitted, a lost
+        // voice needs the reader to pick another.
         server.enqueue(MockResponse().setResponseCode(404))
         val thrown = runCatching { api.status(config, "gone") }.exceptionOrNull()
+        assertEquals(Codes.SRV_JOB_MISSING, (thrown as ReadioException).code)
+    }
+
+    @Test
+    fun `404 on a voice route becomes a missing-voice code`() = runBlocking {
+        server.enqueue(MockResponse().setResponseCode(404))
+        val thrown = runCatching { api.deleteVoice(config, "gone") }.exceptionOrNull()
         assertEquals(Codes.SRV_VOICE_MISSING, (thrown as ReadioException).code)
     }
 

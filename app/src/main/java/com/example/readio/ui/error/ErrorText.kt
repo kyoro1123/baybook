@@ -18,6 +18,7 @@ fun ErrorCode.describe(): UserFacingError = when (this) {
     Codes.NET_AUTH -> UserFacingError("API Token 不正确", Action.OpenSettings)
 
     Codes.SRV_VOICE_MISSING -> UserFacingError("这个音色在服务器上已不存在", Action.OpenVoices)
+    Codes.SRV_JOB_MISSING -> UserFacingError("服务器上的任务已丢失，正在重新排队", Action.None)
     Codes.SRV_INTERNAL -> UserFacingError("服务器合成时出错", Action.Retry)
     Codes.SRV_BUSY -> UserFacingError("服务器正忙，任务已排队", Action.None)
 

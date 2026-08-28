@@ -36,6 +36,8 @@ object Codes {
     val NET_AUTH = ErrorCode("NET_AUTH")
 
     val SRV_VOICE_MISSING = ErrorCode("SRV_VOICE_MISSING")
+    /** The server has no record of this job — restarted, or cleaned up. Recoverable. */
+    val SRV_JOB_MISSING = ErrorCode("SRV_JOB_MISSING")
     val SRV_INTERNAL = ErrorCode("SRV_INTERNAL")
     val SRV_BUSY = ErrorCode("SRV_BUSY")
 

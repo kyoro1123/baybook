@@ -151,7 +151,9 @@ class SynthesisApi @Inject constructor(
         }.getOrNull()
         val mapped = declared?.let(::ErrorCode) ?: when (code) {
             401, 403 -> Codes.NET_AUTH
-            404 -> Codes.SRV_VOICE_MISSING
+            // 404 answers "I have no such job / voice"; which one depends on the path,
+            // and both are recoverable in different ways.
+            404 -> if ("/v1/jobs/" in request.url.encodedPath) Codes.SRV_JOB_MISSING else Codes.SRV_VOICE_MISSING
             429, 503 -> Codes.SRV_BUSY
             else -> Codes.SRV_INTERNAL
         }

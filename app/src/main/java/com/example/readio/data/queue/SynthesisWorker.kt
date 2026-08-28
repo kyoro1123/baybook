@@ -87,7 +87,13 @@ class SynthesisWorker @AssistedInject constructor(
     }
 
     private suspend fun collect(job: SynthesisJobEntity, server: ServerConfig) {
-        val status = api.status(server, job.jobId)
+        val status = try {
+            api.status(server, job.jobId)
+        } catch (e: ReadioException) {
+            // The server forgot the job — a restart, or its own cleanup. The durable
+            // queue is here, not there, so put the chapter back rather than fail it.
+            if (e.code == Codes.SRV_JOB_MISSING) return requeue(job) else throw e
+        }
         when (status.state) {
             JobState.DONE -> {
                 val voice = job.voice() ?: return fail(job, Codes.SRV_VOICE_MISSING)
@@ -123,6 +129,12 @@ class SynthesisWorker @AssistedInject constructor(
         api.submit(server, next.jobId, voice, sentences)
         val now = System.currentTimeMillis()
         dao.upsert(next.copy(phase = JobPhase.SUBMITTED.name, submittedAt = now, updatedAt = now))
+    }
+
+    /** Putting a chapter back in the queue, ready to be submitted again. */
+    private suspend fun requeue(job: SynthesisJobEntity) {
+        val now = System.currentTimeMillis()
+        dao.upsert(job.copy(phase = JobPhase.QUEUED.name, submittedAt = null, updatedAt = now))
     }
 
     private suspend fun fail(job: SynthesisJobEntity, code: ErrorCode) {
