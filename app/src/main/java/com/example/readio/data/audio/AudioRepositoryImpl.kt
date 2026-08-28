@@ -26,6 +26,11 @@ import javax.inject.Singleton
 private const val TAG = "AudioRepo"
 private const val SENTENCE_TIMEOUT_MS = 60_000L
 
+/** On-device scratch audio, distinct from the synthesis engine's own temp files. */
+private const val SCRATCH = "scratch_"
+
+private fun scratchPrefix(chapterId: String) = "$SCRATCH${chapterId}_s"
+
 @Singleton
 class AudioRepositoryImpl @Inject constructor(
     @param:ApplicationContext private val context: Context,
@@ -57,6 +62,9 @@ class AudioRepositoryImpl @Inject constructor(
         startFrom: Int,
     ): Flow<ChapterAudioState> = channelFlow {
         try {
+            // Scratch WAV is uncompressed and there is one per sentence, so a chapter runs
+            // to tens of megabytes. Only the chapter being read needs to exist.
+            discardScratchExcept(chapter.id)
             val text = chapter.text
             if (text.sentenceCount == 0) {
                 send(ChapterAudioState.Ready(ChapterAudio(chapter.id, AudioSource.PerSentence(emptyList()))))
@@ -77,7 +85,7 @@ class AudioRepositoryImpl @Inject constructor(
                 } catch (e: TimeoutCancellationException) {
                     throw IOException("朗读合成超时（第 ${index + 1} 句）")
                 }
-                val file = File(context.cacheDir, "tts_${chapter.id}_s$index.wav")
+                val file = File(context.cacheDir, "${scratchPrefix(chapter.id)}$index.wav")
                 file.writeBytes(bytes)
                 files += file
                 send(ChapterAudioState.SentenceReady(index, file))
@@ -117,7 +125,7 @@ class AudioRepositoryImpl @Inject constructor(
 
     override suspend fun clearChapterAudio(chapterId: String) = withContext(Dispatchers.IO) {
         cache.clearChapterEverywhere(chapterId)
-        deleteOnDeviceFiles("tts_${chapterId}_")
+        deleteOnDeviceFiles(scratchPrefix(chapterId))
     }
 
     override suspend fun clearVoiceAudio(voice: VoiceSpec) = withContext(Dispatchers.IO) {
@@ -129,7 +137,13 @@ class AudioRepositoryImpl @Inject constructor(
 
     override suspend fun clearAllAudio() = withContext(Dispatchers.IO) {
         cache.clearAll()
-        deleteOnDeviceFiles("tts_")
+        deleteOnDeviceFiles(SCRATCH)
+    }
+
+    private fun discardScratchExcept(chapterId: String) {
+        val keep = scratchPrefix(chapterId)
+        context.cacheDir.listFiles { f -> f.name.startsWith(SCRATCH) && !f.name.startsWith(keep) }
+            ?.forEach { it.delete() }
     }
 
     private fun deleteOnDeviceFiles(prefix: String) {

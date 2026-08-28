@@ -14,6 +14,7 @@ import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.example.readio.PlaybackService
+import com.example.readio.data.queue.ChapterCacheState
 import com.example.readio.data.queue.SynthesisQueue
 import com.example.readio.data.queue.SynthesisWorker
 import com.example.readio.data.repository.ProgressStore
@@ -42,6 +43,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
@@ -133,6 +135,7 @@ class ReaderViewModel @Inject constructor(
     private var trackJob: Job? = null
     private var translateJob: Job? = null
     private var sleepJob: Job? = null
+    private var cacheJob: Job? = null
 
     private lateinit var player: MediaController
 
@@ -247,7 +250,9 @@ class ReaderViewModel @Inject constructor(
             return
         }
         val chapter = _uiState.value.chapter ?: return
-        moveChapter(chapter.indexInBook + 1, autoPlay = true)
+        // From the top: having just finished the previous chapter, a saved position left
+        // over from browsing this one earlier would be a strange place to land.
+        moveChapter(chapter.indexInBook + 1, autoPlay = true, fromStart = true)
     }
 
     /**
@@ -439,13 +444,18 @@ class ReaderViewModel @Inject constructor(
 
     // ── Chapters ──────────────────────────────────────────────────────────────
 
-    private fun moveChapter(index: Int, autoPlay: Boolean) {
+    private fun moveChapter(index: Int, autoPlay: Boolean, fromStart: Boolean = false) {
         val chapters = book?.chapters ?: return
         val target = chapters.getOrNull(index) ?: return
-        viewModelScope.launch { loadChapter(target.id, autoPlay) }
+        viewModelScope.launch { loadChapter(target.id, autoPlay, fromStart) }
     }
 
-    private suspend fun loadChapter(chapterId: String, autoPlay: Boolean = false) {
+    private suspend fun loadChapter(
+        chapterId: String,
+        autoPlay: Boolean = false,
+        fromStart: Boolean = false,
+    ) {
+        cacheJob?.cancel()
         audioJob?.cancel()
         trackJob?.cancel()
         if (::player.isInitialized) {
@@ -459,7 +469,7 @@ class ReaderViewModel @Inject constructor(
         val chunkSize = settings.reading().chunkSize
         runCatching { epubRepository.loadChapter(bookId, chapterId, chunkSize) }
             .onSuccess { chapter ->
-                val at = progress.positionIn(bookId, chapterId)
+                val at = (if (fromStart) 0 else progress.positionIn(bookId, chapterId))
                     .coerceIn(0, (chapter.text.sentenceCount - 1).coerceAtLeast(0))
 
                 // A spine entry with nothing speakable on it — a cover, a divider — is
@@ -484,9 +494,23 @@ class ReaderViewModel @Inject constructor(
                     playable -> prepare(at)
                     // A blank page is not a place to stop listening.
                     blank && autoPlay -> advance()
+                    else -> awaitCache(chapterId, at)
                 }
             }
             .onFailure { e -> _uiState.update { it.copy(error = e.message, isLoading = false) } }
+    }
+
+    /**
+     * A chapter can become listenable while the reader is sitting on it — the download
+     * finishes in the background and says so. Waiting here is what makes that "it just
+     * starts working" rather than "back out and come in again".
+     */
+    private fun awaitCache(chapterId: String, at: Int) {
+        cacheJob = viewModelScope.launch {
+            queue.state(chapterId, voice).first { it == ChapterCacheState.Ready }
+            _uiState.update { it.copy(needsCaching = false) }
+            prepare(at)
+        }
     }
 
     /** Regrouping is pure: same sentences, new chunk boundaries, same position. */
@@ -555,6 +579,7 @@ class ReaderViewModel @Inject constructor(
         trackJob?.cancel()
         translateJob?.cancel()
         sleepJob?.cancel()
+        cacheJob?.cancel()
         if (::player.isInitialized) {
             player.stop()
             player.clearMediaItems()
