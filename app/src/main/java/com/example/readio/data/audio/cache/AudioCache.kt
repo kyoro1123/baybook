@@ -1,24 +1,29 @@
 package com.example.readio.data.audio.cache
 
-import android.content.Context
-import com.example.readio.domain.engine.AudioFormat
-import com.example.readio.domain.model.AudioKey
-import com.example.readio.domain.engine.SentenceTiming
 import com.example.readio.domain.engine.SynthesisManifest
-import dagger.hilt.android.qualifiers.ApplicationContext
-import org.json.JSONArray
-import org.json.JSONObject
+import com.example.readio.domain.model.AudioKey
+import kotlinx.serialization.json.Json
 import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
 
+/**
+ * The cache tree: `audio/{audioKey}/{chapterId}/`.
+ *
+ * Voice before chapter is deliberate. Removing one voice's audio is then a single
+ * directory deletion, and removing one chapter cannot take the other voices with it —
+ * the previous layout made the destructive case the easy one to write.
+ *
+ * The root is injected rather than derived from a Context, which is what lets the
+ * queue's rules be tested against a temporary directory instead of a device.
+ */
 @Singleton
 class AudioCache @Inject constructor(
-    @ApplicationContext private val context: Context
+    @AudioRoot private val root: File,
 ) {
+    private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
-    private val root = File(context.filesDir, "audio")
-
+    /** Does not create the directory: asking a question should not change the disk. */
     fun chapterDir(audioKey: AudioKey, chapterId: String): File =
         File(root, "${audioKey.value.safe()}/${chapterId.safe()}")
 
@@ -26,14 +31,22 @@ class AudioCache @Inject constructor(
         readManifest(chapterDir(audioKey, chapterId)) != null
 
     fun readManifest(cacheDir: File): SynthesisManifest? {
-        val file = File(cacheDir, "manifest.json")
-        return if (file.exists()) parse(file.readText()) else null
+        val file = File(cacheDir, MANIFEST)
+        if (!file.exists()) return null
+        return runCatching {
+            json.decodeFromString(SynthesisManifest.serializer(), file.readText())
+        }.getOrNull()
     }
 
     fun writeManifest(cacheDir: File, manifest: SynthesisManifest) {
         cacheDir.mkdirs()
-        File(cacheDir, "manifest.json").writeText(serialize(manifest))
+        File(cacheDir, MANIFEST)
+            .writeText(json.encodeToString(SynthesisManifest.serializer(), manifest))
     }
+
+    fun sizeOf(audioKey: AudioKey): Long = File(root, audioKey.value.safe()).sizeOnDisk()
+
+    fun totalSize(): Long = root.sizeOnDisk()
 
     fun clearChapter(audioKey: AudioKey, chapterId: String) {
         chapterDir(audioKey, chapterId).deleteRecursively()
@@ -43,6 +56,7 @@ class AudioCache @Inject constructor(
         File(root, audioKey.value.safe()).deleteRecursively()
     }
 
+    /** Every voice's copy of one chapter — used when a book is deleted. */
     fun clearChapterEverywhere(chapterId: String) {
         root.listFiles()?.forEach { voice -> File(voice, chapterId.safe()).deleteRecursively() }
     }
@@ -51,39 +65,13 @@ class AudioCache @Inject constructor(
         root.deleteRecursively()
     }
 
-    // ── JSON ──────────────────────────────────────────────────────────────────
-
-    private fun serialize(m: SynthesisManifest): String = JSONObject().apply {
-        put("version", m.version)
-        put("format", m.format.name)
-        put("audioKey", m.audioKey)
-        put("audioFileName", m.audioFileName)
-        put("timings", JSONArray().apply {
-            m.timings.forEach {
-                put(JSONObject().apply {
-                    put("sentenceIndex", it.sentenceIndex)
-                    put("startMs", it.startMs)
-                    put("endMs", it.endMs)
-                })
-            }
-        })
-    }.toString()
-
-    private fun parse(json: String): SynthesisManifest? = runCatching {
-        val obj = JSONObject(json)
-        val array = obj.getJSONArray("timings")
-        SynthesisManifest(
-            version = obj.optInt("version", 2),
-            format = AudioFormat.valueOf(obj.getString("format")),
-            audioKey = obj.optString("audioKey", ""),
-            timings = List(array.length()) { i ->
-                val t = array.getJSONObject(i)
-                SentenceTiming(t.getInt("sentenceIndex"), t.getLong("startMs"), t.getLong("endMs"))
-            },
-            audioFileName = obj.optString("audioFileName", ""),
-        )
-    }.getOrNull()
+    private fun File.sizeOnDisk(): Long =
+        if (!exists()) 0L else walkBottomUp().filter { it.isFile }.sumOf { it.length() }
 
     /** Keep path segments to characters every filesystem accepts. */
     private fun String.safe(): String = replace(Regex("[^A-Za-z0-9._-]"), "_")
+
+    private companion object {
+        const val MANIFEST = "manifest.json"
+    }
 }

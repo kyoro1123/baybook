@@ -3,8 +3,6 @@ package com.example.readio.data.audio
 import android.content.Context
 import android.util.Log
 import com.example.readio.data.audio.cache.AudioCache
-import com.example.readio.domain.engine.AudioFormat
-import com.example.readio.domain.engine.BatchTtsEngine
 import com.example.readio.domain.model.AudioSource
 import com.example.readio.domain.model.Chapter
 import com.example.readio.domain.model.ChapterAudio
@@ -32,7 +30,6 @@ private const val SENTENCE_TIMEOUT_MS = 60_000L
 class AudioRepositoryImpl @Inject constructor(
     @ApplicationContext private val context: Context,
     private val systemTts: SystemTts,
-    private val cloudTts: BatchTtsEngine,
     private val cache: AudioCache,
 ) : AudioRepository {
 
@@ -103,14 +100,12 @@ class AudioRepositoryImpl @Inject constructor(
     private fun cached(chapter: Chapter, voice: VoiceSpec): Flow<ChapterAudioState> = channelFlow {
         try {
             val dir = cache.chapterDir(voice.audioKey, chapter.id)
-            val manifest = cloudTts.loadManifest(dir)
+            val manifest = cache.readManifest(dir)
                 ?: return@channelFlow send(ChapterAudioState.NotCached)
-            val source = when (manifest.format) {
-                AudioFormat.SINGLE_FILE ->
-                    AudioSource.SingleFile(File(dir, manifest.audioFileName), manifest.timings)
-                AudioFormat.PER_SENTENCE ->
-                    AudioSource.PerSentence(manifest.timings.map { File(dir, "${it.sentenceIndex}.wav") })
-            }
+            val source = AudioSource.Whole(
+                audioFile = File(dir, manifest.audioFileName),
+                sentenceStartsMs = manifest.sentenceStartsMs(),
+            )
             send(ChapterAudioState.Ready(ChapterAudio(chapter.id, source)))
         } catch (e: CancellationException) {
             throw e
@@ -128,6 +123,9 @@ class AudioRepositoryImpl @Inject constructor(
     override suspend fun clearVoiceAudio(voice: VoiceSpec) = withContext(Dispatchers.IO) {
         cache.clearVoice(voice.audioKey)
     }
+
+    override suspend fun audioSize(voice: VoiceSpec): Long =
+        withContext(Dispatchers.IO) { cache.sizeOf(voice.audioKey) }
 
     override suspend fun clearAllAudio() = withContext(Dispatchers.IO) {
         cache.clearAll()

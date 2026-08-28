@@ -43,5 +43,7 @@ interface AudioRepository {
 
     suspend fun clearVoiceAudio(voice: VoiceSpec)
 
+    suspend fun audioSize(voice: VoiceSpec): Long
+
     suspend fun clearAllAudio()
 }

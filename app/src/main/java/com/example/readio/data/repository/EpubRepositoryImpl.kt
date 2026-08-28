@@ -64,6 +64,17 @@ class EpubRepositoryImpl @Inject constructor(
         Unit
     }
 
+    override suspend fun booksUsingVoice(voiceId: String): List<EpubBook> =
+        withContext(Dispatchers.IO) {
+            bookDao.usingVoice(voiceId).map { it.toDomain(chapterIndexDao.getByBookId(it.id)) }
+        }
+
+    override suspend fun setVoice(bookId: String, voiceId: String) =
+        withContext(Dispatchers.IO) { bookDao.setVoice(bookId, voiceId) }
+
+    override suspend fun setLanguage(bookId: String, language: Language) =
+        withContext(Dispatchers.IO) { bookDao.setLanguage(bookId, language.code) }
+
     private suspend fun register(bookId: String, file: File): EpubBook {
         val metadata = epubParser.parseBookMetadata(file)
         val now = System.currentTimeMillis()
@@ -118,6 +129,14 @@ class EpubRepositoryImpl @Inject constructor(
                 text = parsed.text,
                 grouping = parsed.text.group(chunkSize),
             )
+        }
+
+    override suspend fun chapterSentences(bookId: String, chapterId: String): List<String> =
+        withContext(Dispatchers.IO) {
+            val entity = chapterIndexDao.getById(chapterId) ?: return@withContext emptyList()
+            val parsed = synchronized(cache) { cache[chapterId] }
+                ?: parse(bookId, entity.href).also { synchronized(cache) { cache[chapterId] = it } }
+            parsed.text.sentences()
         }
 
     private fun parse(bookId: String, href: String): Parsed {

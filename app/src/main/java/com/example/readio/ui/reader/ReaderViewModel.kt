@@ -14,9 +14,10 @@ import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.example.readio.PlaybackService
+import com.example.readio.data.queue.SynthesisQueue
+import com.example.readio.data.queue.SynthesisWorker
 import com.example.readio.data.repository.ProgressStore
 import com.example.readio.data.repository.SettingsStore
-import com.example.readio.domain.engine.SentenceTiming
 import com.example.readio.domain.model.AudioSource
 import com.example.readio.domain.model.Chapter
 import com.example.readio.domain.model.EpubBook
@@ -70,6 +71,8 @@ data class ReaderUiState(
     val needsCaching: Boolean = false,
     val synthesising: Boolean = false,
     val translation: TranslationState? = null,
+    /** A one-off message for the snackbar; persistent state never travels this way. */
+    val notice: String? = null,
 ) {
     val chunk: Int get() = chapter?.grouping?.chunkOf(reader.sentence) ?: 0
     val progress: Float
@@ -88,6 +91,7 @@ class ReaderViewModel @Inject constructor(
     private val settings: SettingsStore,
     private val audioRepository: AudioRepository,
     private val translationEngine: TranslationEngine,
+    private val queue: SynthesisQueue,
 ) : ViewModel() {
 
     val bookId: String = checkNotNull(savedStateHandle["bookId"])
@@ -101,7 +105,7 @@ class ReaderViewModel @Inject constructor(
 
     private var book: EpubBook? = null
     private var voice: VoiceSpec = VoiceSpec()
-    private var timings: List<SentenceTiming> = emptyList()
+    private var sentenceStartsMs: LongArray = LongArray(0)
     private var playlistOffset = 0
     private var perSentence = true
 
@@ -190,6 +194,24 @@ class ReaderViewModel @Inject constructor(
         moveChapter(chapter.indexInBook + 1)
     }
 
+    /**
+     * The shortcut from the player when a chapter turns out not to be cached: queue this
+     * one and the two after it, matching the default the book screen offers.
+     */
+    fun onCacheFromHere() {
+        val book = book ?: return
+        val chapter = _uiState.value.chapter ?: return
+        viewModelScope.launch {
+            val added = queue.enqueueNext(book, chapter.indexInBook, CACHE_AHEAD)
+            _uiState.update {
+                it.copy(notice = if (added > 0) "已加入队列 · $added 章" else "没有需要缓存的章节")
+            }
+            SynthesisWorker.checkNow(context)
+        }
+    }
+
+    fun dismissNotice() = _uiState.update { it.copy(notice = null) }
+
     fun dismissTranslation() = _uiState.update { it.copy(translation = null) }
     fun dismissError() = _uiState.update { it.copy(error = null) }
 
@@ -212,8 +234,8 @@ class ReaderViewModel @Inject constructor(
 
     private fun seekTo(sentence: Int) {
         when {
-            !perSentence && timings.isNotEmpty() ->
-                player.seekTo(0, timings.getOrNull(sentence)?.startMs ?: 0L)
+            !perSentence && sentenceStartsMs.isNotEmpty() ->
+                player.seekTo(0, sentenceStartsMs.getOrElse(sentence) { 0L })
 
             player.mediaItemCount > 0 && sentence - playlistOffset in 0 until player.mediaItemCount ->
                 player.seekTo(sentence - playlistOffset, 0L)
@@ -277,11 +299,11 @@ class ReaderViewModel @Inject constructor(
                                     player.setMediaItems(source.files.map { mediaItem(it, metadata) }, 0, 0L)
                                 }
                             }
-                            is AudioSource.SingleFile -> {
+                            is AudioSource.Whole -> {
                                 perSentence = false
-                                timings = source.timings
+                                sentenceStartsMs = source.sentenceStartsMs
                                 player.setMediaItems(listOf(mediaItem(source.audioFile, metadata)))
-                                player.seekTo(0, source.timings.getOrNull(from)?.startMs ?: 0L)
+                                player.seekTo(0, sentenceStartsMs.getOrElse(from) { 0L })
                             }
                         }
                         if (!started) {
@@ -303,11 +325,11 @@ class ReaderViewModel @Inject constructor(
 
     /** A single-file chapter has to recover the sentence from the playback position. */
     private fun startTracking() {
-        if (perSentence || timings.isEmpty()) return
+        if (perSentence || sentenceStartsMs.isEmpty()) return
         trackJob?.cancel()
         trackJob = viewModelScope.launch {
             while (true) {
-                send(ReaderEvent.PlaybackAdvanced(sentenceAt(timings, player.currentPosition)))
+                send(ReaderEvent.PlaybackAdvanced(sentenceAt(sentenceStartsMs, player.currentPosition)))
                 delay(TRACK_INTERVAL_MS)
             }
         }
@@ -328,7 +350,7 @@ class ReaderViewModel @Inject constructor(
             player.stop()
             player.clearMediaItems()
         }
-        timings = emptyList()
+        sentenceStartsMs = LongArray(0)
         playlistOffset = 0
         _uiState.update { it.copy(isLoading = true, error = null, translation = null) }
 
@@ -424,17 +446,18 @@ class ReaderViewModel @Inject constructor(
         const val BUFFER_SENTENCES = 2
         /** Within this many sentences of the top, ⏮ means "previous chapter". */
         const val NEAR_START_SENTENCES = 2
+        const val CACHE_AHEAD = 3
     }
 }
 
-/** Last timing at or before [positionMs]. Timings are sorted. */
-internal fun sentenceAt(timings: List<SentenceTiming>, positionMs: Long): Int {
+/** Last sentence starting at or before [positionMs]. Starts are ascending. */
+internal fun sentenceAt(startsMs: LongArray, positionMs: Long): Int {
     var low = 0
-    var high = timings.lastIndex
+    var high = startsMs.lastIndex
     var found = 0
     while (low <= high) {
         val mid = (low + high) ushr 1
-        if (timings[mid].startMs <= positionMs) {
+        if (startsMs[mid] <= positionMs) {
             found = mid
             low = mid + 1
         } else {

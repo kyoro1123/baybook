@@ -6,6 +6,7 @@ import com.example.readio.data.db.ReadioDatabase
 import com.example.readio.data.db.dao.BookDao
 import com.example.readio.data.db.dao.ChapterIndexDao
 import com.example.readio.data.db.dao.ReadingProgressDao
+import com.example.readio.data.db.dao.SynthesisJobDao
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -32,4 +33,7 @@ object DatabaseModule {
 
     @Provides
     fun provideReadingProgressDao(db: ReadioDatabase): ReadingProgressDao = db.readingProgressDao()
+
+    @Provides
+    fun provideSynthesisJobDao(db: ReadioDatabase): SynthesisJobDao = db.synthesisJobDao()
 }

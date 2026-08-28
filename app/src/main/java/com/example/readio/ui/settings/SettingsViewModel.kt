@@ -4,7 +4,8 @@ import android.content.Context
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.readio.data.audio.GptSoVitsEngine
+import com.example.readio.data.queue.SynthesisWorker
+import com.example.readio.data.tts.SynthesisApi
 import com.example.readio.data.repository.SettingsStore
 import com.example.readio.domain.model.ClonedVoice
 import com.example.readio.domain.model.ReadingPreferences
@@ -13,6 +14,9 @@ import com.example.readio.domain.model.ServerConfig
 import com.example.readio.domain.model.TranslationConfig
 import com.example.readio.domain.model.TranslationMode
 import com.example.readio.domain.repository.AudioRepository
+import com.example.readio.domain.usecase.DeleteVoiceUseCase
+import com.example.readio.domain.usecase.VoiceUsage
+import com.example.readio.ui.error.describe
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
@@ -36,7 +40,8 @@ class SettingsViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val settings: SettingsStore,
     private val audioRepository: AudioRepository,
-    private val engine: GptSoVitsEngine,
+    private val api: SynthesisApi,
+    private val deleteVoiceUseCase: DeleteVoiceUseCase,
 ) : ViewModel() {
 
     val server = settings.server.stateIn(viewModelScope, SharingStarted.Eagerly, ServerConfig())
@@ -50,7 +55,11 @@ class SettingsViewModel @Inject constructor(
     private val _clearing = MutableStateFlow(false)
     val clearing = _clearing.asStateFlow()
 
-    fun setServer(url: String, token: String) = edit { settings.setServer(url.trimEnd('/'), token) }
+    /** Saving a server address is also the moment a queue stalled without one can resume. */
+    fun setServer(url: String, token: String) = edit {
+        settings.setServer(url.trimEnd('/'), token)
+        SynthesisWorker.checkNow(context)
+    }
     fun setTranslationMode(mode: TranslationMode) = edit { settings.setTranslationMode(mode) }
     fun setTranslationCredentials(appId: String, key: String) =
         edit { settings.setTranslationCredentials(appId.trim(), key.trim()) }
@@ -69,9 +78,9 @@ class SettingsViewModel @Inject constructor(
         if (!config.isConfigured) return
         _voices.value = _voices.value.copy(loading = true, error = null)
         viewModelScope.launch {
-            runCatching { withContext(Dispatchers.IO) { engine.listVoices(config.baseUrl, config.token) } }
+            runCatching { withContext(Dispatchers.IO) { api.listVoices(config) } }
                 .onSuccess { _voices.value = VoiceListState(voices = it) }
-                .onFailure { _voices.value = _voices.value.copy(loading = false, error = it.message) }
+                .onFailure { _voices.value = _voices.value.copy(loading = false, error = it.describe().message) }
         }
     }
 
@@ -83,22 +92,22 @@ class SettingsViewModel @Inject constructor(
                 withContext(Dispatchers.IO) {
                     val bytes = context.contentResolver.openInputStream(audioUri)?.use { it.readBytes() }
                         ?: throw IllegalStateException("无法读取所选音频文件")
-                    engine.uploadVoice(
-                        displayName, referenceLanguage, transcript, bytes, config.baseUrl, config.token
-                    )
+                    api.uploadVoice(config, displayName, referenceLanguage, transcript, bytes)
                 }
             }
                 .onSuccess { _voices.value = _voices.value.copy(uploading = false); fetchVoices() }
-                .onFailure { _voices.value = _voices.value.copy(uploading = false, error = it.message) }
+                .onFailure { _voices.value = _voices.value.copy(uploading = false, error = it.describe().message) }
         }
     }
 
+    /** What the confirmation has to state before the cascade runs. */
+    suspend fun voiceUsage(voiceId: String): VoiceUsage = deleteVoiceUseCase.usage(voiceId)
+
     fun deleteVoice(voiceId: String) {
-        val config = server.value
         viewModelScope.launch {
-            runCatching { withContext(Dispatchers.IO) { engine.deleteVoice(voiceId, config.baseUrl, config.token) } }
+            runCatching { deleteVoiceUseCase(voiceId) }
                 .onSuccess { fetchVoices() }
-                .onFailure { _voices.value = _voices.value.copy(error = it.message) }
+                .onFailure { _voices.value = _voices.value.copy(error = it.describe().message) }
         }
     }
 

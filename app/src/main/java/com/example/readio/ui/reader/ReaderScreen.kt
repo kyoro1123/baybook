@@ -46,6 +46,13 @@ fun ReaderScreen(
         }
     }
 
+    LaunchedEffect(state.notice) {
+        state.notice?.let {
+            snackbar.showSnackbar(it)
+            viewModel.dismissNotice()
+        }
+    }
+
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
@@ -76,7 +83,7 @@ fun ReaderScreen(
                 }
             )
         },
-        bottomBar = { PlayerBar(state, viewModel) }
+        bottomBar = { PlayerBar(state, viewModel, viewModel::onCacheFromHere) }
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
             val chapter = state.chapter
@@ -168,7 +175,7 @@ private fun TranslationCard(state: TranslationState, onDismiss: () -> Unit) {
  * instead. A control that changes meaning is a control the reader has to learn.
  */
 @Composable
-private fun PlayerBar(state: ReaderUiState, viewModel: ReaderViewModel) {
+private fun PlayerBar(state: ReaderUiState, viewModel: ReaderViewModel, onCacheHere: () -> Unit) {
     Column {
         if (state.needsCaching) {
             Surface(
@@ -180,7 +187,7 @@ private fun PlayerBar(state: ReaderUiState, viewModel: ReaderViewModel) {
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier
-                        .clickable {}
+                        .clickable(onClick = onCacheHere)
                         .padding(horizontal = 24.dp, vertical = 12.dp)
                 )
             }

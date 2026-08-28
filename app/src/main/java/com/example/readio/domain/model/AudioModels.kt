@@ -1,14 +1,13 @@
 package com.example.readio.domain.model
 
-import com.example.readio.domain.engine.SentenceTiming
 import java.io.File
 
 sealed class AudioSource {
     /** Built-in voice: one file per sentence, synthesised on demand. */
     data class PerSentence(val files: List<File>) : AudioSource()
 
-    /** Cloned voice: one file for the chapter plus per-sentence timings. */
-    data class SingleFile(val audioFile: File, val timings: List<SentenceTiming>) : AudioSource()
+    /** Cloned voice: one file for the chapter, with each sentence's start time. */
+    data class Whole(val audioFile: File, val sentenceStartsMs: LongArray) : AudioSource()
 }
 
 /**

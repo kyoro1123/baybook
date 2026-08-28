@@ -1,0 +1,200 @@
+package com.example.readio.data.queue
+
+import android.content.Context
+import android.util.Log
+import androidx.hilt.work.HiltWorker
+import androidx.work.Constraints
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import com.example.readio.data.audio.cache.AudioCache
+import com.example.readio.data.db.dao.BookDao
+import com.example.readio.data.db.dao.ChapterIndexDao
+import com.example.readio.data.db.dao.SynthesisJobDao
+import com.example.readio.data.db.entity.JobPhase
+import com.example.readio.data.db.entity.SynthesisJobEntity
+import com.example.readio.data.repository.SettingsStore
+import com.example.readio.data.tts.JobState
+import com.example.readio.data.tts.SynthesisApi
+import com.example.readio.domain.engine.SynthesisManifest
+import com.example.readio.domain.error.Codes
+import com.example.readio.domain.error.ErrorCode
+import com.example.readio.domain.error.ReadioException
+import com.example.readio.domain.model.AudioKey
+import com.example.readio.domain.model.Language
+import com.example.readio.domain.model.ServerConfig
+import com.example.readio.domain.model.VoiceSpec
+import com.example.readio.domain.repository.EpubRepository
+import dagger.assisted.Assisted
+import dagger.assisted.AssistedInject
+import java.io.File
+import java.util.concurrent.TimeUnit
+
+private const val TAG = "SynthesisWorker"
+
+/**
+ * Moves the queue along, then goes away.
+ *
+ * A chapter takes the server hours, so the phone must not sit and watch it. The app
+ * submits and forgets; this worker wakes roughly every half hour, asks what finished,
+ * downloads it, and tells the reader. It owns that schedule: started when work is
+ * outstanding, cancelled when none is, so no caller has to remember either.
+ *
+ * Deliberately not a foreground service: a three-hour ongoing notification for work
+ * happening on another machine is hostile, and the actual on-device work here is a
+ * couple of HTTP calls and a file write.
+ */
+@HiltWorker
+class SynthesisWorker @AssistedInject constructor(
+    @Assisted appContext: Context,
+    @Assisted params: WorkerParameters,
+    private val dao: SynthesisJobDao,
+    private val bookDao: BookDao,
+    private val chapterDao: ChapterIndexDao,
+    private val api: SynthesisApi,
+    private val cache: AudioCache,
+    private val settings: SettingsStore,
+    private val epubRepository: EpubRepository,
+    private val notifier: SynthesisNotifier,
+) : CoroutineWorker(appContext, params) {
+
+    override suspend fun doWork(): Result {
+        val server = settings.server()
+        if (!server.isConfigured) return idle()
+
+        return try {
+            dao.inPhase(JobPhase.SUBMITTED.name).forEach { collect(it, server) }
+            submitNextIfIdle(server)
+            Result.success()
+        } catch (e: ReadioException) {
+            // Unreachable is the normal state away from home: keep the queue and wait
+            // for the next window rather than burning retries.
+            if (e.code == Codes.NET_UNREACHABLE || e.code == Codes.NET_TIMEOUT) {
+                Log.i(TAG, "server not reachable, will try again later")
+                Result.success()
+            } else {
+                Log.w(TAG, "queue step failed", e)
+                Result.retry()
+            }
+        } finally {
+            syncSchedule()
+        }
+    }
+
+    private suspend fun collect(job: SynthesisJobEntity, server: ServerConfig) {
+        val status = api.status(server, job.jobId)
+        when (status.state) {
+            JobState.DONE -> {
+                val voice = job.voice() ?: return fail(job, Codes.SRV_VOICE_MISSING)
+                val dir = cache.chapterDir(voice.audioKey, job.chapterId)
+                val audio = File(dir, AUDIO_FILE)
+                api.downloadAudio(server, job.jobId, audio)
+                cache.writeManifest(
+                    dir,
+                    SynthesisManifest(
+                        audioKey = job.audioKey,
+                        audioFileName = AUDIO_FILE,
+                        durations = status.durations,
+                    ),
+                )
+                dao.delete(job.chapterId, job.audioKey)
+                notifier.chapterReady(bookTitle(job.bookId), chapterTitle(job.chapterId))
+            }
+
+            JobState.FAILED -> fail(job, status.failure ?: Codes.SRV_INTERNAL)
+
+            JobState.QUEUED, JobState.RUNNING, JobState.UNKNOWN -> Unit
+        }
+    }
+
+    /** One at a time: the server synthesises serially, so pipelining would only queue. */
+    private suspend fun submitNextIfIdle(server: ServerConfig) {
+        if (dao.inPhase(JobPhase.SUBMITTED.name).isNotEmpty()) return
+        val next = dao.inPhase(JobPhase.QUEUED.name).firstOrNull() ?: return
+        val voice = next.voice() ?: return fail(next, Codes.SRV_VOICE_MISSING)
+        val sentences = epubRepository.chapterSentences(next.bookId, next.chapterId)
+        if (sentences.isEmpty()) return fail(next, Codes.TTS_EMPTY_TEXT)
+
+        api.submit(server, next.jobId, voice, sentences)
+        val now = System.currentTimeMillis()
+        dao.upsert(next.copy(phase = JobPhase.SUBMITTED.name, submittedAt = now, updatedAt = now))
+    }
+
+    private suspend fun fail(job: SynthesisJobEntity, code: ErrorCode) {
+        dao.upsert(
+            job.copy(
+                phase = JobPhase.FAILED.name,
+                errorCode = code.value,
+                updatedAt = System.currentTimeMillis(),
+            )
+        )
+        notifier.chapterFailed(bookTitle(job.bookId), chapterTitle(job.chapterId), code)
+    }
+
+    /**
+     * The worker owns its own schedule. Nothing outstanding means nothing to wake up
+     * for; anything outstanding means the half-hourly check must exist — which also
+     * repairs it after a reboot or an upgrade without any caller having to remember.
+     */
+    private suspend fun syncSchedule() {
+        if (dao.outstanding() > 0) schedule(applicationContext) else cancelSchedule(applicationContext)
+    }
+
+    private fun idle(): Result {
+        cancelSchedule(applicationContext)
+        return Result.success()
+    }
+
+    /** The job records the voice it was made for; the book is only a convenience. */
+    private suspend fun SynthesisJobEntity.voice(): VoiceSpec? {
+        val book = bookDao.getById(bookId) ?: return null
+        return VoiceSpec(book.voiceId, Language.fromTag(book.language) ?: Language.ZH)
+            .takeIf { it.audioKey == AudioKey(audioKey) }
+    }
+
+    private suspend fun bookTitle(bookId: String) = bookDao.getById(bookId)?.title.orEmpty()
+    private suspend fun chapterTitle(chapterId: String) = chapterDao.getById(chapterId)?.title.orEmpty()
+
+    companion object {
+        private const val AUDIO_FILE = "audio.opus"
+        private const val PERIODIC = "synthesis-poll"
+        private const val IMMEDIATE = "synthesis-now"
+
+        /**
+         * Every fifteen minutes is the platform floor; half an hour is plenty when the
+         * thing being waited on takes hours.
+         */
+        fun schedule(context: Context) {
+            WorkManager.getInstance(context).enqueueUniquePeriodicWork(
+                PERIODIC,
+                ExistingPeriodicWorkPolicy.KEEP,
+                PeriodicWorkRequestBuilder<SynthesisWorker>(30, TimeUnit.MINUTES)
+                    .setConstraints(networkRequired)
+                    .build(),
+            )
+        }
+
+        /** Opening the app should not mean waiting up to half an hour for news. */
+        fun checkNow(context: Context) {
+            WorkManager.getInstance(context).enqueueUniqueWork(
+                IMMEDIATE,
+                ExistingWorkPolicy.REPLACE,
+                OneTimeWorkRequestBuilder<SynthesisWorker>()
+                    .setConstraints(networkRequired)
+                    .build(),
+            )
+        }
+
+        fun cancelSchedule(context: Context) {
+            WorkManager.getInstance(context).cancelUniqueWork(PERIODIC)
+        }
+
+        private val networkRequired: Constraints
+            get() = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
+    }
+}
