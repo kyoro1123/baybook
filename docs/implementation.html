@@ -429,6 +429,9 @@ App 进入前台 → enqueue 一个 OneTimeWorkRequest 做同样的事，不必�
   <h2>九、测试策略</h2>
   <p class="note">没有真机，所以哪些东西可测决定了哪些设计可交付。</p>
 
+  <p>当前 77 个：<code>ChapterText</code> 17、<code>ReaderMachine</code> 17、
+  <code>SynthesisApi</code> 17、<code>SynthesisQueue</code> 16、<code>EpubPaths</code> 10。</p>
+
   <div class="tbl">
     <table>
       <thead><tr><th>层</th><th>怎么测</th><th>覆盖什么</th></tr></thead>
@@ -453,22 +456,27 @@ App 进入前台 → enqueue 一个 OneTimeWorkRequest 做同样的事，不必�
 
   <div class="tbl">
     <table>
-      <thead><tr><th>步</th><th>内容</th><th>验证</th></tr></thead>
+      <thead><tr><th>步</th><th>内容</th><th>验证</th><th>状态</th></tr></thead>
       <tbody>
-        <tr><td>1</td><td>删除清单里的九项 + 四个接口合并</td><td>编译</td></tr>
-        <tr><td>2</td><td><code>text/</code>：删 latin、尺寸混算、分句重写</td><td>单测（扩充现有 17 个）</td></tr>
-        <tr><td>3</td><td>数据模型：语言与音色落到书上、进度复合主键、AudioKey 值类</td><td>编译 + schema 导出</td></tr>
-        <tr><td>4</td><td><code>reader/</code>：状态机 + ViewModel 瘦身 + 滚轮改 scrubbing</td><td><strong>状态机单测</strong></td></tr>
-        <tr><td>5</td><td>EPUB：isBlock、路径解析、DRM、编码嗅探</td><td>路径解析单测</td></tr>
-        <tr><td>6</td><td>错误模型 + 全部错误点接入</td><td>编译</td></tr>
-        <tr><td>7</td><td>队列：Room 表 + Worker + 通知</td><td>MockWebServer</td></tr>
-        <tr><td>8</td><td>界面：书籍详情面板 · 迷你播放器 · 五键播放区 · 设置重排</td><td>真机</td></tr>
+        <tr><td>1</td><td>删除清单里的九项 + 四个接口合并</td><td>编译</td><td>已完成</td></tr>
+        <tr><td>2</td><td><code>text/</code>：删 latin、尺寸混算、分句重写</td><td>17 个单测</td><td>已完成</td></tr>
+        <tr><td>3</td><td>数据模型：语言与音色落到书上、AudioKey 值类</td><td>编译 + schema 导出</td><td>已完成</td></tr>
+        <tr><td>4</td><td><code>reader/</code>：状态机 + ViewModel 瘦身 + 滚轮改 scrubbing</td><td>17 个状态机单测</td><td>已完成</td></tr>
+        <tr><td>5</td><td>EPUB：isBlock、路径解析、DRM、编码嗅探</td><td>10 个单测</td><td>已完成</td></tr>
+        <tr><td>6</td><td>错误模型 + 全部错误点接入</td><td>编译</td><td>已完成</td></tr>
+        <tr><td>7</td><td>队列：Room 表 + Worker + 通知</td><td>17 个 MockWebServer + 16 个队列单测</td><td>已完成</td></tr>
+        <tr><td>8</td><td>界面：书籍详情页 · 五键播放区 · 两个面板 · 设置重排</td><td>真机</td><td>已完成，待真机</td></tr>
+        <tr><td>9</td><td>迷你播放器（跨页面播放状态）</td><td>真机</td><td>未开始</td></tr>
       </tbody>
     </table>
   </div>
 
-  <p>1–7 全部不依赖真机，也不依赖后端改造完成——协议客户端对着约定写，用 MockWebServer 验证。
-  第 8 步才需要设备。</p>
+  <p>1–8 已在无设备条件下完成：77 个单测全绿，release 构建走通 R8 与 ABI 拆分
+  （arm64 20MB，armeabi-v7a 15MB，1.0 时期胖包 63MB）。协议客户端对着约定写，
+  用 MockWebServer 验证，不依赖后端改造完成。</p>
+
+  <p class="note">第 9 步需要一个会话级的播放状态持有者（当前 MediaController 绑在
+  ReaderViewModel 上），改动会横跨导航层，留到真机联调时一起做。</p>
 </section>
 
 </main>
