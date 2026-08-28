@@ -311,9 +311,12 @@ class ReaderViewModel @Inject constructor(
 
     private fun prepare(from: Int) {
         val chapter = _uiState.value.chapter ?: return
+        // The cover rides along so the lock screen and Bluetooth head unit show the book
+        // rather than a grey square.
         val metadata = MediaMetadata.Builder()
             .setTitle(_uiState.value.chapterTitle)
             .setArtist(_uiState.value.bookTitle)
+            .setArtworkUri(book?.coverImagePath?.let { File(it).toUri() })
             .build()
 
         audioJob?.cancel()

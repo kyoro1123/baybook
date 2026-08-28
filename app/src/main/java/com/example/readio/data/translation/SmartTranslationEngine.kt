@@ -9,9 +9,11 @@ import javax.inject.Singleton
 private const val TAG = "SmartTranslation"
 
 /**
- * Routes to Volcengine when credentials exist, otherwise to on-device ML Kit.
- * The user never picks an engine (decision D2) — a failed cloud call falls back
- * silently, so translation always produces a result if one is possible at all.
+ * The reader picks 设备内 or 在线; this picks up the pieces.
+ *
+ * Online without credentials is not online, and an online call that fails falls back
+ * to the on-device model rather than surfacing an error — a translation that arrives
+ * a little worse beats one that does not arrive.
  */
 @Singleton
 class SmartTranslationEngine @Inject constructor(
