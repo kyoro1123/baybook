@@ -136,8 +136,11 @@ td.win { color:var(--good); font-weight:500; }
     <li><a href="#data">数据模型</a></li>
     <li><a href="#sync">同步模型</a></li>
     <li><a href="#proto">服务器协议</a></li>
+    <li><a href="#epub">EPUB 解析边界</a></li>
     <li><a href="#storage">存储与迁移</a></li>
     <li><a href="#ui">界面结构</a></li>
+    <li><a href="#cascade">功能联动</a></li>
+    <li><a href="#errors">错误处理</a></li>
     <li><a href="#style">代码风格</a></li>
     <li><a href="#defects">缺陷登记</a></li>
     <li><a href="#road">路线图</a></li>
@@ -202,6 +205,20 @@ td.win { color:var(--good); font-weight:500; }
         <tr><td class="n">D10</td><td>协议交付粒度改为<strong>逐句</strong></td><td>第一句就绪即播放；一批客户端机制成建制删除</td></tr>
         <tr><td class="n">D11</td><td>音频格式改为 <strong>Opus</strong></td><td>存储压缩约 16 倍</td></tr>
         <tr><td class="n">D12</td><td>数据库<strong>直接重建</strong>，不写迁移</td><td><code>fallbackToDestructiveMigration</code> + 首启扫描 epubs 重导</td></tr>
+        <tr><td class="n">D13</td><td>服务器路径是<strong>下载模型</strong>，不是流式播放</td><td>播放只放已下载完成的内容。手机不需要一直连着服务器</td></tr>
+        <tr><td class="n">D14</td><td>逐句交付保留，但定位为<strong>可续传的分段下载</strong></td><td>断线保留已完成部分；不再是"边听边合成"</td></tr>
+        <tr><td class="n">D15</td><td>翻译作用于<strong>滚轮中心段</strong>，由工具行按钮触发</td><td>点击正文专用于"跳到这里播放"；翻译不再打断播放</td></tr>
+        <tr><td class="n">D16</td><td>阅读进度按 <strong>(书, 章)</strong> 记录</td><td>另记每本书的"上次所在章"，用于继续收听</td></tr>
+        <tr><td class="n">D17</td><td>音色是书的字段；新书初值 = <strong>上次使用的音色（拷贝）</strong></td><td>拷贝而非引用，因此没有全局覆盖关系。上传与删除在全局「音色管理」</td></tr>
+        <tr><td class="n">D18</td><td>翻译引擎<strong>恢复为用户可选</strong></td><td>推翻 D2 的一半：这是隐私与离线的取舍，不是技术选择，用户有资格决定</td></tr>
+        <tr><td class="n">D19</td><td>文本处理<strong>不再有语言标志</strong></td><td>尺寸按 CJK 字 + 拉丁词混合计量；句号规则普遍适用。中英混排因此天然正确</td></tr>
+        <tr><td class="n">D20</td><td><strong>段落是进度的唯一真相</strong></td><td>进度条只读、不可拖动，没有 ±15 秒。定位只有滚轮一条路，三者不必配合</td></tr>
+        <tr><td class="n">D21</td><td>三个手势：<strong>拨滚轮 = 暂停+定位，长按 = 暂停+翻译，点击无功能</strong></td><td>两个动作都明确暂停，按钮诚实显示状态，不需要区分意图与出声</td></tr>
+        <tr><td class="n">D22</td><td><strong>语言标在书上，用户手动设</strong>；音色不带语言</td><td>推翻 D3：初值取 EPUB 元数据（比设备语言更可能对）。书的语言决定合成语言与翻译方向</td></tr>
+        <tr><td class="n">D23</td><td><strong>提交即忘 + 周期检查 + 完成通知</strong></td><td>推翻 D14 的轮询设计：一章要 2–3 小时，实时进度是错误的需求</td></tr>
+        <tr><td class="n">D24</td><td>删音色<strong>级联删除</strong>引用它的书的音频</td><td>推翻"删音色不影响已下载音频"：不留孤儿。那些书回落内置音色</td></tr>
+        <tr><td class="n">D25</td><td>书籍详情页入口是书卡上的 <strong>⋯</strong></td><td>点书卡其余部分直接进阅读器</td></tr>
+        <tr><td class="n">D26</td><td>阅读主题砍到<strong>跟随系统 / 夜间</strong>；行距固定 1.6</td><td>四主题是照抄读书 App 的清单。每段字数保留连续可调</td></tr>
       </tbody>
     </table>
   </div>
@@ -251,6 +268,22 @@ td.win { color:var(--good); font-weight:500; }
   <code>ChapterAudio.sentenceToChunk</code>、<code>ChapterAudio.playlistOffset</code>、
   <code>computeSentenceToChunk</code>、<code>buildTrueSentences</code>、三处 <code>isSentenceTerminal</code>。</p>
 
+  <h3>中英混排：删掉语言标志（D19）</h3>
+  <p>现在 <code>ChapterText</code> 带一个 <code>latin: Boolean</code>，由"取该章前三段、数 ASCII 字母是否超过三分之一"
+  推出来。两个问题：<em>样本太小</em>（开头是题记或诗就会判错），
+  <em>一章只有一个答案</em>（中英对照的书按字符数会被判成英文）。</p>
+  <p>但真正的发现是：<strong>这个标志根本不必要。</strong></p>
+  <ul>
+    <li><strong>尺寸计量</strong>可以混算——CJK 字数 + 拉丁词数 × 4，同一次扫描里两种都数。
+    中英混排的段落因此天然得到正确的视觉密度，不需要先判定"这段是哪国话"。</li>
+    <li><strong>句号规则</strong>可以普遍适用——<code>。！？</code> 本来就无条件断句；
+    英文句点已经被"缩写词表 + 单字母首字母 + 后接空格与大写"三重约束住了，
+    中文里出现 <code>.</code> 的场合（小数、网址）都过不了这三关。</li>
+  </ul>
+  <p>于是 <code>Language</code> 退回它真正该管的两件事：<strong>合成语言</strong>与<strong>翻译方向</strong>。
+  而这两件也应该更局部：合成语言由服务器按句自行判断（GPT-SoVITS 本就支持中英混合），
+  翻译方向由<em>被选中的那段文字</em>决定而不是整本书——这样中英对照的书每点一段都对。</p>
+
   <p><strong>分句不再做逗号切分。</strong>逗号切分是为把超长句压进 maxChars，但产出的碎片不适合 TTS，
   于是又要 <code>buildTrueSentences</code> 拼回去——先拆再拼，两段代码互相抵消。
   2.0 一个超长句就是一个超长段；保留 <code>3 × maxChars</code> 的安全阀防病态输入。</p>
@@ -274,7 +307,8 @@ td.win { color:var(--good); font-weight:500; }
 <pre class="code">books           id, title, author, language, coverPath, <u>voiceId</u>, importedAt
 chapters        id, bookId, title, href, indexInBook,
                 <u>text</u>, <u>sentenceStarts</u>, <u>latin</u>          <i>导入时一次性写入</i>
-progress        bookId, chapterId, <u>sentenceIndex</u>       <s>indexInChapter</s>
+progress        <u>(bookId, chapterId)</u> 复合主键, sentenceIndex   <i>D16：每章各记各的</i>
+last_chapter    bookId → chapterId                    <i>"继续收听"的入口</i>
 synthesis_jobs  chapterId, audioKey, state, attempts, updatedAt   <i>新表</i></pre>
 </section>
 
@@ -317,10 +351,27 @@ synthesis_jobs  chapterId, audioKey, state, attempts, updatedAt   <i>新表</i><
   <h2>六、服务器协议</h2>
   <p class="sec-note">后端重写的目标形态。P2a 之前双方对着这一节各自实现。</p>
 
-  <div class="callout callout--crit">
-    <p><strong>问题：</strong>GPT-SoVITS 约 1–5× 实时速度。30 分钟章节要合成 6–30 分钟，
-    而现在必须整章完成才能听到第一个字。这是产品级缺陷，根源在交付粒度。</p>
+  <div class="callout">
+    <p><strong>第二轮修订（D13/D14）：交付形态从"流式播放"改成"下载模型"。</strong>
+    真实使用习惯是——在家连着服务器把一章或一整本缓存下来，出门离线听。
+    手机不应该为了听书一直连着一台 GPU 机器。</p>
+    <p>逐句交付<em>保留</em>，但它的作用不再是"第一句就绪即播放"，而是
+    <strong>让一次长下载可以断点续传</strong>：40 分钟的章节下到 70% 断网，保住 70%，
+    恢复后接着下，而不是整章作废。这是分段传输的本来用途。</p>
   </div>
+
+  <h3>成本必须摊开给用户看</h3>
+  <p>一本 15 小时的有声书，在约 2× 实时的推理速度下需要 <strong>7 到 8 小时 GPU 时间</strong>。
+  这不是"点一下就好"的操作，是一个跨夜任务。所以"下载整本"这个按钮必须同时给出：
+  预计耗时、占用空间、以及"建议插电并保持连接"的提示；并且支持暂停、续传、按章可见的进度。
+  没有这些，"下载整本"会变成一个让人困惑的黑洞。</p>
+  <p><strong>Opus 因此从优化项变成必需项：</strong>15 小时 WAV 是 6.9 GB，Opus 约 220 MB。
+  没有 Opus，"离线一整本"这个需求在物理上就不成立。</p>
+
+  <h3>播放只放已下载的内容</h3>
+  <p>服务器路径下，未下载的章节<strong>不可播放</strong>，按钮显示为"下载本章"。
+  这消除了"我在听，但突然要连服务器"这种不可预期的状态。内置音色路径不受影响——
+  它是设备本地实时合成，本来就没有服务器，边合成边读是它的固有形态。</p>
 
 <pre class="code"><b>POST</b> /v1/jobs
      { job_id, voice_id, lang, sentences: [str] }
@@ -349,15 +400,77 @@ synthesis_jobs  chapterId, audioKey, state, attempts, updatedAt   <i>新表</i><
 
   <h3>两个取舍</h3>
   <p><strong>一段 = 一句，不打包。</strong>打包能减少请求数，但会把句内偏移带回来，
-  位置轮询、时间戳、二分查找全部复活。局域网内 200 个 GET 走 OkHttp 连接池每个几毫秒，
-  且随合成进度陆续发生。模型简单的价值远大于这点开销。附带：点某句跳转变成
+  位置轮询、时间戳、二分查找全部复活。局域网内几百个 GET 走 OkHttp 连接池每个只要几毫秒。
+  模型简单的价值远大于这点开销，而且续传的粒度也因此精确到句。附带：点某句跳转变成
   <code>seekTo(mediaItemIndex = i)</code>，精确到句、零误差。</p>
+  <p><strong>队列在客户端，不在服务器。</strong>"下载整本"是客户端把 48 个章节任务排好队，
+  一次提交一个。服务器只需要处理单个任务，不必实现队列、优先级和取消语义——
+  那些状态放在客户端更容易做对，因为取消和重排本来就是客户端发起的。</p>
   <p><strong>句间停顿由服务器在段尾补静音</strong>（原 <code>sentence_gap_ms</code> 的位置改变），
   让 ExoPlayer 段间切换的微小间隙听不出来。</p>
 </section>
 
+<section id="epub">
+  <h2>七、EPUB 解析的边界</h2>
+  <p class="sec-note">目标不是"什么都能解析"，而是划一条清楚的线：规范内的多样性必须处理，违规内容优雅拒绝。</p>
+
+  <div class="callout">
+    <p><strong>原则：不为违规内容写 parser 逻辑。</strong>EPUB 是有规范的格式，
+    规范内已经允许足够多的写法。我们要做的是<em>完整覆盖规范</em>，而不是为某本破书打补丁。
+    遇到规范外的东西，给一句人话然后拒绝，比写一个越来越像浏览器的解析器要诚实。</p>
+  </div>
+
+  <h3>用库自己的语义，不要自己维护表</h3>
+  <p>现在的正文抽取维护着一张 30 项的 <code>BLOCK_TAGS</code> 集合，用来判断哪里该断行——
+  这是在重新实现渲染引擎已经知道的事。Jsoup 自带 <code>Element.isBlock()</code>，
+  它来自 HTML 规范的标签表，覆盖 <code>table</code> / <code>figure</code> / <code>details</code>
+  这些我们没列进去的块级元素。</p>
+  <p><strong>改为 <code>node.isBlock()</code>，删掉整张表</strong>，只保留 <code>&lt;br&gt;</code>
+  一个显式特例（它在规范里是行内元素，但视觉上换行）。一个特例，好过三十项手工清单。</p>
+
+  <h3>规范内、但我们目前漏掉的</h3>
+  <div class="tbl-wrap">
+    <table>
+      <thead><tr><th>情形</th><th>现状</th><th>应对</th></tr></thead>
+      <tbody>
+        <tr>
+          <td><strong>href 是 URL 编码的</strong><br>文件名含空格时写作 <code>ch%201.xhtml</code></td>
+          <td><span class="st st--p2">缺陷</span> 直接拿去 <code>zip.getEntry()</code>，必然找不到，该章静默变空</td>
+          <td><code>URLDecoder.decode(href, "UTF-8")</code> 后再查</td>
+        </tr>
+        <tr>
+          <td><strong>href 含相对路径</strong><br><code>../Text/ch1.xhtml</code></td>
+          <td><span class="st st--p2">缺陷</span> 与 opfDir 直接拼接，得到不存在的路径</td>
+          <td>拼接后做一次路径规范化</td>
+        </tr>
+        <tr>
+          <td><strong>DRM 保护</strong><br>存在 <code>META-INF/encryption.xml</code></td>
+          <td><span class="st st--p2">缺陷</span> 解析出乱码或空章节，用户不知道为什么</td>
+          <td>导入时先检查，命中就报"这本书有版权保护，无法导入"</td>
+        </tr>
+        <tr>
+          <td><strong>非 UTF-8 编码</strong><br>规范允许 UTF-16</td>
+          <td><span class="st st--p3">次要</span> 强制按 UTF-8 读</td>
+          <td>按 BOM 或 XML 声明嗅探；失败再回落 UTF-8</td>
+        </tr>
+        <tr>
+          <td><strong>目录项指向锚点</strong><br>一个文件里有多章</td>
+          <td><span class="st st--p3">次要</span> 丢掉 <code>#fragment</code>，多章合成一章</td>
+          <td>暂不支持，属于可接受的降级</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>明确不处理的</h3>
+  <p><strong>Media Overlays（SMIL 真人朗读同步）</strong>——EPUB3 规范内，但它自带音频，
+  与本产品的核心（用你选的声音读）正面冲突，不做。<br>
+  <strong>固定版式（fixed-layout）</strong>——漫画和绘本，没有可朗读的文本流，不做。<br>
+  <strong>RTL 与竖排</strong>——只支持中英，不涉及。</p>
+</section>
+
 <section id="storage">
-  <h2>七、存储与迁移</h2>
+  <h2>八、存储与迁移</h2>
   <p class="sec-note">WAV 会让一本书吃掉 5.5 GB。这条决定能不能给普通人用。</p>
 
 <pre class="code">files/
@@ -386,19 +499,99 @@ synthesis_jobs  chapterId, audioKey, state, attempts, updatedAt   <i>新表</i><
 </section>
 
 <section id="ui">
-  <h2>八、界面结构</h2>
+  <h2>九、界面结构</h2>
   <p class="sec-note">3 个屏 + 1 个常驻面板。</p>
 
-<pre class="code">书库  ← 唯一顶层（封面网格 + 顶部"继续收听"横排）
- ├─ ⚙ 设置        <i>约 80 行：服务器 · 翻译凭据 · 存储</i>
- └─ 书            <i>封面 + 章节列表 + 音色</i>
-      └─ 选音色    <i>sheet：我的音色 / 内置，每个带 ▶ 试听，底部"+ 添加音色"</i>
+<pre class="code">书库  ← 唯一顶层（封面网格，按最近阅读排序）
+ ├─ ⚙ 设置          <i>服务器 · 音色管理 · 翻译 · 存储</i>
+ ├─ 点书卡 ──────→ 阅读器（直接落到最后阅读位置）
+ └─ 点书卡的 ⋯ ──→ 书籍详情
+                    <i>语言 · 音色 · 下载接下来 N 章</i>
+                    <i>章节列表：序号 · 标题 · 时长 · 状态点 · 已读比例</i>
+                    └─ 选音色  <i>sheet，各带 ▶ 试听。上传与删除在设置里</i>
 
 ▬ MiniPlayer（常驻底部）
    └─ 播放面板（上滑全屏，下拉关闭）
         ├─ 分段滚轮（句级高亮，浏览不打断播放）
         ├─ 进度条 + ⏮ −15 ⏸ +15 ⏭
         └─ 速度 · 睡眠定时 · 音色 · Aa · 翻译</pre>
+
+  <h3>配置放在哪一层</h3>
+  <p>判据只有一条：<strong>这个设置是关于「这本书」的，还是关于「这个人」的？</strong></p>
+  <div class="tbl-wrap">
+    <table>
+      <thead><tr><th>层</th><th>内容</th><th>为什么在这层</th></tr></thead>
+      <tbody>
+        <tr>
+          <td><strong>书</strong><br><em>书籍详情页</em></td>
+          <td>音色 · 下载状态 · 阅读进度</td>
+          <td>不同的书本来就该用不同的声音。新书的初值是<strong>上次用过的音色的一份拷贝</strong>——
+          拷贝而非引用，所以不存在"全局默认 + 每本书覆盖"那种双真相</td>
+        </tr>
+        <tr>
+          <td><strong>此刻</strong><br><em>播放面板</em></td>
+          <td>语速 · 字号 · 行距 · 每段字数 · 阅读主题 · 睡眠定时</td>
+          <td>能立刻看到效果的参数，就该在能看到效果的地方调</td>
+        </tr>
+        <tr>
+          <td><strong>全局</strong><br><em>设置页</em></td>
+          <td>朗读服务器地址与 Token · 音色管理（上传 / 删除）·
+          翻译方式与凭据 · 存储用量与清理</td>
+          <td>这些是关于"这个人的装置和账号"，与具体哪本书无关</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h4>音色的三个动作分属两层</h4>
+  <p><strong>选音色在书上</strong>——但它是有后果的操作：换音色会让这本书已下载的音频不再被使用
+  （仍留在磁盘，切回去立刻可用），需要重新下载。所以要明确提示，而不是静默生效。</p>
+  <p><strong>上传和删除在全局</strong>——音色是服务器上的资源，与书无关。
+  删除保留，但放进「音色管理」子页而不是选择列表里，避免误触；删除前检查有没有书正在用它。
+  关键一点：<strong>删除服务器音色不会影响已下载的音频</strong>，因为下载产物是自足的
+  （音频文件 + manifest，manifest 里记着 audioKey），不依赖服务器上那个音色还在。</p>
+
+  <h3>只剩两个真相</h3>
+  <p>把"注意力"和"播放位置"合并成一件事之后（D20），阅读器里只剩两个互不相干的事实：</p>
+  <div class="tbl-wrap">
+    <table>
+      <thead><tr><th>事实</th><th>谁拥有</th><th>谁读它</th></tr></thead>
+      <tbody>
+        <tr>
+          <td><strong>位置</strong>——读到哪一段</td>
+          <td>手指按下时是滚轮，其余时候是播放器</td>
+          <td>滚轮渲染、进度条、进度存储、翻译</td>
+        </tr>
+        <tr>
+          <td><strong>下载状态</strong>——这章有没有音频</td>
+          <td>磁盘 + 任务队列</td>
+          <td>按钮形态、章节列表状态点</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+  <p>所有权在手指按下的一瞬间交给滚轮、松手时交还播放器。<strong>任一时刻只有一个写者</strong>，
+  而且切换点是一个明确的物理事件（触摸开始 / 结束），不是一个需要推断的模式。
+  这是旧版本那个反馈回路真正的解——不是加守卫，是让所有权可以移交。</p>
+
+  <h3>三个手势，各司其职（D20 / D21）</h3>
+  <div class="callout callout--good">
+    <p><strong>拨滚轮 = 暂停 + 定位。</strong>播放停止，按钮诚实地变成"播放"，松手后位置落定。
+    点播放从当前段开始。</p>
+    <p><strong>长按某段 = 暂停 + 翻译。</strong>翻译要走一次网络请求，本来就该停下来看，
+    所以"暂停"不是副作用而是这个动作的一部分。</p>
+    <p><strong>点击不做任何事。</strong>定位已由滚轮承担，播放/暂停走底部按钮。</p>
+  </div>
+  <p>两个手势都明确暂停，所以按钮只需要反映"现在有没有在播"，
+  不必区分 <code>playWhenReady</code> 与 <code>isPlaying</code>——那个区分只在缓冲时还有一点价值，
+  一行平滑即可，不值得为它建机制。</p>
+
+  <h3>为什么进度条只读</h3>
+  <p><strong>段落是进度的唯一真相。</strong>如果进度条也能拖，就出现了两个定位入口，
+  它们要和滚轮、和播放按钮三方协调状态——这正是 1.0 最难缠的那类问题。
+  砍掉可拖动进度条与 ±15 秒之后，定位只有一条路径，协调问题不存在。</p>
+  <p>代价是失去"时间维度的微调"。对听书是损失，但换来的是整个交互模型没有歧义，
+  我认为这笔交换划算。</p>
 
   <h3>Minimal 在这个产品里的含义</h3>
   <ul>
@@ -413,7 +606,12 @@ synthesis_jobs  chapterId, audioKey, state, attempts, updatedAt   <i>新表</i><
     <table>
       <thead><tr><th>功能</th><th>为什么</th></tr></thead>
       <tbody>
-        <tr><td><strong>继续收听</strong></td><td>听书 App 的第一屏第一按钮。没有它产品不成立</td></tr>
+        <tr>
+          <td><strong>继续收听</strong></td>
+          <td>听书 App 的第一屏第一按钮。没有它产品不成立。<br>
+          进度按 <strong>(书, 章)</strong> 记录（D16）——来回跳章节时每章都记得自己读到哪；
+          再单独记每本书的"上次所在章"作为入口。章节列表因此也能显示每章的已读比例</td>
+        </tr>
         <tr><td><strong>播放速度</strong></td><td>有声书用户平均 1.25–1.5× 收听，刚需</td></tr>
         <tr><td><strong>±15 秒</strong></td><td>走神了要往回听，标配</td></tr>
         <tr><td><strong>自动续章</strong></td><td>否则每章都要手动伺候一次</td></tr>
@@ -425,8 +623,145 @@ synthesis_jobs  chapterId, audioKey, state, attempts, updatedAt   <i>新表</i><
   <p><strong>不做：</strong>书库搜索、生词本 / 笔记、阅读统计、多设备同步。</p>
 </section>
 
+<section id="cascade">
+  <h2>十、功能联动</h2>
+  <p class="sec-note">1.0 最难缠的是"牵一发动全身"。解法不是小心翼翼，是先把每个操作的势力范围划清楚。</p>
+
+  <h3>四条判据</h3>
+  <ol class="rules">
+    <li><b>一个操作只影响它逻辑上拥有的东西</b><p>换字号不该碰音频，换音色不该碰进度。越界就是缺陷，不是"特性"。</p></li>
+    <li><b>后果要能从操作名推出来</b><p>"删除音色"连带删掉它产出的音频，符合直觉；"删除音色"顺带重置阅读进度，不符合，那就是 bug。</p></li>
+    <li><b>破坏性操作必须说清后果并确认；非破坏性操作绝不打扰</b><p>确认框用来陈述将要失去什么，不是用来问"你确定吗"。</p></li>
+    <li><b>依赖被删除时，在途任务必须一并取消</b><p>删书、删音色、换服务器——都会让某些正在跑的合成失去意义，不能留孤儿。</p></li>
+  </ol>
+
+  <h3>副作用矩阵</h3>
+  <div class="tbl-wrap">
+    <table>
+      <thead><tr><th>操作</th><th>影响</th><th>明确不影响</th><th>确认</th></tr></thead>
+      <tbody>
+        <tr>
+          <td><strong>删书</strong></td>
+          <td>EPUB · 封面 · 该书<em>所有音色</em>下的音频 · 该书所有章的进度 · <strong>取消该书在途的合成任务并通知服务器</strong></td>
+          <td>其他书 · 音色本身 · 全局设置</td>
+          <td>是。列出将删除的音频体积</td>
+        </tr>
+        <tr>
+          <td><strong>删音色</strong></td>
+          <td>服务器上的音色 · <strong>所有引用它的书的音频缓存</strong> · 这些书回落到内置音色 · 取消相关在途任务</td>
+          <td>书 · 进度 · 书的语言设置</td>
+          <td>是。"3 本书的已下载音频（约 240 MB）会一并清除"</td>
+        </tr>
+        <tr>
+          <td><strong>换书的音色</strong></td>
+          <td>后续合成用新音色 · 下载状态按新音色重算 · 旧音色的音频<strong>保留在磁盘</strong>，切回即用</td>
+          <td>进度 · 语言 · 其他书 · 已下载的旧音频</td>
+          <td>非阻塞提示："本书已下载的 12 章对应旧音色，需重新下载"</td>
+        </tr>
+        <tr>
+          <td><strong>换书的语言</strong></td>
+          <td>后续合成的 <code>text_language</code> · 翻译方向</td>
+          <td><strong>已下载的音频</strong>（合成好的照常播放）· 进度</td>
+          <td>非阻塞提示</td>
+        </tr>
+        <tr>
+          <td><strong>改每段字数</strong></td>
+          <td>仅重算 <code>chunkStarts</code></td>
+          <td>音频 · 进度（存句索引）· 下载状态 · 一切</td>
+          <td>无</td>
+        </tr>
+        <tr>
+          <td><strong>改字号 / 主题</strong></td>
+          <td>仅渲染</td>
+          <td>一切</td>
+          <td>无</td>
+        </tr>
+        <tr>
+          <td><strong>改语速</strong></td>
+          <td>ExoPlayer 播放速率</td>
+          <td>音频文件 · audioKey</td>
+          <td>无</td>
+        </tr>
+        <tr>
+          <td><strong>换服务器地址</strong></td>
+          <td>后续请求目标 · 音色列表需重新拉取 · <strong>在途任务视为失败</strong>（job 在旧服务器上）</td>
+          <td>已下载的音频（产物自足）· 书 · 进度</td>
+          <td>非阻塞提示：在途任务会中断</td>
+        </tr>
+        <tr>
+          <td><strong>取消下载任务</strong></td>
+          <td>该章回到未合成 · 通知服务器删除 job · 清理部分文件</td>
+          <td>其他章 · 其他书 · 进度</td>
+          <td>已提交到服务器的才确认</td>
+        </tr>
+        <tr>
+          <td><strong>清除某音色的音频</strong></td>
+          <td>该音色下所有书所有章的音频</td>
+          <td>书 · 进度 · 音色本身</td>
+          <td>是</td>
+        </tr>
+        <tr>
+          <td><strong>清除全部音频</strong></td>
+          <td>所有音频</td>
+          <td>书 · 进度 · 音色</td>
+          <td>是</td>
+        </tr>
+        <tr>
+          <td><strong>重复导入同一本书</strong></td>
+          <td>产生一本新书（新 bookId），不合并</td>
+          <td>原书及其音频与进度</td>
+          <td>无</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="callout callout--good">
+    <p><strong>2.0 结构带来的礼物：进度永远不被音频操作影响。</strong>
+    删音频、换音色、清缓存、换服务器——进度都不动，因为它存的是句索引，与音频无关。
+    1.0 里这些操作会互相波及，正是因为进度存的是分块索引，而分块又与音频产物纠缠。</p>
+  </div>
+</section>
+
+<section id="errors">
+  <h2>十一、错误处理</h2>
+  <p class="sec-note">同一条错误要服务两个读者：用户读人话，开发读错误码。</p>
+
+  <h3>三条规则</h3>
+  <ul>
+    <li><strong>用户永远不看到服务器的原始 message。</strong>服务器返回结构化的
+    <code>{ code, message, detail }</code>，客户端按 <code>code</code> 映射到本地文案。
+    否则英文技术错误会直接糊到用户脸上，而且换个后端版本文案就变了。</li>
+    <li><strong>每条错误必须带一个明确的下一步。</strong>没有下一步的错误等于没有解释。</li>
+    <li><strong>错误码是前后端共同的词汇表。</strong>联调时一句
+    <code>[SRV_VOICE_MISSING] voice=xxx job=yyy http=404</code> 就能定位，
+    不用互相传截图。日志里带完整 detail，UI 上只显示人话。</li>
+  </ul>
+
+  <h3>错误码表</h3>
+  <div class="tbl-wrap">
+    <table>
+      <thead><tr><th>码</th><th>用户看到</th><th>下一步</th></tr></thead>
+      <tbody>
+        <tr><td><code>NET_UNREACHABLE</code></td><td>连不上朗读服务器</td><td>检查地址 → 打开设置</td></tr>
+        <tr><td><code>NET_TIMEOUT</code></td><td>服务器响应超时</td><td>稍后重试</td></tr>
+        <tr><td><code>NET_AUTH</code></td><td>API Token 不正确</td><td>检查 Token → 打开设置</td></tr>
+        <tr><td><code>SRV_VOICE_MISSING</code></td><td>这个音色在服务器上已不存在</td><td>重新选择音色 → 打开音色列表</td></tr>
+        <tr><td><code>SRV_INTERNAL</code></td><td>服务器合成时出错</td><td>重试；反复失败则查服务器日志</td></tr>
+        <tr><td><code>SRV_BUSY</code></td><td>服务器正忙，任务已排队</td><td>无（信息性）</td></tr>
+        <tr><td><code>TTS_EMPTY_TEXT</code></td><td>这一章没有可朗读的正文</td><td>无（信息性）</td></tr>
+        <tr><td><code>EPUB_DRM</code></td><td>这本书有版权保护，无法导入</td><td>无</td></tr>
+        <tr><td><code>EPUB_MALFORMED</code></td><td>这个文件不是有效的 EPUB</td><td>无</td></tr>
+        <tr><td><code>TRN_MODEL_MISSING</code></td><td>首次翻译需联网下载语言包（约 15 MB）</td><td>联网后重试</td></tr>
+        <tr><td><code>TRN_CREDENTIALS</code></td><td>在线翻译凭据无效，已改用设备内翻译</td><td>检查凭据 → 打开设置</td></tr>
+        <tr><td><code>DSK_FULL</code></td><td>存储空间不足，还需要约 180 MB</td><td>清理缓存 → 打开存储</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
 <section id="style">
-  <h2>九、代码风格</h2>
+  <h2>十二、代码风格</h2>
   <p class="sec-note">Minimal 的可执行定义。</p>
 
   <ol class="rules">
@@ -446,7 +781,7 @@ synthesis_jobs  chapterId, audioKey, state, attempts, updatedAt   <i>新表</i><
 </section>
 
 <section id="defects">
-  <h2>十、缺陷登记</h2>
+  <h2>十三、缺陷登记</h2>
   <p class="sec-note">全部经代码核实。修复阶段见右列。</p>
 
   <div class="callout callout--good">
@@ -499,7 +834,7 @@ synthesis_jobs  chapterId, audioKey, state, attempts, updatedAt   <i>新表</i><
 </section>
 
 <section id="road">
-  <h2>十一、路线图</h2>
+  <h2>十四、路线图</h2>
   <p class="sec-note">P0–P1 是纯客户端工作，不依赖任何协议决定，可与后端并行。</p>
 
   <div class="tbl-wrap">
@@ -519,14 +854,29 @@ synthesis_jobs  chapterId, audioKey, state, attempts, updatedAt   <i>新表</i><
           <td>JVM 单测 + 编译器</td>
         </tr>
         <tr>
+          <td><span class="st st--p1">P1.5</span></td>
+          <td><strong>纯客户端，不依赖协议</strong>：删 <code>latin</code> 与 <code>Language.detect</code>，
+          语言改为书的字段（初值取 EPUB 元数据）· 尺寸改混合计量 ·
+          进度改 (书,章) 复合主键 + <code>lastChapterId</code> ·
+          EPUB 五项规范修复（<code>isBlock()</code> / URL 解码 / 路径规范化 / DRM 检测 / 编码嗅探）·
+          滚轮改为"暂停 + 定位"，删除 <code>following</code> 与浏览模式 ·
+          长按翻译 · 错误码表与人话文案 · 副作用矩阵逐条落实</td>
+          <td>—</td>
+          <td>单测 + 真机手感</td>
+        </tr>
+        <tr>
           <td><span class="st st--p2">P2</span></td>
-          <td>OkHttp + kotlinx.serialization · 新协议客户端 · 前台服务 + Room 队列 · 逐段播放 · 自动预取 · 自动续章</td>
-          <td>新协议 · Opus · 内容寻址 job</td>
+          <td>OkHttp + kotlinx.serialization · 新协议客户端 · 前台服务 + <strong>客户端下载队列</strong>
+          （单章 / 整本、暂停续传、耗时与占用预估）· 自动续章</td>
+          <td>新协议 · <strong>Opus（必需）</strong> · 内容寻址 job</td>
           <td>MockWebServer 全量 + 真机联调</td>
         </tr>
         <tr>
           <td><span class="st st--p3">P3</span></td>
-          <td>设计 token · MiniPlayer + 播放面板 · 书库网格 · Aa 弹层 · 设置页重写 · 滚轮零分配 · R8</td>
+          <td>设计 token · MiniPlayer + 播放面板 · 书库封面网格（书卡 ⋯ 入口）·
+          <strong>书籍详情页</strong>（语言 · 音色 · 下载 · 章节列表）· Aa 弹层 ·
+          <strong>中心段落自适应高度</strong>（长段被截断是可见缺陷）·
+          通知栏带封面 · 主题探索</td>
           <td>voice sample 端点</td>
           <td>真机</td>
         </tr>
