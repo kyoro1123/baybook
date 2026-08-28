@@ -502,19 +502,173 @@ synthesis_jobs  chapterId, audioKey, state, attempts, updatedAt   <i>新表</i><
   <h2>九、界面结构</h2>
   <p class="sec-note">3 个屏 + 1 个常驻面板。</p>
 
-<pre class="code">书库  ← 唯一顶层（封面网格，按最近阅读排序）
- ├─ ⚙ 设置          <i>服务器 · 音色管理 · 翻译 · 存储</i>
- ├─ 点书卡 ──────→ 阅读器（直接落到最后阅读位置）
- └─ 点书卡的 ⋯ ──→ 书籍详情
-                    <i>语言 · 音色 · 下载接下来 N 章</i>
-                    <i>章节列表：序号 · 标题 · 时长 · 状态点 · 已读比例</i>
-                    └─ 选音色  <i>sheet，各带 ▶ 试听。上传与删除在设置里</i>
+<pre class="code">书库  ← 唯一顶层
+ ├─ ⚙ 设置 ─────────→ 音色管理        <i>两个全屏页</i>
+ ├─ 点书卡 ─────────→ 阅读器
+ │                     <i>返回始终回书库</i>
+ └─ ⋯ ／ 阅读器标题 ─→ ┌ 书籍详情 ┐    <i>上滑面板，两个入口一种形态</i>
+                        └ 选音色   ┘    <i>叠在其上的第二层</i>
+
+▬ 迷你播放器：只停靠在书库，有播放时才出现
 
 ▬ MiniPlayer（常驻底部）
    └─ 播放面板（上滑全屏，下拉关闭）
         ├─ 分段滚轮（句级高亮，浏览不打断播放）
         ├─ 进度条 + ⏮ −15 ⏸ +15 ⏭
         └─ 速度 · 睡眠定时 · 音色 · Aa · 翻译</pre>
+
+  <h3>一个按钮只做一件事</h3>
+  <div class="callout callout--crit">
+    <p><strong>1.0 最大的界面缺陷是一个按钮承担六种状态</strong>——云朵、沙漏、进度环、播放、暂停、错误，
+    含义随 <code>ChapterAudioStatus</code> 跳变，关键操作还藏在长按里。用户必须先读懂状态机才能用。</p>
+  </div>
+  <p>2.0 的规矩：<strong>控件的形态不随状态改变，改变的是它可用与否，以及旁边说了什么。</strong></p>
+  <p>典型场景——克隆音色下本章尚未缓存：</p>
+  <ul>
+    <li><span class="st st--p3">错</span> 播放键变成下载图标（用户得学会认它）</li>
+    <li><span class="st st--done">对</span> 播放键<strong>保持播放形态但置灰不可点</strong>，
+    进度条那一行替换成一句可点的「本章尚未缓存 · 去缓存」。形态稳定，可用性和说明各司其职</li>
+  </ul>
+  <p>内置音色不受此限：它是设备实时合成，任何章节点了就出声，没有"未缓存"这个状态。</p>
+
+  <h3>界面清单</h3>
+
+  <h4>书库</h4>
+  <div class="tbl-wrap">
+    <table>
+      <thead><tr><th>内容</th><th>控件</th><th>状态</th></tr></thead>
+      <tbody>
+        <tr>
+          <td>封面网格（两列，按最近阅读排序）· 每张卡：封面 · 书名 · 该书整体进度细条 · <code>⋯</code><br>
+          底部悬浮：迷你播放器（仅在有播放时出现）</td>
+          <td><strong>点卡片</strong> → 阅读器（落到最后阅读位置）<br>
+          <strong>点 ⋯</strong> → 书籍详情<br>
+          <strong>点迷你播放器</strong> → 回到阅读器<br>
+          <code>⚙</code> → 设置　<code>＋</code> → 导入</td>
+          <td>空书库：一句话 + 导入按钮<br>
+          导入中：<code>＋</code> 变进度环，完成后新书出现在首位</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+  <p><strong>迷你播放器只在书库出现</strong>，因为它唯一的职责是"你还在听，回来"。
+  阅读器本身就是播放器，详情与设置是临时层，都不需要它。</p>
+
+  <h4>阅读器</h4>
+  <div class="tbl-wrap">
+    <table>
+      <thead><tr><th>区域</th><th>内容</th><th>控件</th></tr></thead>
+      <tbody>
+        <tr>
+          <td>顶栏</td>
+          <td>书名 / 章节名（两行）</td>
+          <td><code>‹</code> 返回书库　<strong>点标题</strong> → 书籍详情　<code>☰</code> → 书籍详情（滚到章节区）</td>
+        </tr>
+        <tr>
+          <td>滚轮</td>
+          <td>上一段（淡）· 当前段（亮，段内当前句高亮）· 下一段（淡）</td>
+          <td><strong>拨动</strong> = 暂停 + 定位　<strong>长按某段</strong> = 暂停 + 翻译　<strong>点击</strong> = 无</td>
+        </tr>
+        <tr>
+          <td>播放区</td>
+          <td>只读进度条 + 「剩余 19 分钟」</td>
+          <td>一行五个：<code>Aa</code> · <code>⏮</code> · <code>▶︎/⏸</code> · <code>⏭</code> · <code>⋯</code></td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+  <ul>
+    <li><strong>剩余时间而不是 12:04 / 31:20。</strong>听书时"还剩多久"是有用信息，
+    "已经听了多久"不是。两个数字换一个。</li>
+    <li><code>⏮</code> 按播客惯例：单击回到本章开头，已在开头附近则跳上一章。<code>⏭</code> = 下一章。</li>
+    <li><code>Aa</code> → 排版弹层：字号 · 每段字数 · 主题。就地预览，位置不动。</li>
+    <li><code>⋯</code> → 语速 · 睡眠定时。频率低于排版，所以退一层。</li>
+  </ul>
+
+  <h4>书籍详情</h4>
+  <p><strong>统一做成上滑面板，不做成独立页面。</strong>从书库的 <code>⋯</code> 打开、从阅读器的标题或 <code>☰</code> 打开，
+  都是同一个面板同一种呈现——两个入口一种形态，用户不必分辨自己在哪。
+  它是"关于这本书的临时操作台"，用完下滑关闭，返回栈不受影响（这也顺带避免了 1.0
+  <code>popUpTo(Reader){inclusive}</code> 那类返回栈困惑）。</p>
+  <div class="tbl-wrap">
+    <table>
+      <thead><tr><th>内容</th><th>控件</th><th>状态</th></tr></thead>
+      <tbody>
+        <tr>
+          <td>封面 · 书名 · 作者 · 「37 章 · 已缓存 6 章」<br>
+          语言 · 音色 · 缓存接下来 N 章<br>
+          章节列表：状态点 · 序号与标题 · 时长 · 已听比例<br>
+          底部：删除这本书</td>
+          <td>语言行 → 中 / 英<br>
+          音色行 → 选音色面板<br>
+          N 用步进器（默认 3，上限 min(10, 剩余章数)）<br>
+          「开始缓存 · 约 6 小时」<br>
+          点章节 → 跳到该章<strong>自己记的位置</strong>并关闭面板</td>
+          <td>服务器离线：缓存区整体置灰并说明<br>
+          空章节（版权页等）：标灰不可点</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h4>选音色</h4>
+  <p>叠在书籍详情之上的第二层面板。内置与克隆<strong>并列在一个列表</strong>，技术差别只是一行灰字注解。</p>
+  <div class="tbl-wrap">
+    <table>
+      <thead><tr><th>内容</th><th>控件</th><th>状态</th></tr></thead>
+      <tbody>
+        <tr>
+          <td>内置：系统音色「即时 · 无需服务器」<br>
+          我的音色：逐个「高音质 · 需服务器」<br>
+          底部：换音色的后果说明</td>
+          <td>单选　<code>▶︎</code> 试听</td>
+          <td>服务器离线：我的音色整组置灰，注解改为「服务器离线」<br>
+          未拉取过：一行「获取音色列表」</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+  <p>上传与删除<strong>不在这里</strong>——它们是关于服务器资源的管理，在设置的「音色管理」里。
+  选择面板只负责选择。</p>
+
+  <h4>设置</h4>
+  <div class="tbl-wrap">
+    <table>
+      <thead><tr><th>分组</th><th>内容</th><th>状态</th></tr></thead>
+      <tbody>
+        <tr><td>朗读服务器</td><td>地址 · Token · <strong>连接状态灯</strong></td><td>在线（附延迟）/ 离线（附最后成功时间）/ 未配置</td></tr>
+        <tr><td>音色管理</td><td>进入子页：音色列表 · 上传 · 删除</td><td>服务器离线时整行置灰</td></tr>
+        <tr><td>翻译</td><td>在线 / 设备内（分段控件）· 选在线时展开凭据</td><td>凭据无效：一行说明并自动改用设备内</td></tr>
+        <tr><td>存储</td><td>总占用 · <strong>按音色分组的占用</strong> · 分别清理 / 全部清理</td><td>—</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p><strong>存储按音色分组</strong>是必要的：换音色会让旧音色的音频留在磁盘，反复换就会堆积，
+  只给一个"清除全部"等于逼用户全删重下。</p>
+
+  <h3>反馈的四个层级</h3>
+  <p>用错层级是界面显得毛躁的主要来源。规矩：</p>
+  <div class="tbl-wrap">
+    <table>
+      <thead><tr><th>层级</th><th>用于</th><th>不用于</th></tr></thead>
+      <tbody>
+        <tr><td><strong>对话框</strong></td><td>破坏性操作的确认，正文陈述<em>将失去什么</em></td><td>报告错误、报告成功</td></tr>
+        <tr><td><strong>Snackbar</strong></td><td>已完成且可撤销 / 可重试的一次性事件：「已加入缓存队列」「缓存失败 · 重试」</td><td>持续状态、需要用户读完的长文本</td></tr>
+        <tr><td><strong>就地显示</strong></td><td>持续状态：章节状态点 · 服务器状态灯 · 「本章尚未缓存」· 译文</td><td>一次性事件</td></tr>
+        <tr><td><strong>系统通知</strong></td><td>App 之外发生的完成事件：「第 7 章已就绪」</td><td>App 在前台时已经能看到的事</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>错误的技术细节永远进日志，不进 Snackbar（见十一、错误处理）。</p>
+
+  <h3>触达与可达性</h3>
+  <ul>
+    <li>所有可点区域 ≥ 48dp。滚轮的长按目标是<strong>整个段落行</strong>，不是文字本身。</li>
+    <li>每个图标按钮都有 contentDescription；播放键的描述随状态变（「播放」/「暂停」）。</li>
+    <li>状态<strong>不能只靠颜色</strong>：章节四态用<em>形状</em>区分（空心圈 / 半环 / 实心点 / 三角警告），
+    颜色是第二重编码。</li>
+    <li>字号跟随系统无障碍设置缩放；滚轮的段落高度随之自适应，不裁切。</li>
+  </ul>
 
   <h3>配置放在哪一层</h3>
   <p>判据只有一条：<strong>这个设置是关于「这本书」的，还是关于「这个人」的？</strong></p>
