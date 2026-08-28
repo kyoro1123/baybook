@@ -22,7 +22,7 @@ import kotlin.coroutines.resumeWithException
 
 @Singleton
 class SystemTts @Inject constructor(
-    @ApplicationContext private val context: Context
+    @param:ApplicationContext private val context: Context
 ) {
 
     private val initDeferred = CompletableDeferred<Unit>()

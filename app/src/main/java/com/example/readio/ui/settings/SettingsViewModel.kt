@@ -37,7 +37,7 @@ data class VoiceListState(
 
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
-    @ApplicationContext private val context: Context,
+    @param:ApplicationContext private val context: Context,
     private val settings: SettingsStore,
     private val audioRepository: AudioRepository,
     private val api: SynthesisApi,
@@ -47,7 +47,6 @@ class SettingsViewModel @Inject constructor(
     val server = settings.server.stateIn(viewModelScope, SharingStarted.Eagerly, ServerConfig())
     val reading = settings.reading.stateIn(viewModelScope, SharingStarted.Eagerly, ReadingPreferences())
     val translation = settings.translation.stateIn(viewModelScope, SharingStarted.Eagerly, TranslationConfig())
-    val speechRate = settings.speechRate.stateIn(viewModelScope, SharingStarted.Eagerly, 1f)
 
     private val _voices = MutableStateFlow(VoiceListState())
     val voices = _voices.asStateFlow()
@@ -63,9 +62,6 @@ class SettingsViewModel @Inject constructor(
     fun setTranslationMode(mode: TranslationMode) = edit { settings.setTranslationMode(mode) }
     fun setTranslationCredentials(appId: String, key: String) =
         edit { settings.setTranslationCredentials(appId.trim(), key.trim()) }
-    fun setSpeechRate(rate: Float) = edit { settings.setSpeechRate(rate) }
-    fun setChunkSize(size: Int) = edit { settings.setChunkSize(size) }
-    fun setFontSize(size: Int) = edit { settings.setFontSize(size) }
     fun setTheme(theme: ReadingTheme) = edit { settings.setTheme(theme) }
 
     private fun edit(block: suspend () -> Unit) { viewModelScope.launch { block() } }

@@ -62,7 +62,7 @@ private const val MAX_CACHE_AHEAD = 10
 @HiltViewModel
 class BookViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
-    @ApplicationContext private val context: Context,
+    @param:ApplicationContext private val context: Context,
     private val epubRepository: EpubRepository,
     private val progress: ProgressStore,
     private val queue: SynthesisQueue,

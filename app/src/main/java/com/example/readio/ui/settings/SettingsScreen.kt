@@ -24,7 +24,6 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.readio.domain.model.ReadingTheme
 import com.example.readio.domain.model.TranslationMode
-import kotlin.math.roundToInt
 
 /**
  * Global settings: the server, voices installed on it, how translation runs, and
@@ -39,9 +38,8 @@ fun SettingsScreen(
     viewModel: SettingsViewModel = hiltViewModel()
 ) {
     val server by viewModel.server.collectAsStateWithLifecycle()
-    val reading by viewModel.reading.collectAsStateWithLifecycle()
     val translation by viewModel.translation.collectAsStateWithLifecycle()
-    val speechRate by viewModel.speechRate.collectAsStateWithLifecycle()
+    val reading by viewModel.reading.collectAsStateWithLifecycle()
     val voices by viewModel.voices.collectAsStateWithLifecycle()
     val clearing by viewModel.clearing.collectAsStateWithLifecycle()
 
@@ -149,27 +147,19 @@ fun SettingsScreen(
             }
 
             HorizontalDivider()
-            SectionTitle("朗读与显示")
-            Slider2("语速", "%.2f".format(speechRate).trimEnd('0').trimEnd('.') + "×",
-                speechRate, 0.5f..2f, 5, { (it * 4).roundToInt() / 4f }, viewModel::setSpeechRate)
-            Slider2("每段字数", "约 ${reading.chunkSize} 字",
-                reading.chunkSize.toFloat(), 50f..300f, 24, { (it / 10).roundToInt() * 10f },
-                { viewModel.setChunkSize(it.roundToInt()) })
-            Slider2("字体大小", "${reading.fontSize}sp",
-                reading.fontSize.toFloat(), 12f..24f, 11, { it.roundToInt().toFloat() },
-                { viewModel.setFontSize(it.roundToInt()) })
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("主题", style = MaterialTheme.typography.labelLarge)
-                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                    ReadingTheme.entries.forEachIndexed { index, theme ->
-                        SegmentedButton(
-                            selected = reading.readingTheme == theme,
-                            onClick = { viewModel.setTheme(theme) },
-                            shape = SegmentedButtonDefaults.itemShape(index, ReadingTheme.entries.size)
-                        ) { Text(theme.label) }
-                    }
+            SectionTitle("外观")
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                ReadingTheme.entries.forEachIndexed { index, theme ->
+                    SegmentedButton(
+                        selected = reading.readingTheme == theme,
+                        onClick = { viewModel.setTheme(theme) },
+                        shape = SegmentedButtonDefaults.itemShape(index, ReadingTheme.entries.size)
+                    ) { Text(theme.label) }
                 }
             }
+
+            // 语速、字号、每段字数在阅读器里调整——那是它们生效的地方，
+            // 也避免同一个设置有两个入口。主题留在这里，因为书库页也要用它。
 
             HorizontalDivider()
             SectionTitle("存储")
@@ -370,35 +360,6 @@ private fun CommitField(
     }
 }
 
-@Composable
-private fun Slider2(
-    label: String,
-    valueLabel: String,
-    value: Float,
-    range: ClosedFloatingPointRange<Float>,
-    steps: Int,
-    snap: (Float) -> Float,
-    onCommit: (Float) -> Unit,
-) {
-    var draft by remember(value) { mutableFloatStateOf(value) }
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(label, style = MaterialTheme.typography.labelLarge)
-            Text(
-                valueLabel,
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        Slider(
-            value = draft,
-            onValueChange = { draft = snap(it) },
-            onValueChangeFinished = { onCommit(draft) },
-            valueRange = range,
-            steps = steps,
-        )
-    }
-}
 
 @Composable
 private fun ConfirmDialog(

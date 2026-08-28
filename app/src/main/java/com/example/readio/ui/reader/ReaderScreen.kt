@@ -33,7 +33,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.example.readio.domain.model.ReadingTheme
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -65,10 +64,8 @@ fun ReaderScreen(
         Sheet.Typography -> TypographySheet(
             fontSize = prefs.fontSize,
             chunkSize = prefs.chunkSize,
-            theme = prefs.readingTheme,
             onFontSize = viewModel::setFontSize,
             onChunkSize = viewModel::setChunkSize,
-            onTheme = viewModel::setTheme,
             onDismiss = { sheet = null },
         )
 
@@ -285,10 +282,8 @@ private fun PlayerBar(
 private fun TypographySheet(
     fontSize: Int,
     chunkSize: Int,
-    theme: ReadingTheme,
     onFontSize: (Int) -> Unit,
     onChunkSize: (Int) -> Unit,
-    onTheme: (ReadingTheme) -> Unit,
     onDismiss: () -> Unit,
 ) {
     ModalBottomSheet(onDismissRequest = onDismiss) {
@@ -298,17 +293,6 @@ private fun TypographySheet(
             }
             Stepper("每段字数", "约 $chunkSize", chunkSize > MIN_CHUNK, chunkSize < MAX_CHUNK) {
                 onChunkSize(chunkSize + it * CHUNK_STEP)
-            }
-
-            Label("主题", top = 20.dp)
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                ReadingTheme.entries.forEachIndexed { index, entry ->
-                    SegmentedButton(
-                        selected = theme == entry,
-                        onClick = { onTheme(entry) },
-                        shape = SegmentedButtonDefaults.itemShape(index, ReadingTheme.entries.size),
-                    ) { Text(entry.label) }
-                }
             }
         }
     }

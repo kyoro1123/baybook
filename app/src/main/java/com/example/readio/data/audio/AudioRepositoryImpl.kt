@@ -28,7 +28,7 @@ private const val SENTENCE_TIMEOUT_MS = 60_000L
 
 @Singleton
 class AudioRepositoryImpl @Inject constructor(
-    @ApplicationContext private val context: Context,
+    @param:ApplicationContext private val context: Context,
     private val systemTts: SystemTts,
     private val cache: AudioCache,
 ) : AudioRepository {

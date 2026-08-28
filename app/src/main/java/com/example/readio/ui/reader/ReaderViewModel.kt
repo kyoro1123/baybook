@@ -23,7 +23,6 @@ import com.example.readio.domain.model.Chapter
 import com.example.readio.domain.model.EpubBook
 import com.example.readio.domain.model.ReadingPosition
 import com.example.readio.domain.model.ReadingPreferences
-import com.example.readio.domain.model.ReadingTheme
 import com.example.readio.domain.model.VoiceSpec
 import com.example.readio.domain.reader.ReaderCommand
 import com.example.readio.domain.reader.ReaderEvent
@@ -95,7 +94,7 @@ data class ReaderUiState(
 @HiltViewModel
 class ReaderViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
-    @ApplicationContext private val context: Context,
+    @param:ApplicationContext private val context: Context,
     private val epubRepository: EpubRepository,
     private val progress: ProgressStore,
     private val settings: SettingsStore,
@@ -246,7 +245,6 @@ class ReaderViewModel @Inject constructor(
 
     fun setFontSize(size: Int) = edit { settings.setFontSize(size) }
     fun setChunkSize(size: Int) = edit { settings.setChunkSize(size) }
-    fun setTheme(theme: ReadingTheme) = edit { settings.setTheme(theme) }
     fun setSpeechRate(rate: Float) = edit { settings.setSpeechRate(rate) }
 
     private fun edit(block: suspend () -> Unit) { viewModelScope.launch { block() } }

@@ -25,7 +25,7 @@ import javax.inject.Singleton
  */
 @Singleton
 class SynthesisNotifier @Inject constructor(
-    @ApplicationContext private val context: Context,
+    @param:ApplicationContext private val context: Context,
 ) {
 
     fun chapterReady(bookTitle: String, chapterTitle: String) {

@@ -29,7 +29,7 @@ class EpubRepositoryImpl @Inject constructor(
     private val bookDao: BookDao,
     private val chapterIndexDao: ChapterIndexDao,
     private val epubParser: EpubParser,
-    @ApplicationContext private val context: Context
+    @param:ApplicationContext private val context: Context
 ) : EpubRepository {
 
     /**

@@ -19,7 +19,7 @@ import javax.inject.Singleton
  */
 @Singleton
 class AudioCache @Inject constructor(
-    @AudioRoot private val root: File,
+    @param:AudioRoot private val root: File,
 ) {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
