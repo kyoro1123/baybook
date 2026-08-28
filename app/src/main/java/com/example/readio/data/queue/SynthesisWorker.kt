@@ -96,7 +96,18 @@ class SynthesisWorker @AssistedInject constructor(
         }
         when (status.state) {
             JobState.DONE -> {
-                val voice = job.voice() ?: return fail(job, Codes.SRV_VOICE_MISSING)
+                val voice = job.voice() ?: return drop(job)
+
+                // One duration per sentence is the whole contract: the client derives
+                // every sentence boundary from them by prefix sum. A mismatch would not
+                // fail loudly later, it would just silently freeze the wheel on the
+                // first sentence for this chapter — so it is caught here instead.
+                val expected = epubRepository.chapterSentences(job.bookId, job.chapterId).size
+                if (status.durations.size != expected) {
+                    Log.w(TAG, "${job.chapterId}: ${status.durations.size} durations for $expected sentences")
+                    return fail(job, Codes.SRV_INTERNAL)
+                }
+
                 val dir = cache.chapterDir(voice.audioKey, job.chapterId)
                 val audio = File(dir, AUDIO_FILE)
                 api.downloadAudio(server, job.jobId, audio)
@@ -109,7 +120,7 @@ class SynthesisWorker @AssistedInject constructor(
                     ),
                 )
                 dao.delete(job.chapterId, job.audioKey)
-                notifier.chapterReady(bookTitle(job.bookId), chapterTitle(job.chapterId))
+                notifier.chapterReady(job.chapterId, bookTitle(job.bookId), chapterTitle(job.chapterId))
             }
 
             JobState.FAILED -> fail(job, status.failure ?: Codes.SRV_INTERNAL)
@@ -122,7 +133,7 @@ class SynthesisWorker @AssistedInject constructor(
     private suspend fun submitNextIfIdle(server: ServerConfig) {
         if (dao.inPhase(JobPhase.SUBMITTED.name).isNotEmpty()) return
         val next = dao.inPhase(JobPhase.QUEUED.name).firstOrNull() ?: return
-        val voice = next.voice() ?: return fail(next, Codes.SRV_VOICE_MISSING)
+        val voice = next.voice() ?: return drop(next)
         val sentences = epubRepository.chapterSentences(next.bookId, next.chapterId)
         if (sentences.isEmpty()) return fail(next, Codes.TTS_EMPTY_TEXT)
 
@@ -130,6 +141,13 @@ class SynthesisWorker @AssistedInject constructor(
         val now = System.currentTimeMillis()
         dao.upsert(next.copy(phase = JobPhase.SUBMITTED.name, submittedAt = now, updatedAt = now))
     }
+
+    /**
+     * Work nobody wants any more — the book moved to another voice, or the book is gone.
+     * Silently forgotten rather than reported: nothing failed, the reader changed their
+     * mind, and a notification saying otherwise would be a lie.
+     */
+    private suspend fun drop(job: SynthesisJobEntity) = dao.delete(job.chapterId, job.audioKey)
 
     /** Putting a chapter back in the queue, ready to be submitted again. */
     private suspend fun requeue(job: SynthesisJobEntity) {
@@ -145,7 +163,7 @@ class SynthesisWorker @AssistedInject constructor(
                 updatedAt = System.currentTimeMillis(),
             )
         )
-        notifier.chapterFailed(bookTitle(job.bookId), chapterTitle(job.chapterId), code)
+        notifier.chapterFailed(job.chapterId, bookTitle(job.bookId), chapterTitle(job.chapterId), code)
     }
 
     /**
@@ -162,7 +180,10 @@ class SynthesisWorker @AssistedInject constructor(
         return Result.success()
     }
 
-    /** The job records the voice it was made for; the book is only a convenience. */
+    /**
+     * The voice this job was made for, or null once the book has moved to a different
+     * one — which is a normal thing for a reader to do while a chapter is synthesising.
+     */
     private suspend fun SynthesisJobEntity.voice(): VoiceSpec? {
         val book = bookDao.getById(bookId) ?: return null
         return VoiceSpec(book.voiceId, Language.fromTag(book.language) ?: Language.ZH)

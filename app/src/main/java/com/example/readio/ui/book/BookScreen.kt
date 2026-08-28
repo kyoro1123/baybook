@@ -116,13 +116,24 @@ fun BookScreen(
                     onClick = { viewModel.setVoice("") },
                 )
             }
-            items(state.voices, key = { it.id }) { voice ->
+            items(state.voiceOptions, key = { it.id }) { voice ->
                 VoiceRow(
                     name = voice.displayName,
                     detail = "需要先缓存章节",
                     selected = state.book?.voiceId == voice.id,
                     onClick = { viewModel.setVoice(voice.id) },
                 )
+            }
+
+            if (!state.voicesReachable) {
+                item {
+                    Text(
+                        "连不上朗读服务器，暂时只能列出这本书正在用的音色。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                    )
+                }
             }
 
             if (state.canCache) {

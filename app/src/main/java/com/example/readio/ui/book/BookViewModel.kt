@@ -15,7 +15,6 @@ import com.example.readio.domain.model.EpubBook
 import com.example.readio.domain.model.Language
 import com.example.readio.domain.repository.EpubRepository
 import com.example.readio.domain.usecase.DeleteBookUseCase
-import com.example.readio.ui.error.describe
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -41,14 +40,27 @@ data class BookUiState(
     /** Index of the chapter "cache the next N" counts from. */
     val cacheFrom: Int = 0,
     val chapters: List<ChapterRow> = emptyList(),
-    /** Built-in first, then whatever the server offers. */
+    /** What the server reports. Empty away from home, which is not the same as none. */
     val voices: List<ClonedVoice> = emptyList(),
+    val voicesReachable: Boolean = true,
     val cacheCount: Int = DEFAULT_CACHE_AHEAD,
     /** Upper bound on the stepper: never more than is left to do. */
     val cacheCeiling: Int = 0,
     val notice: String? = null,
 ) {
     val canCache: Boolean get() = cacheCeiling > 0
+
+    /**
+     * The book keeps its voice whether or not the server can be reached, so the voice it
+     * is set to always has a row — otherwise an unreachable server looks like a book
+     * with nothing selected at all.
+     */
+    val voiceOptions: List<ClonedVoice>
+        get() {
+            val current = book?.voiceId.orEmpty()
+            if (current.isEmpty() || voices.any { it.id == current }) return voices
+            return voices + ClonedVoice(current, current)
+        }
 }
 
 const val DEFAULT_CACHE_AHEAD = 3
@@ -112,12 +124,24 @@ class BookViewModel @Inject constructor(
         }
     }
 
+    /**
+     * Re-read whenever the server address changes, so configuring one in settings and
+     * coming back here does not leave a list that is empty for no visible reason.
+     */
     private suspend fun loadVoices() {
-        val server = settings.server()
-        if (!server.isConfigured) return
-        runCatching { api.listVoices(server) }
-            .onSuccess { voices -> _uiState.update { it.copy(voices = voices) } }
-            .onFailure { e -> _uiState.update { it.copy(notice = e.describe().message) } }
+        settings.server.collect { server ->
+            if (!server.isConfigured) {
+                _uiState.update { it.copy(voices = emptyList(), voicesReachable = false) }
+                return@collect
+            }
+            runCatching { api.listVoices(server) }
+                .onSuccess { list ->
+                    _uiState.update { it.copy(voices = list, voicesReachable = true) }
+                }
+                .onFailure {
+                    _uiState.update { it.copy(voicesReachable = false) }
+                }
+        }
     }
 
     fun setLanguage(language: Language) {

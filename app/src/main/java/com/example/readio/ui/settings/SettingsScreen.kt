@@ -29,7 +29,8 @@ import com.example.readio.domain.model.TranslationMode
  * Global settings: the server, voices installed on it, how translation runs, and
  * storage. Anything about one book (its language and voice) lives on that book.
  *
- * Display and playback sliders sit here until the reader grows its own panel.
+ * Speed, type size and chunk size are not here: they are adjusted from the reader,
+ * where their effect is visible. The theme stays because the library uses it too.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -42,6 +43,12 @@ fun SettingsScreen(
     val reading by viewModel.reading.collectAsStateWithLifecycle()
     val voices by viewModel.voices.collectAsStateWithLifecycle()
     val clearing by viewModel.clearing.collectAsStateWithLifecycle()
+
+    // The list is what the screen is for; making the reader press refresh to see it
+    // reads as "my voices are gone".
+    LaunchedEffect(server.baseUrl, server.token) {
+        if (server.isConfigured) viewModel.fetchVoices()
+    }
 
     var confirmClear by remember { mutableStateOf(false) }
     var confirmDeleteVoice by remember { mutableStateOf<String?>(null) }

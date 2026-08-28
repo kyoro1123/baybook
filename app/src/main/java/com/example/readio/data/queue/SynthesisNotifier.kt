@@ -28,17 +28,17 @@ class SynthesisNotifier @Inject constructor(
     @param:ApplicationContext private val context: Context,
 ) {
 
-    fun chapterReady(bookTitle: String, chapterTitle: String) {
+    fun chapterReady(chapterId: String, bookTitle: String, chapterTitle: String) {
         notify(
-            id = chapterTitle.hashCode(),
+            id = chapterId.hashCode(),
             title = chapterTitle.ifBlank { "章节已就绪" },
             body = if (bookTitle.isBlank()) "可以离线收听了" else "《$bookTitle》· 可以离线收听了",
         )
     }
 
-    fun chapterFailed(bookTitle: String, chapterTitle: String, code: ErrorCode) {
+    fun chapterFailed(chapterId: String, bookTitle: String, chapterTitle: String, code: ErrorCode) {
         notify(
-            id = chapterTitle.hashCode(),
+            id = chapterId.hashCode(),
             title = chapterTitle.ifBlank { "合成失败" },
             body = code.describe().message,
         )
