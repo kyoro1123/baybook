@@ -28,19 +28,19 @@ class DeleteVoiceUseCase @Inject constructor(
     /** Ask before doing: the dialog states what will be lost. */
     suspend fun usage(voiceId: String): VoiceUsage {
         val books = epubRepository.booksUsingVoice(voiceId)
-        val bytes = books.map { it.voice }.distinct().sumOf { audioRepository.audioSize(it) }
+        val bytes = Language.entries.sumOf { audioRepository.audioSize(VoiceSpec(voiceId, it)) }
         return VoiceUsage(books.map { it.title }, bytes)
     }
 
     suspend operator fun invoke(voiceId: String) {
-        val books = epubRepository.booksUsingVoice(voiceId)
-        for (book in books) {
-            queue.cancelVoice(book.voice)
-            audioRepository.clearVoiceAudio(book.voice)
-            epubRepository.setVoice(book.id, "")
+        // A voice pairs with a language to form an audio key, and jobs or audio may exist
+        // under either pairing — the book list only says which are in use right now.
+        Language.entries.forEach {
+            val spec = VoiceSpec(voiceId, it)
+            queue.cancelVoice(spec)
+            audioRepository.clearVoiceAudio(spec)
         }
-        // Every language the voice could have been paired with leaves a directory.
-        Language.entries.forEach { audioRepository.clearVoiceAudio(VoiceSpec(voiceId, it)) }
+        epubRepository.booksUsingVoice(voiceId).forEach { epubRepository.setVoice(it.id, "") }
         api.deleteVoice(settings.server(), voiceId)
     }
 }

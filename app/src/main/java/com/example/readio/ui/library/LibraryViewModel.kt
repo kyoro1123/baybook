@@ -3,9 +3,9 @@ package com.example.readio.ui.library
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.readio.domain.model.EpubBook
+
 import com.example.readio.domain.repository.EpubRepository
-import com.example.readio.domain.usecase.DeleteBookUseCase
+
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -18,7 +18,7 @@ import javax.inject.Inject
 @HiltViewModel
 class LibraryViewModel @Inject constructor(
     private val epubRepository: EpubRepository,
-    private val deleteBook: DeleteBookUseCase,
+
 ) : ViewModel() {
 
     val books = epubRepository.observeBooks()
@@ -48,10 +48,6 @@ class LibraryViewModel @Inject constructor(
                 _importing.value = false
             }
         }
-    }
-
-    fun delete(book: EpubBook) {
-        viewModelScope.launch { deleteBook(book) }
     }
 
     fun clearError() { _error.value = null }

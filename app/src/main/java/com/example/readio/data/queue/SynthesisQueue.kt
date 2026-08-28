@@ -9,7 +9,9 @@ import com.example.readio.domain.error.ErrorCode
 import com.example.readio.domain.model.EpubBook
 import com.example.readio.domain.model.VoiceSpec
 import com.example.readio.domain.repository.EpubRepository
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -42,17 +44,34 @@ class SynthesisQueue @Inject constructor(
     private val epubRepository: EpubRepository,
 ) {
 
-    /** Live state of one chapter in one voice, for the chapter list and the player. */
-    fun state(chapterId: String, voice: VoiceSpec): Flow<ChapterCacheState> =
-        dao.observeAll().map { jobs ->
-            when {
-                cache.isReady(voice.audioKey, chapterId) -> ChapterCacheState.Ready
-                else -> jobs
-                    .firstOrNull { it.chapterId == chapterId && it.audioKey == voice.audioKey.value }
-                    ?.toState()
-                    ?: ChapterCacheState.Absent
+    /**
+     * Every chapter of one book, in one pass. The table is the trigger and the disk is
+     * the truth: a finished download deletes its row, which re-runs this and finds the
+     * audio, so nothing has to notify anything.
+     */
+    fun states(book: EpubBook): Flow<Map<String, ChapterCacheState>> {
+        val voice = book.voice
+        return dao.observeAll().map { jobs ->
+            val rows = jobs.filter { it.audioKey == voice.audioKey.value }.associateBy { it.chapterId }
+            book.chapters.associate { chapter ->
+                chapter.id to state(voice, chapter.id, rows[chapter.id])
             }
-        }
+        }.flowOn(Dispatchers.IO)
+    }
+
+    /** Live state of one chapter in one voice, for the player. */
+    fun state(chapterId: String, voice: VoiceSpec): Flow<ChapterCacheState> =
+        dao.observeAll()
+            .map { jobs ->
+                state(voice, chapterId, jobs.firstOrNull {
+                    it.chapterId == chapterId && it.audioKey == voice.audioKey.value
+                })
+            }
+            .flowOn(Dispatchers.IO)
+
+    private fun state(voice: VoiceSpec, chapterId: String, row: SynthesisJobEntity?): ChapterCacheState =
+        if (cache.isReady(voice.audioKey, chapterId)) ChapterCacheState.Ready
+        else row?.toState() ?: ChapterCacheState.Absent
 
     /**
      * Ensures the [count] chapters starting at [fromIndex] end up cached, and returns

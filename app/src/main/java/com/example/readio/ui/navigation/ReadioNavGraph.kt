@@ -7,6 +7,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.example.readio.ui.book.BookScreen
 import com.example.readio.ui.library.LibraryScreen
 import com.example.readio.ui.reader.ReaderScreen
 import com.example.readio.ui.settings.SettingsScreen
@@ -18,7 +19,8 @@ fun ReadioNavGraph(navController: NavHostController = rememberNavController()) {
         composable(Screen.Library.route) {
             LibraryScreen(
                 onBookOpen = { bookId -> navController.navigate(Screen.Reader.createRoute(bookId)) },
-                onSettingsOpen = { navController.navigate(Screen.Settings.route) }
+                onBookDetails = { bookId -> navController.navigate(Screen.Book.createRoute(bookId)) },
+                onSettingsOpen = { navController.navigate(Screen.Settings.route) },
             )
         }
 
@@ -32,9 +34,24 @@ fun ReadioNavGraph(navController: NavHostController = rememberNavController()) {
                     defaultValue = null
                 }
             )
-        ) {
+        ) { entry ->
+            val bookId = entry.arguments?.getString("bookId").orEmpty()
             ReaderScreen(
                 onBack = { navController.popBackStack() },
+                onBookDetails = { navController.navigate(Screen.Book.createRoute(bookId)) },
+            )
+        }
+
+        composable(
+            route = Screen.Book.route,
+            arguments = listOf(navArgument("bookId") { type = NavType.StringType }),
+        ) { entry ->
+            val bookId = entry.arguments?.getString("bookId").orEmpty()
+            BookScreen(
+                onBack = { navController.popBackStack() },
+                onRead = { chapterId ->
+                    navController.navigate(Screen.Reader.createRoute(bookId, chapterId))
+                },
             )
         }
 

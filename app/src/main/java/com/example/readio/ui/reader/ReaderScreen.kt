@@ -33,6 +33,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 @Composable
 fun ReaderScreen(
     onBack: () -> Unit,
+    onBookDetails: () -> Unit,
     viewModel: ReaderViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -77,7 +78,7 @@ fun ReaderScreen(
                     }
                 },
                 actions = {
-                    IconButton(onClick = {}) {
+                    IconButton(onClick = onBookDetails) {
                         Icon(Icons.AutoMirrored.Filled.List, contentDescription = "本书与章节")
                     }
                 }

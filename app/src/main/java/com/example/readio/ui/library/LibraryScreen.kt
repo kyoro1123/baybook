@@ -12,7 +12,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -35,6 +35,7 @@ import kotlinx.coroutines.withContext
 @Composable
 fun LibraryScreen(
     onBookOpen: (String) -> Unit,
+    onBookDetails: (String) -> Unit,
     onSettingsOpen: () -> Unit,
     viewModel: LibraryViewModel = hiltViewModel()
 ) {
@@ -95,7 +96,7 @@ fun LibraryScreen(
                     BookCard(
                         book        = book,
                         onClick     = { onBookOpen(book.id) },
-                        onDelete    = { viewModel.delete(book) }
+                        onDetails   = { onBookDetails(book.id) },
                     )
                 }
             }
@@ -107,26 +108,8 @@ fun LibraryScreen(
 private fun BookCard(
     book: EpubBook,
     onClick: () -> Unit,
-    onDelete: () -> Unit
+    onDetails: () -> Unit,
 ) {
-    var showDeleteDialog by remember { mutableStateOf(false) }
-
-    if (showDeleteDialog) {
-        AlertDialog(
-            onDismissRequest = { showDeleteDialog = false },
-            title = { Text("删除这本书？") },
-            text  = { Text("「${book.title}」将从书库中移除。") },
-            confirmButton = {
-                TextButton(onClick = { showDeleteDialog = false; onDelete() }) {
-                    Text("删除", color = MaterialTheme.colorScheme.error)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDeleteDialog = false }) { Text("取消") }
-            }
-        )
-    }
-
     Card(
         modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
         shape    = RoundedCornerShape(12.dp)
@@ -161,10 +144,11 @@ private fun BookCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )            }
 
-            IconButton(onClick = { showDeleteDialog = true }) {
+            // Everything about the book lives one tap away; the card itself just reads.
+            IconButton(onClick = onDetails) {
                 Icon(
-                    Icons.Default.Delete,
-                    contentDescription = "删除",
+                    Icons.Default.MoreHoriz,
+                    contentDescription = "本书详情",
                     tint               = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }

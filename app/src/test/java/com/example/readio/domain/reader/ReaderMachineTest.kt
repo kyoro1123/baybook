@@ -13,6 +13,13 @@ class ReaderMachineTest {
     // ── Ownership of position ─────────────────────────────────────────────────
 
     @Test
+    fun `an advance to the same sentence is not worth a write`() {
+        val (state, commands) = playing.on(ReaderEvent.PlaybackAdvanced(10))
+        assertEquals(10, state.sentence)
+        assertTrue("polling four times a second must not write four times", commands.isEmpty())
+    }
+
+    @Test
     fun `playback advance moves the reader and saves progress`() {
         val (state, commands) = playing.on(ReaderEvent.PlaybackAdvanced(11))
         assertEquals(11, state.sentence)

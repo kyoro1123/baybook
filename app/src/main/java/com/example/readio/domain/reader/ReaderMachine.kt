@@ -55,9 +55,13 @@ fun ReaderState.on(event: ReaderEvent): Transition = when (event) {
 
     // While a finger owns the position, the player's own advance is discarded. This
     // single branch is the whole of "ownership transfers on touch".
-    is ReaderEvent.PlaybackAdvanced ->
-        if (scrubbing) Transition(this)
-        else Transition(copy(sentence = event.sentence), listOf(ReaderCommand.SaveProgress(event.sentence)))
+    is ReaderEvent.PlaybackAdvanced -> when {
+        scrubbing -> Transition(this)
+        // A single-file chapter is polled several times a second; only a real change
+        // is worth a write.
+        event.sentence == sentence -> Transition(this)
+        else -> Transition(copy(sentence = event.sentence), listOf(ReaderCommand.SaveProgress(event.sentence)))
+    }
 
     // Reaching for the wheel is itself a request to stop and look.
     ReaderEvent.TouchDown ->

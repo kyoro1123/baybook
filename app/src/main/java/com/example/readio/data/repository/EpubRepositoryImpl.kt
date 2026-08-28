@@ -32,14 +32,12 @@ class EpubRepositoryImpl @Inject constructor(
     @ApplicationContext private val context: Context
 ) : EpubRepository {
 
-    private class Parsed(val text: ChapterText)
-
     /**
      * Keyed by chapter alone, deliberately not by chunk size: grouping is derived, so
      * changing the chunk size regroups in memory instead of re-parsing the EPUB.
      */
-    private val cache = object : LinkedHashMap<String, Parsed>(4, 0.75f, true) {
-        override fun removeEldestEntry(eldest: Map.Entry<String, Parsed>) = size > 3
+    private val cache = object : LinkedHashMap<String, ChapterText>(4, 0.75f, true) {
+        override fun removeEldestEntry(eldest: Map.Entry<String, ChapterText>) = size > 3
     }
 
     override fun observeBooks(): Flow<List<EpubBook>> =
@@ -118,33 +116,33 @@ class EpubRepositoryImpl @Inject constructor(
     override suspend fun loadChapter(bookId: String, chapterId: String, chunkSize: Int): Chapter =
         withContext(Dispatchers.IO) {
             val entity = chapterIndexDao.getById(chapterId) ?: error("找不到章节 $chapterId")
-            val parsed = synchronized(cache) { cache[chapterId] }
-                ?: parse(bookId, entity.href).also { synchronized(cache) { cache[chapterId] = it } }
-
+            val text = parsed(bookId, chapterId, entity.href)
             Chapter(
                 id = chapterId,
                 bookId = bookId,
                 title = entity.title,
                 indexInBook = entity.indexInBook,
-                text = parsed.text,
-                grouping = parsed.text.group(chunkSize),
+                text = text,
+                grouping = text.group(chunkSize),
             )
         }
 
     override suspend fun chapterSentences(bookId: String, chapterId: String): List<String> =
         withContext(Dispatchers.IO) {
             val entity = chapterIndexDao.getById(chapterId) ?: return@withContext emptyList()
-            val parsed = synchronized(cache) { cache[chapterId] }
-                ?: parse(bookId, entity.href).also { synchronized(cache) { cache[chapterId] = it } }
-            parsed.text.sentences()
+            parsed(bookId, chapterId, entity.href).sentences()
         }
 
-    private fun parse(bookId: String, href: String): Parsed {
+    private fun parsed(bookId: String, chapterId: String, href: String): ChapterText =
+        synchronized(cache) { cache[chapterId] }
+            ?: parse(bookId, href).also { synchronized(cache) { cache[chapterId] = it } }
+
+    private fun parse(bookId: String, href: String): ChapterText {
         val raw = epubParser.parseChapterTexts(epubFileFor(bookId), href)
         // Drop paragraphs with nothing speakable (bare URLs, stray brackets) once, here,
         // so every sentence downstream is both displayable and synthesisable.
         val paragraphs = raw.filter { cleanForTts(it).isNotBlank() }
-        return Parsed(ChapterText.of(paragraphs))
+        return ChapterText.of(paragraphs)
     }
 
     private fun saveCover(bookId: String, cover: EpubParser.Cover): String {
