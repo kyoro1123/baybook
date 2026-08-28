@@ -35,6 +35,9 @@ sealed interface ReaderEvent {
     data class LongPress(val chunk: Int) : ReaderEvent
     data object ChapterEnded : ReaderEvent
 
+    /** The sleep timer ran out. */
+    data object SleepReached : ReaderEvent
+
     /** [autoPlay] carries listening across a chapter boundary. */
     data class ChapterLoaded(val sentence: Int, val autoPlay: Boolean = false) : ReaderEvent
 }
@@ -100,6 +103,9 @@ fun ReaderState.on(event: ReaderEvent): Transition = when (event) {
     )
 
     ReaderEvent.ChapterEnded -> Transition(copy(playing = false), listOf(ReaderCommand.NextChapter))
+
+    // Stopping, not seeking: the position stays where the listener fell asleep.
+    ReaderEvent.SleepReached -> Transition(copy(playing = false), listOf(ReaderCommand.Pause))
 
     // A fresh chapter is a fresh state; loading is what issues the audio, so there is
     // no Play command to give — `playing` is the instruction the loader reads.

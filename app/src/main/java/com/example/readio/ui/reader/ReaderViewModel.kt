@@ -23,6 +23,7 @@ import com.example.readio.domain.model.Chapter
 import com.example.readio.domain.model.EpubBook
 import com.example.readio.domain.model.ReadingPosition
 import com.example.readio.domain.model.ReadingPreferences
+import com.example.readio.domain.model.ReadingTheme
 import com.example.readio.domain.model.VoiceSpec
 import com.example.readio.domain.reader.ReaderCommand
 import com.example.readio.domain.reader.ReaderEvent
@@ -52,6 +53,15 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import java.io.File
 import javax.inject.Inject
 import kotlin.coroutines.resume
+
+/** What "读到这里就别念了" can mean: a span of minutes, or the end of what you are on. */
+enum class SleepOption(val label: String, val minutes: Int?) {
+    OFF("关闭", null),
+    M15("15 分钟", 15),
+    M30("30 分钟", 30),
+    M60("60 分钟", 60),
+    CHAPTER("本章结束", null),
+}
 
 data class TranslationState(
     val source: String,
@@ -100,6 +110,12 @@ class ReaderViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(ReaderUiState())
     val uiState = _uiState.asStateFlow()
 
+    private val _sleep = MutableStateFlow(SleepOption.OFF)
+    val sleep = _sleep.asStateFlow()
+
+    val speechRate = settings.speechRate
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 1f)
+
     val readingPrefs = settings.reading
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ReadingPreferences())
 
@@ -116,6 +132,7 @@ class ReaderViewModel @Inject constructor(
     private var audioJob: Job? = null
     private var trackJob: Job? = null
     private var translateJob: Job? = null
+    private var sleepJob: Job? = null
 
     private lateinit var player: MediaController
 
@@ -199,8 +216,12 @@ class ReaderViewModel @Inject constructor(
         moveChapter(chapter.indexInBook + 1, autoPlay = _uiState.value.reader.playing)
     }
 
-    /** Running out of chapter is not a reason to stop listening. */
+    /** Running out of chapter is not a reason to stop listening — unless asked to be. */
     private fun advance() {
+        if (_sleep.value == SleepOption.CHAPTER) {
+            _sleep.value = SleepOption.OFF
+            return
+        }
         val chapter = _uiState.value.chapter ?: return
         moveChapter(chapter.indexInBook + 1, autoPlay = true)
     }
@@ -218,6 +239,30 @@ class ReaderViewModel @Inject constructor(
                 it.copy(notice = if (added > 0) "已加入队列 · $added 章" else "没有需要缓存的章节")
             }
             SynthesisWorker.checkNow(context)
+        }
+    }
+
+    // ── Preferences reachable from the player ─────────────────────────────────
+
+    fun setFontSize(size: Int) = edit { settings.setFontSize(size) }
+    fun setChunkSize(size: Int) = edit { settings.setChunkSize(size) }
+    fun setTheme(theme: ReadingTheme) = edit { settings.setTheme(theme) }
+    fun setSpeechRate(rate: Float) = edit { settings.setSpeechRate(rate) }
+
+    private fun edit(block: suspend () -> Unit) { viewModelScope.launch { block() } }
+
+    /**
+     * The timer lives with the reading screen, so leaving it cancels the countdown.
+     * That matches what it is for: a decision made while listening, in the moment.
+     */
+    fun setSleepTimer(option: SleepOption) {
+        sleepJob?.cancel()
+        _sleep.value = option
+        val minutes = option.minutes ?: return
+        sleepJob = viewModelScope.launch {
+            delay(minutes * 60_000L)
+            _sleep.value = SleepOption.OFF
+            send(ReaderEvent.SleepReached)
         }
     }
 
@@ -465,6 +510,7 @@ class ReaderViewModel @Inject constructor(
         audioJob?.cancel()
         trackJob?.cancel()
         translateJob?.cancel()
+        sleepJob?.cancel()
         if (::player.isInitialized) {
             player.stop()
             player.clearMediaItems()
