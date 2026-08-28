@@ -1,24 +1,29 @@
-# Add project specific ProGuard rules here.
-# You can control the set of applied configuration files using the
-# proguardFiles setting in build.gradle.
-#
-# For more details, see
-#   http://developer.android.com/guide/developing/tools/proguard.html
-
-# If your project uses WebView with JS, uncomment the following
-# and specify the fully qualified class name to the JavaScript interface
-# class:
-#-keepclassmembers class fqcn.of.javascript.interface.for.webview {
-#   public *;
-#}
-
-# Uncomment this to preserve the line number information for
-# debugging stack traces.
-#-keepattributes SourceFile,LineNumberTable
-
-# If you keep the line number information, uncomment this to
-# hide the original source file name.
-#-renamesourcefileattribute SourceFile
 # Jsoup reaches for a few classes reflectively while selecting nodes.
 -keep class org.jsoup.** { *; }
 -dontwarn org.jsoup.**
+
+# Enum names are persisted — themes and translation mode in DataStore, job phase in the
+# synthesis table — and are read back with valueOf. Renaming them would make a release
+# build unable to read what a previous run wrote.
+-keepclassmembers enum com.example.readio.** { *; }
+
+# WorkManager stores the worker's class name as a string and instantiates it by name,
+# which R8 cannot see as a use.
+-keep class com.example.readio.data.queue.SynthesisWorker { *; }
+
+# kotlinx.serialization keeps each generated serializer on the class's companion; the
+# link from the class to it is not visible to R8.
+-if @kotlinx.serialization.Serializable class **
+-keepclassmembers class <1> {
+    static <1>$Companion Companion;
+}
+-if @kotlinx.serialization.Serializable class ** {
+    static **$* *;
+}
+-keepclassmembers class <2>$<3> {
+    kotlinx.serialization.KSerializer serializer(...);
+}
+-if @kotlinx.serialization.Serializable class **
+-keepclassmembers class <1> {
+    public static **$* Companion;
+}
