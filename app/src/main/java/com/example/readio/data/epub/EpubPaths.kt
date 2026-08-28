@@ -25,9 +25,6 @@ object EpubPaths {
         return parts.joinToString("/")
     }
 
-    /** The file name a TOC entry points at, for matching against the spine. */
-    fun fileName(href: String): String =
-        percentDecode(href.substringBefore('#')).substringAfterLast('/')
 
     /**
      * Percent-decoding only.

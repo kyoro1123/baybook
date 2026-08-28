@@ -146,7 +146,7 @@ class EpubParser @Inject constructor() {
         val chapters = spine.mapIndexedNotNull { index, idref ->
             val href = manifest[idref] ?: return@mapIndexedNotNull null
             val hrefInZip = EpubPaths.resolve(opfDir, href)
-            val title = titles[EpubPaths.fileName(href)]
+            val title = titles[hrefInZip]
                 ?: firstLine(zip, hrefInZip)
                 ?: "第 ${index + 1} 章"
             ChapterMeta(idref, title, hrefInZip, index)
@@ -167,8 +167,12 @@ class EpubParser @Inject constructor() {
      */
     private fun cover(zip: ZipFile, opf: Document, opfDir: String): Cover? {
         val href = opf.selectFirst("manifest > item[properties~=cover-image]")?.attr("href")
+            // Looked up by attribute rather than a CSS id selector: EPUB ids are XML
+            // names and may contain a dot, which a selector would read as a class.
             ?: opf.selectFirst("metadata > meta[name=cover]")?.attr("content")
-                ?.let { id -> opf.selectFirst("manifest > item[id=$id]")?.attr("href") }
+            // Looked up by attribute rather than a CSS id selector: EPUB ids are XML
+            // names and may contain a dot, which a selector would read as a class.
+                ?.let { id -> opf.select("manifest > item").firstOrNull { it.attr("id") == id }?.attr("href") }
             ?: return null
         val entry = zip.getEntry(EpubPaths.resolve(opfDir, href)) ?: return null
         val bytes = zip.getInputStream(entry).use { it.readBytes() }
@@ -180,12 +184,16 @@ class EpubParser @Inject constructor() {
 
     /** EPUB 3 navigation document: the manifest item carrying `properties="nav"`. */
     private fun navTitles(zip: ZipFile, opf: Document, opfDir: String): Map<String, String> {
+        // Titles are keyed by the zip path they resolve to, not by file name: two
+        // chapters in different directories may well share one.
         val href = opf.selectFirst("manifest > item[properties~=nav]")?.attr("href")
             ?: return emptyMap()
-        val doc = parseXhtml(zip, EpubPaths.resolve(opfDir, href)) ?: return emptyMap()
+        val navPath = EpubPaths.resolve(opfDir, href)
+        val doc = parseXhtml(zip, navPath) ?: return emptyMap()
+        val navDir = navPath.substringBeforeLast('/', "")
         val toc = doc.selectFirst("nav[epub|type~=toc]") ?: doc.selectFirst("nav") ?: return emptyMap()
         return toc.select("a[href]")
-            .associate { EpubPaths.fileName(it.attr("href")) to it.text() }
+            .associate { EpubPaths.resolve(navDir, it.attr("href")) to it.text() }
             .filterValues { it.isNotBlank() }
     }
 
@@ -194,11 +202,13 @@ class EpubParser @Inject constructor() {
         val href = opf.selectFirst("manifest > item[media-type=application/x-dtbncx+xml]")?.attr("href")
             ?: opf.select("manifest > item").firstOrNull { it.attr("href").endsWith(".ncx") }?.attr("href")
             ?: return emptyMap()
-        val entry = zip.getEntry(EpubPaths.resolve(opfDir, href)) ?: return emptyMap()
+        val ncxPath = EpubPaths.resolve(opfDir, href)
+        val entry = zip.getEntry(ncxPath) ?: return emptyMap()
+        val ncxDir = ncxPath.substringBeforeLast('/', "")
         val doc = zip.getInputStream(entry).use { Jsoup.parse(it, null, "", Parser.xmlParser()) }
         return doc.select("navPoint").associate { point ->
             val src = point.selectFirst("content")?.attr("src").orEmpty()
-            EpubPaths.fileName(src) to (point.selectFirst("navLabel > text")?.text().orEmpty())
+            EpubPaths.resolve(ncxDir, src) to (point.selectFirst("navLabel > text")?.text().orEmpty())
         }.filterValues { it.isNotBlank() }
     }
 

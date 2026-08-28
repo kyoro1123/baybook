@@ -53,8 +53,9 @@ class EpubPathsTest {
     }
 
     @Test
-    fun `file name strips directories and fragments`() {
-        assertEquals("ch1.xhtml", EpubPaths.fileName("Text/ch1.xhtml#a"))
-        assertEquals("chapter 1.xhtml", EpubPaths.fileName("Text/chapter%201.xhtml"))
+    fun `a toc href resolves against the toc document, not the package document`() {
+        // The nav doc lives in Text/, so its "ch1.xhtml" is Text/ch1.xhtml — matching
+        // by file name alone would confuse two chapters that share one.
+        assertEquals("OEBPS/Text/ch1.xhtml", EpubPaths.resolve("OEBPS/Text", "ch1.xhtml#part2"))
     }
 }
