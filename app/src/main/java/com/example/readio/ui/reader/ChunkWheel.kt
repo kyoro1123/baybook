@@ -23,7 +23,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -42,7 +44,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.TextUnit
-import androidx.compose.ui.unit.Velocity
+
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.abs
@@ -76,21 +78,23 @@ fun ChunkWheel(
     if (chunkCount == 0) return
 
     val view = LocalView.current
-    val listState = rememberLazyListState(initialFirstVisibleItemIndex = maxOf(0, chunk - 1))
+    val listState = rememberLazyListState(initialFirstVisibleItemIndex = chunk)
     val snapBehavior = rememberSnapFlingBehavior(listState)
 
-    // UserInput fires for touch only, never for animateScrollToItem, so a scroll driven
-    // by playback can never be mistaken for the reader taking over.
+    // Ownership, in one boolean: on for a physical drag, off when the wheel comes to
+    // rest. A scroll the app started itself never sets it, so playback moving the wheel
+    // can never be mistaken for the reader taking over.
+    var dragging by remember { mutableStateOf(false) }
+
+    // UserInput fires for touch only, never for animateScrollToItem.
     val touch = remember(onTouchDown) {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                if (source == NestedScrollSource.UserInput) onTouchDown()
+                if (source == NestedScrollSource.UserInput && !dragging) {
+                    dragging = true
+                    onTouchDown()
+                }
                 return Offset.Zero
-            }
-
-            override suspend fun onPreFling(available: Velocity): Velocity {
-                if (available.y != 0f) onTouchDown()
-                return Velocity.Zero
             }
         }
     }
@@ -103,24 +107,31 @@ fun ChunkWheel(
         }
     }
 
-    // While the finger is down the centre item is the position; when it lifts, that is
-    // where playback resumes.
+    // Handing back happens on the transition to rest, not on a change of index — a drag
+    // that ends where it began must still return ownership, or the wheel would keep
+    // silently discarding the player's advances for the rest of the chapter.
     LaunchedEffect(listState) {
-        snapshotFlow { listState.isScrollInProgress to centre }.collect { (scrolling, index) ->
-            if (scrolling) onScrolledTo(index) else if (index != chunk) onTouchUp()
+        snapshotFlow { listState.isScrollInProgress }.collect { scrolling ->
+            if (!scrolling && dragging) {
+                dragging = false
+                onTouchUp()
+            }
         }
     }
 
-    LaunchedEffect(chunk) {
-        if (!listState.isScrollInProgress) listState.animateScrollToItem(chunk)
+    // The wheel reports its centre only while it owns the position, and the tick is
+    // part of that: haptics during playback would buzz once per chunk, unasked.
+    LaunchedEffect(listState) {
+        snapshotFlow { centre }.collect { index ->
+            if (!dragging) return@collect
+            onScrolledTo(index)
+            view.performHapticFeedback(TICK)
+        }
     }
 
-    LaunchedEffect(Unit) {
-        snapshotFlow { centre }.collect {
-            val constant = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
-                HapticFeedbackConstants.SEGMENT_TICK else HapticFeedbackConstants.CLOCK_TICK
-            view.performHapticFeedback(constant)
-        }
+    // Playback owns the wheel whenever a finger does not.
+    LaunchedEffect(chunk, dragging) {
+        if (!dragging && centre != chunk) listState.animateScrollToItem(chunk)
     }
 
     val surface = MaterialTheme.colorScheme.surface
@@ -220,6 +231,11 @@ fun ChunkWheel(
 
 /** Fixed rather than adjustable: one slider fewer, and 1.6 reads well at every size. */
 private const val LINE_HEIGHT = 1.6f
+
+/** SEGMENT_TICK is the picker detent; CLOCK_TICK is its pre-Q equivalent. */
+private val TICK: Int
+    get() = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
+        HapticFeedbackConstants.SEGMENT_TICK else HapticFeedbackConstants.CLOCK_TICK
 
 /** Justification suits CJK; for Latin it opens rivers, so start-align instead. */
 private fun alignmentFor(text: String): TextAlign =

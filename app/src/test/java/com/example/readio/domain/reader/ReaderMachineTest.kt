@@ -114,24 +114,60 @@ class ReaderMachineTest {
         assertTrue(commands.isEmpty())
     }
 
+    // ── Buttons that move the position ────────────────────────────────────────
+
+    @Test
+    fun `a jump seeks and saves without touching playback`() {
+        val (state, commands) = playing.on(ReaderEvent.Jump(0))
+        assertEquals(0, state.sentence)
+        assertTrue("a button press is not a reason to stop listening", state.playing)
+        assertEquals(listOf(ReaderCommand.SeekTo(0), ReaderCommand.SaveProgress(0)), commands)
+    }
+
+    @Test
+    fun `a jump never moves the position out from under a finger`() {
+        val scrubbing = playing.on(ReaderEvent.TouchDown).state
+        val (state, commands) = scrubbing.on(ReaderEvent.Jump(0))
+        assertEquals(scrubbing.sentence, state.sentence)
+        assertTrue(commands.isEmpty())
+    }
+
+    // ── Chapter boundaries ────────────────────────────────────────────────────
+
+    @Test
+    fun `listening carries across a chapter boundary`() {
+        val ended = playing.on(ReaderEvent.ChapterEnded)
+        assertEquals(listOf(ReaderCommand.NextChapter), ended.commands)
+        // Loading is what issues the audio; `playing` is the instruction it reads.
+        assertTrue(ended.state.on(ReaderEvent.ChapterLoaded(0, autoPlay = true)).state.playing)
+    }
+
+    @Test
+    fun `opening a chapter by hand starts paused at the saved sentence`() {
+        val (state, commands) = playing.on(ReaderEvent.ChapterLoaded(7))
+        assertEquals(7, state.sentence)
+        assertFalse(state.playing)
+        assertFalse(state.scrubbing)
+        assertTrue(commands.isEmpty())
+    }
+
     // ── Invariant ─────────────────────────────────────────────────────────────
 
     @Test
-    fun `nothing but a finger or the player ever moves the position`() {
-        val movers = listOf(
-            ReaderEvent.PlaybackAdvanced(1),
-            ReaderEvent.Scrolled(1),
-            ReaderEvent.ChapterLoaded(1),
-        )
-        val nonMovers = listOf(
+    fun `only a finger, the player or a button ever moves the position`() {
+        val scrubbing = paused.on(ReaderEvent.TouchDown).state
+        assertEquals(1, paused.on(ReaderEvent.PlaybackAdvanced(1)).state.sentence)
+        assertEquals(1, scrubbing.on(ReaderEvent.Scrolled(1)).state.sentence)
+        assertEquals(1, paused.on(ReaderEvent.Jump(1)).state.sentence)
+        assertEquals(1, paused.on(ReaderEvent.ChapterLoaded(1)).state.sentence)
+
+        listOf(
             ReaderEvent.TouchDown,
             ReaderEvent.TouchUp,
             ReaderEvent.PlayPause,
             ReaderEvent.LongPress(0),
             ReaderEvent.ChapterEnded,
-        )
-        movers.forEach { assertTrue("$it should be able to move", true) }
-        nonMovers.forEach {
+        ).forEach {
             assertEquals("$it must not move the position", 10, paused.on(it).state.sentence)
         }
     }

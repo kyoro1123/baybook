@@ -28,10 +28,15 @@ sealed interface ReaderEvent {
     data class Scrolled(val sentence: Int) : ReaderEvent
     data object TouchUp : ReaderEvent
 
+    /** A control moved the position — ⏮ back to the top, say. Not a finger. */
+    data class Jump(val sentence: Int) : ReaderEvent
+
     data object PlayPause : ReaderEvent
     data class LongPress(val chunk: Int) : ReaderEvent
     data object ChapterEnded : ReaderEvent
-    data class ChapterLoaded(val sentence: Int) : ReaderEvent
+
+    /** [autoPlay] carries listening across a chapter boundary. */
+    data class ChapterLoaded(val sentence: Int, val autoPlay: Boolean = false) : ReaderEvent
 }
 
 sealed interface ReaderCommand {
@@ -66,6 +71,15 @@ fun ReaderState.on(event: ReaderEvent): Transition = when (event) {
         listOf(ReaderCommand.SeekTo(sentence), ReaderCommand.SaveProgress(sentence)),
     )
 
+    // A button may move the position, but never out from under a finger, and never
+    // changes whether audio is running: ⏮ while listening keeps listening.
+    is ReaderEvent.Jump ->
+        if (scrubbing) Transition(this)
+        else Transition(
+            copy(sentence = event.sentence),
+            listOf(ReaderCommand.SeekTo(event.sentence), ReaderCommand.SaveProgress(event.sentence)),
+        )
+
     ReaderEvent.PlayPause ->
         if (playing) {
             Transition(copy(playing = false), listOf(ReaderCommand.Pause))
@@ -83,6 +97,8 @@ fun ReaderState.on(event: ReaderEvent): Transition = when (event) {
 
     ReaderEvent.ChapterEnded -> Transition(copy(playing = false), listOf(ReaderCommand.NextChapter))
 
+    // A fresh chapter is a fresh state; loading is what issues the audio, so there is
+    // no Play command to give — `playing` is the instruction the loader reads.
     is ReaderEvent.ChapterLoaded ->
-        Transition(ReaderState(sentence = event.sentence, playing = false, scrubbing = false))
+        Transition(ReaderState(sentence = event.sentence, playing = event.autoPlay))
 }

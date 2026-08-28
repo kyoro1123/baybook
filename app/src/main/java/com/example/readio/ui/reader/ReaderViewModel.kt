@@ -109,6 +109,10 @@ class ReaderViewModel @Inject constructor(
     private var playlistOffset = 0
     private var perSentence = true
 
+    /** False while on-device synthesis is still appending to the playlist. */
+    private var audioComplete = true
+    private var drained = false
+
     private var audioJob: Job? = null
     private var trackJob: Job? = null
     private var translateJob: Job? = null
@@ -126,10 +130,11 @@ class ReaderViewModel @Inject constructor(
         }
 
         override fun onPlaybackStateChanged(state: Int) {
-            if (state == Player.STATE_ENDED) {
-                trackJob?.cancel()
-                send(ReaderEvent.ChapterEnded)
-            }
+            if (state != Player.STATE_ENDED) return
+            trackJob?.cancel()
+            // On-device synthesis feeds the playlist as it goes, so running dry is not
+            // the end of the chapter — only the end of what has been made so far.
+            if (audioComplete) send(ReaderEvent.ChapterEnded) else drained = true
         }
 
         override fun onPlayerError(error: PlaybackException) {
@@ -183,15 +188,21 @@ class ReaderViewModel @Inject constructor(
     fun onPrevious() {
         val chapter = _uiState.value.chapter ?: return
         if (_uiState.value.reader.sentence > NEAR_START_SENTENCES) {
-            send(ReaderEvent.Scrolled(0)); send(ReaderEvent.TouchUp)
+            send(ReaderEvent.Jump(0))
         } else {
-            moveChapter(chapter.indexInBook - 1)
+            moveChapter(chapter.indexInBook - 1, autoPlay = _uiState.value.reader.playing)
         }
     }
 
     fun onNext() {
         val chapter = _uiState.value.chapter ?: return
-        moveChapter(chapter.indexInBook + 1)
+        moveChapter(chapter.indexInBook + 1, autoPlay = _uiState.value.reader.playing)
+    }
+
+    /** Running out of chapter is not a reason to stop listening. */
+    private fun advance() {
+        val chapter = _uiState.value.chapter ?: return
+        moveChapter(chapter.indexInBook + 1, autoPlay = true)
     }
 
     /**
@@ -216,6 +227,9 @@ class ReaderViewModel @Inject constructor(
     fun dismissError() = _uiState.update { it.copy(error = null) }
 
     private fun send(event: ReaderEvent) {
+        // Events can arrive from the UI before the media session connection completes;
+        // the reader is still showing its spinner then, so dropping them is safe.
+        if (!::player.isInitialized) return
         val (next, commands) = _uiState.value.reader.on(event)
         _uiState.update { it.copy(reader = next) }
         commands.forEach(::run)
@@ -229,7 +243,7 @@ class ReaderViewModel @Inject constructor(
         is ReaderCommand.SeekTo -> seekTo(command.sentence)
         is ReaderCommand.Translate -> translate(command.chunk)
         is ReaderCommand.SaveProgress -> saveProgress(command.sentence)
-        ReaderCommand.NextChapter -> onNext()
+        ReaderCommand.NextChapter -> advance()
     }
 
     private fun seekTo(sentence: Int) {
@@ -262,6 +276,8 @@ class ReaderViewModel @Inject constructor(
         audioJob?.cancel()
         player.stop()
         player.clearMediaItems()
+        audioComplete = false
+        drained = false
         _uiState.update { it.copy(synthesising = true) }
 
         audioJob = viewModelScope.launch {
@@ -276,6 +292,14 @@ class ReaderViewModel @Inject constructor(
                         val item = mediaItem(state.file, metadata)
                         if (started) {
                             player.addMediaItem(item)
+                            // The player can outrun on-device synthesis and stop at the end
+                            // of what exists so far. Landing on the new item revives it.
+                            if (drained) {
+                                drained = false
+                                player.seekTo(player.mediaItemCount - 1, 0L)
+                                player.prepare()
+                                if (_uiState.value.reader.playing) player.play()
+                            }
                         } else {
                             pending += item
                             if (pending.size >= BUFFER_SENTENCES) {
@@ -310,14 +334,19 @@ class ReaderViewModel @Inject constructor(
                             player.prepare()
                             if (_uiState.value.reader.playing) player.play()
                         }
+                        audioComplete = true
                         _uiState.update { it.copy(synthesising = false, needsCaching = false) }
                     }
 
-                    ChapterAudioState.NotCached ->
+                    ChapterAudioState.NotCached -> {
+                        audioComplete = true
                         _uiState.update { it.copy(synthesising = false, needsCaching = true) }
+                    }
 
-                    is ChapterAudioState.Error ->
+                    is ChapterAudioState.Error -> {
+                        audioComplete = true
                         _uiState.update { it.copy(synthesising = false, error = state.message) }
+                    }
                 }
             }
         }
@@ -337,13 +366,13 @@ class ReaderViewModel @Inject constructor(
 
     // ── Chapters ──────────────────────────────────────────────────────────────
 
-    private fun moveChapter(index: Int) {
+    private fun moveChapter(index: Int, autoPlay: Boolean) {
         val chapters = book?.chapters ?: return
         val target = chapters.getOrNull(index) ?: return
-        viewModelScope.launch { loadChapter(target.id) }
+        viewModelScope.launch { loadChapter(target.id, autoPlay) }
     }
 
-    private suspend fun loadChapter(chapterId: String) {
+    private suspend fun loadChapter(chapterId: String, autoPlay: Boolean = false) {
         audioJob?.cancel()
         trackJob?.cancel()
         if (::player.isInitialized) {
@@ -359,6 +388,9 @@ class ReaderViewModel @Inject constructor(
             .onSuccess { chapter ->
                 val at = progress.positionIn(bookId, chapterId)
                     .coerceIn(0, (chapter.text.sentenceCount - 1).coerceAtLeast(0))
+                // The position is set before the chapter is published, so the wheel is
+                // composed already centred instead of scrolling there from the top.
+                send(ReaderEvent.ChapterLoaded(at, autoPlay))
                 _uiState.update {
                     it.copy(
                         bookTitle = book?.title.orEmpty(),
@@ -368,7 +400,6 @@ class ReaderViewModel @Inject constructor(
                         needsCaching = false,
                     )
                 }
-                send(ReaderEvent.ChapterLoaded(at))
                 progress.markChapterOpened(bookId, chapterId)
                 if (!audioRepository.isPlayable(chapterId, voice)) {
                     _uiState.update { it.copy(needsCaching = true) }
