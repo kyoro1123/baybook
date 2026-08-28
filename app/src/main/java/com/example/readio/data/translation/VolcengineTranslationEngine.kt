@@ -1,101 +1,112 @@
 package com.example.readio.data.translation
 
-import android.util.Log
 import com.example.readio.data.repository.SettingsStore
+import com.example.readio.domain.error.Codes
+import com.example.readio.domain.error.ReadioException
+import com.example.readio.domain.model.Language
 import com.example.readio.domain.translation.TranslationEngine
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import org.json.JSONArray
-import org.json.JSONObject
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.IOException
-import java.net.HttpURLConnection
-import java.net.URL
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
 
-private const val TAG = "VolcTranslation"
-
-// 机器翻译大模型 v3 API
-// 文档: https://www.volcengine.com/docs/6561/XXX
-private const val TRANSLATE_URL = "https://openspeech.bytedance.com/api/v3/machine_translation/matx_translate"
-private const val RESOURCE_ID   = "volc.speech.mt"
-private const val SUCCESS_CODE  = 20000000
-
 /**
- * Cloud translation via Volcengine 机器翻译大模型 v3 API.
+ * Volcengine 机器翻译大模型 v3, over the same client as everything else.
  *
- * Uses the same [AppId] + [AccessKey] credentials as the TTS service — no extra configuration.
- * Reuses ISO 639-1 language codes (zh, en, ja, ko, …) matching [TranslationLanguage].
+ * That matters more than it looks: this used to open its own connection with no
+ * timeouts, so a translation started on a bad network never came back and the card
+ * said "翻译中…" forever. The shared client gives up in five seconds.
  *
- * If credentials are missing or empty this engine returns null immediately,
- * allowing [SmartTranslationEngine] to fall back to ML Kit.
- *
- * API limits: max 16 texts/request, max 1024 tokens/text.
- * A typical reading chunk (~150 CJK chars) is well within limits.
+ * Credentials are the reader's own; without them this engine declines and the
+ * on-device model takes over.
  */
 @Singleton
 class VolcengineTranslationEngine @Inject constructor(
-    private val settingsRepository: SettingsStore
+    private val http: OkHttpClient,
+    private val json: Json,
+    private val settings: SettingsStore,
 ) : TranslationEngine {
 
-    /**
-     * Translate [text] to [targetLang] via the Volcengine matx API.
-     * Returns null (without throwing) if credentials are absent or the API is unavailable.
-     */
-    override suspend fun translate(text: String, targetLang: String, sourceLang: String?): String? =
+    override suspend fun translate(text: String, from: Language, to: Language): String? =
         withContext(Dispatchers.IO) {
-            val config = settingsRepository.translation()
-            val appId     = config.appId.trim()
-            val accessKey = config.accessKey.trim()
-            if (appId.isEmpty() || accessKey.isEmpty()) return@withContext null
+            val config = settings.translation()
+            if (!config.canUseOnline) return@withContext null
 
-            val payload = JSONObject().apply {
-                put("target_language", targetLang)
-                put("text_list", JSONArray().put(text))
-                if (sourceLang != null) put("source_language", sourceLang)
-            }
-
-            val headers = mapOf(
-                "X-Api-App-Key"     to appId,
-                "X-Api-Access-Key"  to accessKey,
-                "X-Api-Resource-Id" to RESOURCE_ID,
-                "X-Api-Request-Id"  to UUID.randomUUID().toString(),
-                "Content-Type"      to "application/json"
+            val payload = json.encodeToString(
+                TranslateRequest.serializer(),
+                TranslateRequest(to.code, listOf(text), from.code),
             )
+            val request = Request.Builder()
+                .url(ENDPOINT)
+                .header("X-Api-App-Key", config.appId.trim())
+                .header("X-Api-Access-Key", config.accessKey.trim())
+                .header("X-Api-Resource-Id", RESOURCE_ID)
+                .header("X-Api-Request-Id", UUID.randomUUID().toString())
+                .post(payload.toRequestBody(JSON_TYPE))
+                .build()
 
-            val resp = post(TRANSLATE_URL, payload, headers)
-            val code = resp.optInt("code", -1)
-            if (code != SUCCESS_CODE) {
-                Log.w(TAG, "Translation API error code=$code: ${resp.optString("message")}")
-                return@withContext null
+            val body = try {
+                http.newCall(request).execute().use { response ->
+                    if (!response.isSuccessful) {
+                        throw ReadioException(Codes.NET_UNREACHABLE, "HTTP ${response.code}")
+                    }
+                    response.body?.string().orEmpty()
+                }
+            } catch (e: IOException) {
+                throw ReadioException(Codes.NET_UNREACHABLE, ENDPOINT, e)
             }
 
-            resp.optJSONObject("data")
-                ?.optJSONArray("translation_list")
-                ?.optJSONObject(0)
-                ?.optString("translation")
-                ?.takeIf { it.isNotEmpty() }
+            val reply = json.decodeFromString(TranslateResponse.serializer(), body)
+            when {
+                reply.code == SUCCESS -> reply.data?.translations?.firstOrNull()?.text
+                    ?.takeIf { it.isNotBlank() }
+                // Bad credentials are the reader's to fix, and saying so beats silently
+                // producing a worse translation from the on-device model.
+                reply.code in CREDENTIAL_CODES ->
+                    throw ReadioException(Codes.TRN_CREDENTIALS, "code=${reply.code}")
+                else -> null
+            }
         }
 
-    // ── HTTP helper ───────────────────────────────────────────────────────────
-
-    private fun post(url: String, body: JSONObject, headers: Map<String, String>): JSONObject {
-        val conn = URL(url).openConnection() as HttpURLConnection
-        try {
-            conn.requestMethod = "POST"
-            conn.doOutput = true
-            headers.forEach { (k, v) -> conn.setRequestProperty(k, v) }
-            conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
-
-            val code     = conn.responseCode
-            val bodyText = (if (code in 200..299) conn.inputStream else conn.errorStream ?: conn.inputStream)
-                .use { it.readBytes() }.toString(Charsets.UTF_8)
-            if (code !in 200..299)
-                throw IOException("Volcengine translation HTTP $code: $bodyText")
-            return JSONObject(bodyText)
-        } finally {
-            conn.disconnect()
-        }
+    private companion object {
+        const val ENDPOINT =
+            "https://openspeech.bytedance.com/api/v3/machine_translation/matx_translate"
+        const val RESOURCE_ID = "volc.speech.mt"
+        const val SUCCESS = 20000000
+        val CREDENTIAL_CODES = setOf(45000001, 45000002, 55000031)
+        val JSON_TYPE = "application/json; charset=utf-8".toMediaType()
     }
 }
+
+@Serializable
+private data class TranslateRequest(
+    @SerialName("target_language") val targetLanguage: String,
+    @SerialName("text_list") val textList: List<String>,
+    @SerialName("source_language") val sourceLanguage: String,
+)
+
+@Serializable
+private data class TranslateResponse(
+    val code: Int = -1,
+    val message: String = "",
+    val data: TranslateData? = null,
+)
+
+@Serializable
+private data class TranslateData(
+    @SerialName("translation_list") val translations: List<TranslationItem> = emptyList(),
+)
+
+@Serializable
+private data class TranslationItem(
+    @SerialName("translation") val text: String = "",
+)

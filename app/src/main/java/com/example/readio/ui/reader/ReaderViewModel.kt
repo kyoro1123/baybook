@@ -32,6 +32,7 @@ import com.example.readio.domain.repository.AudioRepository
 import com.example.readio.domain.repository.ChapterAudioState
 import com.example.readio.domain.repository.EpubRepository
 import com.example.readio.domain.translation.TranslationEngine
+import com.example.readio.ui.error.describe
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Job
@@ -65,7 +66,8 @@ data class TranslationState(
     val source: String,
     val translated: String? = null,
     val loading: Boolean = true,
-    val failed: Boolean = false,
+    /** What went wrong, in words the reader can act on. Null while loading or on success. */
+    val failure: String? = null,
 )
 
 data class ReaderUiState(
@@ -510,19 +512,25 @@ class ReaderViewModel @Inject constructor(
         _uiState.update { it.copy(translation = TranslationState(source = text)) }
         translateJob = viewModelScope.launch {
             val from = book?.language ?: return@launch
-            val result = runCatching { translationEngine.translate(text, from.translateTo.code, from.code) }
+            val outcome = runCatching { translationEngine.translate(text, from, from.translateTo) }
+            val translated = outcome.getOrNull()
             _uiState.update { state ->
+                // A newer long press may have landed while this one was in flight.
                 if (state.translation?.source != text) return@update state
                 state.copy(
                     translation = state.translation.copy(
-                        translated = result.getOrNull(),
+                        translated = translated,
                         loading = false,
-                        failed = result.getOrNull() == null,
+                        failure = if (translated != null) null else outcome.failureMessage(),
                     )
                 )
             }
         }
     }
+
+    /** The first translation on a new device downloads a model; that is worth saying. */
+    private fun Result<String?>.failureMessage(): String =
+        exceptionOrNull()?.describe()?.message ?: "这一段没有翻译结果"
 
     // ── Plumbing ──────────────────────────────────────────────────────────────
 

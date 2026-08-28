@@ -1,10 +1,15 @@
 package com.example.readio.data.translation
 
+import com.example.readio.domain.error.Codes
+import com.example.readio.domain.error.ReadioException
+import com.example.readio.domain.model.Language
 import com.example.readio.domain.translation.TranslationEngine
+import com.google.android.gms.tasks.Task
 import com.google.mlkit.nl.translate.TranslateLanguage
 import com.google.mlkit.nl.translate.Translation
 import com.google.mlkit.nl.translate.Translator
 import com.google.mlkit.nl.translate.TranslatorOptions
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeout
 import javax.inject.Inject
@@ -13,74 +18,58 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
 /**
- * On-device translation via Google ML Kit.
+ * On-device translation, and the reason translation works on a plane.
  *
- * No network required after first use — ML Kit downloads a ~15 MB model per language pair
- * on the first translation call, then works fully offline.
+ * The first call for a direction downloads a model of roughly 15 MB; after that there
+ * is no network involved at all. That first wait is the one thing worth saying out
+ * loud, so it gets its own error code rather than arriving as "翻译失败".
  *
- * Supports ~50 languages. ISO 639-1 codes are mapped to [TranslateLanguage] constants.
- *
- * Used as the fallback engine when Volcengine credentials are not configured.
+ * Two directions exist, so the two translators are built once and kept.
  */
 @Singleton
 class MlKitTranslationEngine @Inject constructor() : TranslationEngine {
 
-    /** Cache of initialized [Translator] instances keyed by "src→tgt". */
     private val translators = mutableMapOf<String, Translator>()
 
-    override suspend fun translate(text: String, targetLang: String, sourceLang: String?): String? {
-        val src = (sourceLang ?: detectSourceLanguage(text, targetLang)) ?: return null
-        val translator = getOrCreate(src, targetLang)
-        return withTimeout(30_000L) {
-            translator.downloadModelIfNeeded().awaitVoid()
-            translator.translate(text).awaitTask()
+    override suspend fun translate(text: String, from: Language, to: Language): String? {
+        if (from == to) return null
+        val translator = translatorFor(from, to)
+        return try {
+            withTimeout(DOWNLOAD_TIMEOUT_MS) { translator.downloadModelIfNeeded().await() }
+            withTimeout(TRANSLATE_TIMEOUT_MS) { translator.translate(text).await() }
+        } catch (e: TimeoutCancellationException) {
+            throw ReadioException(Codes.TRN_MODEL_MISSING, "$from→$to timed out", e)
+        } catch (e: Exception) {
+            // Every failure here is the model not being present and not obtainable:
+            // once it is on the device, translation is arithmetic.
+            throw ReadioException(Codes.TRN_MODEL_MISSING, "$from→$to", e)
         }
     }
 
-    /**
-     * Heuristic source-language detection via Unicode block inspection.
-     * Returns null when the script cannot be determined or equals [targetLang].
-     */
-    fun detectSourceLanguage(text: String, targetLang: String): String? {
-        val hasCJK    = text.any { it.code in 0x4E00..0x9FFF }
-        val hasJP     = text.any { it.code in 0x3041..0x30FF }
-        val hasKorean = text.any { it.code in 0xAC00..0xD7AF }
-        val hasLatin  = text.any { it in 'A'..'Z' || it in 'a'..'z' }
-
-        val src = when {
-            hasKorean -> TranslateLanguage.KOREAN
-            hasJP     -> TranslateLanguage.JAPANESE
-            hasCJK    -> TranslateLanguage.CHINESE
-            hasLatin  -> TranslateLanguage.ENGLISH
-            else      -> return null
-        }
-        return if (src == targetLang) null else src
-    }
-
-    private fun getOrCreate(src: String, tgt: String): Translator =
+    private fun translatorFor(from: Language, to: Language): Translator =
         synchronized(translators) {
-            translators.getOrPut("$src→$tgt") {
+            translators.getOrPut("$from→$to") {
                 Translation.getClient(
                     TranslatorOptions.Builder()
-                        .setSourceLanguage(src)
-                        .setTargetLanguage(tgt)
+                        .setSourceLanguage(from.mlKit)
+                        .setTargetLanguage(to.mlKit)
                         .build()
                 )
             }
         }
+
+    private val Language.mlKit: String
+        get() = if (this == Language.ZH) TranslateLanguage.CHINESE else TranslateLanguage.ENGLISH
+
+    private companion object {
+        const val DOWNLOAD_TIMEOUT_MS = 120_000L
+        const val TRANSLATE_TIMEOUT_MS = 15_000L
+    }
 }
 
-// ── Task<Void> helpers ─────────────────────────────────────────────────────────
-
-/** Task<Void> success delivers null — resume with Unit to avoid Kotlin null-safety NPE. */
-private suspend fun com.google.android.gms.tasks.Task<Void>.awaitVoid(): Unit =
-    suspendCancellableCoroutine { cont ->
-        addOnSuccessListener { if (cont.isActive) cont.resume(Unit) }
-        addOnFailureListener { e -> if (cont.isActive) cont.resumeWithException(e) }
-    }
-
-private suspend fun <T> com.google.android.gms.tasks.Task<T>.awaitTask(): T =
-    suspendCancellableCoroutine { cont ->
-        addOnSuccessListener { result -> if (cont.isActive) cont.resume(result) }
-        addOnFailureListener { e -> if (cont.isActive) cont.resumeWithException(e) }
-    }
+/** `Task<Void>` delivers null on success, which Kotlin will not accept as a value. */
+private suspend fun <T> Task<T>.await(): T = suspendCancellableCoroutine { cont ->
+    @Suppress("UNCHECKED_CAST")
+    addOnSuccessListener { result -> if (cont.isActive) cont.resume((result ?: Unit) as T) }
+    addOnFailureListener { e -> if (cont.isActive) cont.resumeWithException(e) }
+}

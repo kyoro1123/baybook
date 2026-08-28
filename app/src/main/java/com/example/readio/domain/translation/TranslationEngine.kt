@@ -1,12 +1,17 @@
 package com.example.readio.domain.translation
 
+import com.example.readio.domain.model.Language
+
 /**
- * One string in, one string out. Two languages only — 中文 and English — because the
- * book states which one it is in and the other is where a translation goes.
+ * One passage in, one passage out.
  *
- * Returns null when this engine cannot do it, and throws only on something genuinely
- * broken. That distinction is what lets [SmartTranslationEngine] fall back quietly.
+ * Both languages are always known — the book states which one it is in, and the other
+ * is where a translation goes — so there is no detection here and no ISO plumbing.
+ *
+ * Returns null when this engine cannot do the job and another might; throws a
+ * ReadioException when the reader has to be told something specific. That distinction
+ * is what SmartTranslationEngine falls back on.
  */
 interface TranslationEngine {
-    suspend fun translate(text: String, targetLang: String, sourceLang: String? = null): String?
+    suspend fun translate(text: String, from: Language, to: Language): String?
 }

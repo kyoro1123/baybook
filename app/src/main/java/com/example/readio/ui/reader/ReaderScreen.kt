@@ -188,8 +188,8 @@ private fun TranslationCard(state: TranslationState, onDismiss: () -> Unit) {
                     )
                 }
 
-                state.failed -> Text(
-                    "翻译失败，请检查网络后重试",
+                state.failure != null -> Text(
+                    state.failure,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.error
                 )
