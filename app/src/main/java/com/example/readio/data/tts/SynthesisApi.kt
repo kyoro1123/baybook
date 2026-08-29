@@ -117,6 +117,18 @@ class SynthesisApi @Inject constructor(
         }
     }
 
+    /** The voice's own reference recording, for previewing it before choosing it. */
+    suspend fun voiceAudio(server: ServerConfig, voiceId: String, destination: File) {
+        withContext(Dispatchers.IO) {
+            call(server.request("v1/voices/$voiceId/audio").get().build()) { response ->
+                destination.parentFile?.mkdirs()
+                val stream = response.body?.byteStream()
+                    ?: throw ReadioException(Codes.SRV_VOICE_MISSING, "empty preview body")
+                stream.use { input -> destination.outputStream().use { input.copyTo(it) } }
+            }
+        }
+    }
+
     /** Cancelling on the server too, so a chapter nobody wants stops occupying the model. */
     suspend fun cancel(server: ServerConfig, jobId: String) {
         withContext(Dispatchers.IO) {

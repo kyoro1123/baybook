@@ -32,6 +32,8 @@ data class ChapterIndex(
     val title: String,
     val href: String,
     val indexInBook: Int,
+    /** Zero means a spine entry with nothing speakable on it — a cover, a divider. */
+    val sentenceCount: Int = 0,
 )
 
 data class Chapter(

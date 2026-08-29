@@ -2,6 +2,7 @@ package com.example.readio.ui.reader
 
 import android.content.ComponentName
 import android.content.Context
+import android.os.StatFs
 import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
 import androidx.lifecycle.SavedStateHandle
@@ -88,6 +89,8 @@ data class ReaderUiState(
     val needsCaching: Boolean = false,
     val synthesising: Boolean = false,
     val translation: TranslationState? = null,
+    /** Milliseconds left in this chapter, when the audio timeline is known. */
+    val remainingMs: Long? = null,
     /** A one-off message for the snackbar; persistent state never travels this way. */
     val notice: String? = null,
     /** How many chapters "cache the next N" would take, and the most it may take. */
@@ -95,11 +98,20 @@ data class ReaderUiState(
     val cacheCeiling: Int = 0,
 ) {
     val chunk: Int get() = chapter?.grouping?.chunkOf(reader.sentence) ?: 0
-    /** "12/87" — how far into the chapter, in the unit the whole app counts in. */
+    /**
+     * How much of this chapter is left.
+     *
+     * Time when the timeline is known — a downloaded chapter carries one — and the
+     * sentence count when it is not, because the built-in voice makes the audio as it
+     * goes and any minute figure before then would be invented. Never elapsed-of-total:
+     * what a listener wants to know is whether there is time to finish.
+     */
     val positionLabel: String
         get() {
             val total = chapter?.text?.sentenceCount ?: 0
-            return if (total == 0) "" else "${reader.sentence + 1}/$total"
+            if (total == 0) return ""
+            remainingMs?.let { return "剩余 ${formatRemaining(it)}" }
+            return "${reader.sentence + 1}/$total"
         }
 
     val progress: Float
@@ -238,8 +250,17 @@ class ReaderViewModel @Inject constructor(
     private suspend fun observeChapters() {
         epubRepository.observeBook(bookId).filterNotNull().collectLatest { loaded ->
             queue.states(loaded).collect { states ->
+                // Read here rather than watched: progress changes as this reader listens,
+                // and the sheet is built fresh each time it opens.
+                val read = progress.sentencesReadPerChapter(bookId)
                 _chapters.value = loaded.chapters.map {
-                    ChapterRow(it.id, it.title, states[it.id] ?: ChapterCacheState.Absent)
+                    ChapterRow(
+                        id = it.id,
+                        title = it.title,
+                        cache = states[it.id] ?: ChapterCacheState.Absent,
+                        sentenceCount = it.sentenceCount,
+                        sentencesRead = read[it.id] ?: 0,
+                    )
                 }
             }
         }
@@ -317,13 +338,26 @@ class ReaderViewModel @Inject constructor(
         val chapter = _uiState.value.chapter ?: return
         val count = _uiState.value.cacheCount
         viewModelScope.launch {
+            val plan = queue.plan(book, chapter.indexInBook, count, freeBytes())
+            if (!plan.fits) {
+                // Refused before anything is queued: discovering there is no room after
+                // hours of server time would waste the server's work as well as the wait.
+                _uiState.update { it.copy(notice = "存储空间不足，需要约 ${plan.megabytes} MB") }
+                return@launch
+            }
             val added = queue.enqueueNext(book, chapter.indexInBook, count)
             SynthesisWorker.checkNow(context)
             _uiState.update {
-                it.copy(notice = if (added > 0) "已加入队列 · $added 章" else "这些章节都已缓存或在队列中")
+                it.copy(
+                    notice = if (added > 0) "已加入队列 · $added 章 · 约 ${plan.megabytes} MB"
+                    else "这些章节都已缓存或在队列中",
+                )
             }
         }
     }
+
+    private fun freeBytes(): Long =
+        runCatching { StatFs(context.filesDir.path).availableBytes }.getOrDefault(Long.MAX_VALUE)
 
     // ── Preferences reachable from the player ─────────────────────────────────
 
@@ -353,12 +387,22 @@ class ReaderViewModel @Inject constructor(
     fun dismissTranslation() = _uiState.update { it.copy(translation = null) }
     fun dismissError() = _uiState.update { it.copy(error = null) }
 
+    /**
+     * Recomputed whenever the position moves, from the timeline the manifest carried.
+     * Null for the built-in voice, whose audio does not exist yet to have a length.
+     */
+    private fun remainingMs(sentence: Int): Long? {
+        if (sentenceStartsMs.isEmpty()) return null
+        val total = sentenceStartsMs.last()
+        return (total - sentenceStartsMs.getOrElse(sentence) { total }).coerceAtLeast(0)
+    }
+
     private fun send(event: ReaderEvent) {
         // Events can arrive from the UI before the media session connection completes;
         // the reader is still showing its spinner then, so dropping them is safe.
         if (!::player.isInitialized) return
         val (next, commands) = _uiState.value.reader.on(event)
-        _uiState.update { it.copy(reader = next) }
+        _uiState.update { it.copy(reader = next, remainingMs = remainingMs(next.sentence)) }
         commands.forEach(::run)
     }
 
@@ -456,6 +500,9 @@ class ReaderViewModel @Inject constructor(
                             is AudioSource.Whole -> {
                                 perSentence = false
                                 sentenceStartsMs = source.sentenceStartsMs
+                                _uiState.update {
+                                    it.copy(remainingMs = remainingMs(it.reader.sentence))
+                                }
                                 player.setMediaItems(listOf(mediaItem(source.audioFile, metadata)))
                                 player.seekTo(0, sentenceStartsMs.getOrElse(from) { 0L })
                             }
@@ -518,7 +565,9 @@ class ReaderViewModel @Inject constructor(
         }
         sentenceStartsMs = LongArray(0)
         playlistOffset = 0
-        _uiState.update { it.copy(isLoading = true, error = null, translation = null) }
+        _uiState.update {
+            it.copy(isLoading = true, error = null, translation = null, remainingMs = null)
+        }
 
         val chunkSize = settings.reading().chunkSize
         runCatching { epubRepository.loadChapter(bookId, chapterId, chunkSize) }
@@ -654,6 +703,11 @@ class ReaderViewModel @Inject constructor(
 }
 
 /** Last sentence starting at or before [positionMs]. Starts are ascending. */
+private fun formatRemaining(ms: Long): String {
+    val minutes = ms / 60_000L
+    return if (minutes >= 1) "$minutes 分钟" else "${ms / 1000L} 秒"
+}
+
 internal fun sentenceAt(startsMs: LongArray, positionMs: Long): Int {
     var low = 0
     var high = startsMs.lastIndex

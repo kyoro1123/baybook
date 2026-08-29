@@ -56,6 +56,18 @@ class EpubParser @Inject constructor() {
     fun parseChapterTexts(epubFile: File, hrefInZip: String): List<String> =
         ZipFile(epubFile).use { zip -> readParagraphs(zip, hrefInZip) }
 
+    /**
+     * Every chapter in one pass over the archive.
+     *
+     * Opening the zip re-reads its central directory, so asking chapter by chapter costs
+     * that once per chapter — five hundred times for a long book, at import, for text
+     * that is all being read anyway.
+     */
+    fun parseAllChapterTexts(epubFile: File, hrefs: List<String>): List<List<String>> =
+        ZipFile(epubFile).use { zip ->
+            hrefs.map { runCatching { readParagraphs(zip, it) }.getOrDefault(emptyList()) }
+        }
+
     // ── Chapter text ──────────────────────────────────────────────────────────
 
     private fun readParagraphs(zip: ZipFile, hrefInZip: String): List<String> {

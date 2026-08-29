@@ -6,6 +6,7 @@ import com.example.readio.data.db.entity.JobPhase
 import com.example.readio.data.db.entity.SynthesisJobEntity
 import com.example.readio.data.tts.JobId
 import com.example.readio.domain.error.ErrorCode
+import com.example.readio.domain.model.CachePlan
 import com.example.readio.domain.model.EpubBook
 import com.example.readio.domain.model.VoiceSpec
 import com.example.readio.domain.repository.EpubRepository
@@ -90,6 +91,9 @@ class SynthesisQueue @Inject constructor(
         val start = fromIndex.coerceAtLeast(0)
         for (index in start until minOf(start + count, book.chapters.size)) {
             val chapter = book.chapters[index]
+            // The count was taken at import, so a cover page costs nothing to skip; only
+            // chapters that will actually be submitted are parsed for their text.
+            if (chapter.sentenceCount == 0) continue
             if (cache.isReady(voice.audioKey, chapter.id)) continue
             if (dao.forChapter(chapter.id, voice.audioKey.value) != null) continue
 
@@ -114,6 +118,30 @@ class SynthesisQueue @Inject constructor(
         }
         added
     }
+
+    /**
+     * What the next [count] chapters would come to, without queueing anything.
+     *
+     * Counts only what would actually be fetched, so a window that is already half
+     * cached reports half the size — the number has to match what the button will do.
+     */
+    suspend fun plan(book: EpubBook, fromIndex: Int, count: Int, freeBytes: Long): CachePlan =
+        withContext(Dispatchers.IO) {
+            val voice = book.voice
+            if (voice.isBuiltIn) return@withContext CachePlan(0, 0, freeBytes)
+            var chapters = 0
+            var sentences = 0
+            val start = fromIndex.coerceAtLeast(0)
+            for (index in start until minOf(start + count, book.chapters.size)) {
+                val chapter = book.chapters[index]
+                if (chapter.sentenceCount == 0) continue
+                if (cache.isReady(voice.audioKey, chapter.id)) continue
+                if (dao.forChapter(chapter.id, voice.audioKey.value) != null) continue
+                chapters++
+                sentences += chapter.sentenceCount
+            }
+            CachePlan(chapters, sentences, freeBytes)
+        }
 
     /**
      * Dropping a chapter. Audio and disk go at once; the server is told by the worker.

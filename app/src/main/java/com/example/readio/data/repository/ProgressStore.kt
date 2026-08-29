@@ -23,6 +23,7 @@ class ProgressStore @Inject constructor(
         return dao.get(bookId, chapterId)?.toDomain() ?: ReadingPosition(bookId, chapterId, 0)
     }
 
+    /** How far into each chapter the reader got, for the chapter list. */
     suspend fun sentencesReadPerChapter(bookId: String): Map<String, Int> =
         dao.allForBook(bookId).associate { it.chapterId to it.sentenceIndex }
 

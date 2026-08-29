@@ -97,13 +97,18 @@ class EpubRepositoryImpl @Inject constructor(
         )
         bookDao.insert(book)
 
-        val chapters = metadata.chapters.map {
+        // Counted here, once, rather than asked for later: the chapter list needs every
+        // chapter's length at the same moment, and parsing a five-hundred-chapter book
+        // to draw a list would be a pause the reader would feel on every open.
+        val texts = epubParser.parseAllChapterTexts(file, metadata.chapters.map { it.hrefInZip })
+        val chapters = metadata.chapters.mapIndexed { index, chapter ->
             ChapterIndexEntity(
-                id = "${bookId}_${it.id}",
+                id = "${bookId}_${chapter.id}",
                 bookId = bookId,
-                title = it.title,
-                href = it.hrefInZip,
-                indexInBook = it.indexInBook,
+                title = chapter.title,
+                href = chapter.hrefInZip,
+                indexInBook = chapter.indexInBook,
+                sentenceCount = ChapterText.of(speakable(texts[index])).sentenceCount,
             )
         }
         chapterIndexDao.insertAll(chapters)
@@ -142,13 +147,16 @@ class EpubRepositoryImpl @Inject constructor(
         synchronized(cache) { cache[chapterId] }
             ?: parse(bookId, href).also { synchronized(cache) { cache[chapterId] = it } }
 
-    private fun parse(bookId: String, href: String): ChapterText {
-        val raw = epubParser.parseChapterTexts(epubFileFor(bookId), href)
-        // Drop paragraphs with nothing speakable (bare URLs, stray brackets) once, here,
-        // so every sentence downstream is both displayable and synthesisable.
-        val paragraphs = raw.filter { cleanForTts(it).isNotBlank() }
-        return ChapterText.of(paragraphs)
-    }
+    private fun parse(bookId: String, href: String): ChapterText =
+        ChapterText.of(speakable(epubParser.parseChapterTexts(epubFileFor(bookId), href)))
+
+    /**
+     * Paragraphs with nothing speakable in them — a bare URL, stray brackets — are
+     * dropped once, here, so every sentence downstream is both displayable and
+     * synthesisable and the two counts can never disagree.
+     */
+    private fun speakable(paragraphs: List<String>): List<String> =
+        paragraphs.filter { cleanForTts(it).isNotBlank() }
 
     private fun saveCover(bookId: String, cover: EpubParser.Cover): String {
         val dir = File(context.filesDir, "covers").also { it.mkdirs() }

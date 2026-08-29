@@ -28,6 +28,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 import com.example.readio.data.queue.ChapterCacheState
 import com.example.readio.ui.error.describe
 
@@ -36,7 +37,16 @@ data class ChapterRow(
     val id: String,
     val title: String,
     val cache: ChapterCacheState,
-)
+    /** Zero for a spine entry with nothing speakable on it — a cover, a divider. */
+    val sentenceCount: Int,
+    val sentencesRead: Int,
+) {
+    val isEmpty: Boolean get() = sentenceCount == 0
+
+    /** 0f until started, 1f once finished. Null when there is nothing to be through. */
+    val listened: Float?
+        get() = if (isEmpty) null else (sentencesRead.toFloat() / sentenceCount).coerceIn(0f, 1f)
+}
 
 /**
  * Chapters, over the player rather than away from it.
@@ -118,6 +128,7 @@ private fun ChapterRowItem(
     onClick: () -> Unit,
     onCancel: () -> Unit,
 ) {
+    val dim = MaterialTheme.colorScheme.onSurfaceVariant
     ListItem(
         leadingContent = {
             // The chapter being read is marked, not merely bolder: at a glance in a
@@ -137,12 +148,45 @@ private fun ChapterRowItem(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 fontWeight = if (current) FontWeight.SemiBold else FontWeight.Normal,
-                color = if (current) MaterialTheme.colorScheme.primary else Color.Unspecified,
+                color = when {
+                    // A cover or a divider page: there is nothing here to open, and
+                    // saying so is kinder than letting the tap do nothing.
+                    row.isEmpty -> dim
+                    current -> MaterialTheme.colorScheme.primary
+                    else -> Color.Unspecified
+                },
             )
         },
-        trailingContent = { CacheBadge(row.cache, onCancel) },
-        modifier = Modifier.clickable(onClick = onClick),
+        supportingContent = row.subtitle()?.let { text -> { Text(text, color = dim) } },
+        trailingContent = { if (!row.isEmpty) CacheBadge(row.cache, onCancel) },
+        modifier = if (row.isEmpty) Modifier else Modifier.clickable(onClick = onClick),
     )
+}
+
+/**
+ * The one line a chapter row can afford under its title: what it is, or how far in the
+ * reader got. A chapter never started says nothing rather than "0%".
+ */
+@Composable
+private fun ChapterRow.subtitle(): String? {
+    if (isEmpty) return "无正文"
+    val listened = listened ?: return null
+    return when {
+        listened >= 0.99f -> "已听完"
+        listened > 0f -> "已听 ${(listened * 100).roundToInt()}%"
+        cache is ChapterCacheState.Working -> "合成中 · ${sinceLabel(cache.since)}"
+        else -> null
+    }
+}
+
+/** Relative, because the exact clock time of a submission is not a thing anyone needs. */
+private fun sinceLabel(since: Long): String {
+    val minutes = ((System.currentTimeMillis() - since) / 60_000L).coerceAtLeast(0)
+    return when {
+        minutes < 1 -> "刚刚提交"
+        minutes < 60 -> "$minutes 分钟前"
+        else -> "${minutes / 60} 小时前"
+    }
 }
 
 /**

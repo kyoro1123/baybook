@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 5,
-    "identityHash": "4ae8505b651bfdac480577ec9e50ecf2",
+    "identityHash": "5c77cfbc86d4f49a5d236e83b4254de4",
     "entities": [
       {
         "tableName": "books",
@@ -69,7 +69,7 @@
       },
       {
         "tableName": "chapter_indices",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `bookId` TEXT NOT NULL, `title` TEXT NOT NULL, `href` TEXT NOT NULL, `indexInBook` INTEGER NOT NULL, PRIMARY KEY(`id`), FOREIGN KEY(`bookId`) REFERENCES `books`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `bookId` TEXT NOT NULL, `title` TEXT NOT NULL, `href` TEXT NOT NULL, `indexInBook` INTEGER NOT NULL, `sentenceCount` INTEGER NOT NULL, PRIMARY KEY(`id`), FOREIGN KEY(`bookId`) REFERENCES `books`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
         "fields": [
           {
             "fieldPath": "id",
@@ -98,6 +98,12 @@
           {
             "fieldPath": "indexInBook",
             "columnName": "indexInBook",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sentenceCount",
+            "columnName": "sentenceCount",
             "affinity": "INTEGER",
             "notNull": true
           }
@@ -232,7 +238,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '4ae8505b651bfdac480577ec9e50ecf2')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '5c77cfbc86d4f49a5d236e83b4254de4')"
     ]
   }
 }

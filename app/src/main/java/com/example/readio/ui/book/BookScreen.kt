@@ -2,6 +2,8 @@ package com.example.readio.ui.book
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -9,8 +11,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.PlayCircleOutline
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -34,6 +38,22 @@ fun BookScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var confirmDelete by remember { mutableStateOf(false) }
+    var pendingVoice by remember { mutableStateOf<String?>(null) }
+
+    // Changing voice is not destructive — the old audio stays and comes back if they
+    // switch back — but it does mean everything cached is suddenly the wrong voice, and
+    // that is worth one sentence before it happens rather than a silent surprise later.
+    pendingVoice?.let { voiceId ->
+        AlertDialog(
+            onDismissRequest = { pendingVoice = null },
+            title = { Text("换成这个音色？") },
+            text = { Text("已经缓存的章节属于原来的音色，换过之后需要重新缓存。原来的音频会保留，换回去就能直接听。") },
+            confirmButton = {
+                TextButton(onClick = { pendingVoice = null; viewModel.setVoice(voiceId) }) { Text("更换") }
+            },
+            dismissButton = { TextButton(onClick = { pendingVoice = null }) { Text("取消") } },
+        )
+    }
 
     if (confirmDelete) {
         AlertDialog(
@@ -90,7 +110,7 @@ fun BookScreen(
                     name = "系统朗读",
                     detail = "随取随读，不占空间",
                     selected = state.book?.voiceId.isNullOrEmpty(),
-                    onClick = { viewModel.setVoice("") },
+                    onClick = { pendingVoice = "" },
                 )
             }
             items(state.voiceOptions, key = { it.id }) { voice ->
@@ -98,7 +118,9 @@ fun BookScreen(
                     name = voice.displayName,
                     detail = "需要先缓存章节",
                     selected = state.book?.voiceId == voice.id,
-                    onClick = { viewModel.setVoice(voice.id) },
+                    onClick = { pendingVoice = voice.id },
+                    onPreview = { viewModel.previewVoice(voice.id) },
+                    previewing = state.previewing == voice.id,
                 )
             }
 
@@ -136,11 +158,30 @@ private fun SectionTitle(text: String) {
 }
 
 @Composable
-private fun VoiceRow(name: String, detail: String, selected: Boolean, onClick: () -> Unit) {
+private fun VoiceRow(
+    name: String,
+    detail: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    onPreview: (() -> Unit)? = null,
+    previewing: Boolean = false,
+) {
     ListItem(
         headlineContent = { Text(name) },
         supportingContent = { Text(detail) },
-        trailingContent = { if (selected) Icon(Icons.Default.Check, contentDescription = "已选择") },
+        trailingContent = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                // Hearing the recording is what the choice is about; the built-in voice
+                // has no recording to hear, so it has no button.
+                if (onPreview != null) {
+                    IconButton(onClick = onPreview) {
+                        if (previewing) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                        else Icon(Icons.Default.PlayCircleOutline, contentDescription = "试听")
+                    }
+                }
+                if (selected) Icon(Icons.Default.Check, contentDescription = "已选择")
+            }
+        },
         modifier = Modifier.clickable(onClick = onClick),
     )
 }

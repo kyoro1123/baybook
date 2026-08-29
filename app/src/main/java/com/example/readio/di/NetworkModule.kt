@@ -2,6 +2,7 @@ package com.example.readio.di
 
 import android.content.Context
 import com.example.readio.data.audio.cache.AudioRoot
+import com.example.readio.data.tts.PreviewCache
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -16,6 +17,12 @@ import javax.inject.Singleton
 @Module
 @InstallIn(SingletonComponent::class)
 object StorageModule {
+
+    @Provides
+    @Singleton
+    @PreviewCache
+    fun providePreviewCache(@ApplicationContext context: Context): File =
+        File(context.cacheDir, "voice-previews")
 
     @Provides
     @Singleton

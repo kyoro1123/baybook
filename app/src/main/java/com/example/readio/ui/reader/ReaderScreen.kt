@@ -163,11 +163,18 @@ fun ReaderScreen(
 /** What the player can open over itself. One at a time, never one over another. */
 private enum class Sheet { Typography, Playback, Chapters }
 
+/**
+ * The translation, attached under the paragraph it belongs to rather than floating
+ * over the page.
+ *
+ * The wheel centres the paragraph being read, so the third of the screen below it is
+ * where this lands — beneath its own text, covering only the next paragraph, which is
+ * dimmed anyway. No shadow and no elevation: it is part of the page, not a layer on it.
+ */
 @Composable
 private fun TranslationCard(state: TranslationState, onDismiss: () -> Unit) {
     Surface(
-        tonalElevation = 8.dp,
-        shadowElevation = 4.dp,
+        color = MaterialTheme.colorScheme.surfaceVariant,
         modifier = Modifier
             .fillMaxWidth()
             .clickable(
@@ -178,16 +185,18 @@ private fun TranslationCard(state: TranslationState, onDismiss: () -> Unit) {
     ) {
         Column(
             modifier = Modifier
-                .padding(horizontal = 20.dp, vertical = 14.dp)
-                .heightIn(max = 220.dp)
+                .padding(horizontal = 32.dp, vertical = 16.dp)
+                .heightIn(max = 200.dp)
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            // The source is here only to say which paragraph this belongs to; the
+            // paragraph itself is on screen directly above.
             Text(
                 state.source,
-                style = MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 3,
+                maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
             when {

@@ -39,7 +39,9 @@ class SynthesisQueueTest {
         title = "三体",
         author = "刘慈欣",
         coverImagePath = null,
-        chapters = (0 until 6).map { ChapterIndex("ch$it", "book-1", "第 $it 章", "ch$it.xhtml", it) },
+        chapters = (0 until 6).map {
+            ChapterIndex("ch$it", "book-1", "第 $it 章", "ch$it.xhtml", it, sentenceCount = 2)
+        },
         importedAt = 0,
         language = Language.ZH,
         voiceId = "laowang",
@@ -113,6 +115,36 @@ class SynthesisQueueTest {
         queue.enqueueNext(book, fromIndex = 0, count = 2)
         assertEquals(2, dao.rows.size)
         assertEquals(1, dao.rows.map { it.jobId }.distinct().size)
+    }
+
+    @Test
+    fun `a chapter with nothing speakable is never queued`() = runBlocking {
+        // A cover or a divider. The count was taken at import, so this costs no parse.
+        val withCover = book.copy(
+            chapters = listOf(book.chapters[0].copy(sentenceCount = 0)) + book.chapters.drop(1)
+        )
+        withCover.let { queue.enqueueNext(it, fromIndex = 0, count = 2) }
+        assertEquals(listOf("ch1"), dao.rows.map { it.chapterId })
+    }
+
+    @Test
+    fun `the estimate counts only what would actually be fetched`() = runBlocking {
+        markCached("ch0")
+        queue.enqueueNext(book, fromIndex = 1, count = 1)
+
+        // ch0 is on disk and ch1 is already queued, so a window of three over 0..2 has
+        // exactly one chapter left to pay for — and the figure has to match the button.
+        val plan = queue.plan(book, fromIndex = 0, count = 3, freeBytes = Long.MAX_VALUE)
+        assertEquals(1, plan.chapters)
+        assertEquals(2, plan.sentences)
+        assertTrue(plan.fits)
+    }
+
+    @Test
+    fun `a full disk is refused before anything is queued`() = runBlocking {
+        val plan = queue.plan(book, fromIndex = 0, count = 3, freeBytes = 1_000L)
+        assertTrue(!plan.fits)
+        assertTrue(dao.rows.isEmpty())
     }
 
     // ── Reported state ────────────────────────────────────────────────────────

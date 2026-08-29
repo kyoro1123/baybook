@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.readio.data.repository.SettingsStore
 import com.example.readio.data.tts.SynthesisApi
+import com.example.readio.data.tts.VoicePreview
 import com.example.readio.domain.model.ClonedVoice
 import com.example.readio.domain.model.EpubBook
 import com.example.readio.domain.model.Language
@@ -23,6 +24,8 @@ data class BookUiState(
     /** What the server reports. Empty away from home, which is not the same as none. */
     val voices: List<ClonedVoice> = emptyList(),
     val voicesReachable: Boolean = true,
+    /** The voice whose reference recording is being fetched or played. */
+    val previewing: String? = null,
 ) {
     /**
      * The book keeps its voice whether or not the server can be reached, so the voice it
@@ -51,6 +54,7 @@ class BookViewModel @Inject constructor(
     private val api: SynthesisApi,
     private val settings: SettingsStore,
     private val deleteBook: DeleteBookUseCase,
+    private val preview: VoicePreview,
 ) : ViewModel() {
 
     private val bookId: String = checkNotNull(savedStateHandle["bookId"])
@@ -89,8 +93,23 @@ class BookViewModel @Inject constructor(
 
     /** Switching voice does not delete the old audio; it is still there if they switch back. */
     fun setVoice(voiceId: String) {
+        preview.stop()
         viewModelScope.launch { epubRepository.setVoice(bookId, voiceId) }
     }
+
+    /** A few seconds of the reference recording — the thing the choice is actually about. */
+    fun previewVoice(voiceId: String) {
+        viewModelScope.launch {
+            val server = settings.server()
+            if (!server.isConfigured) return@launch
+            _uiState.update { it.copy(previewing = voiceId) }
+            runCatching { preview.play(server, voiceId) }
+                .onFailure { _uiState.update { s -> s.copy(voicesReachable = false) } }
+            _uiState.update { it.copy(previewing = null) }
+        }
+    }
+
+    override fun onCleared() = preview.stop()
 
     fun delete(onDone: () -> Unit) {
         val book = _uiState.value.book ?: return
