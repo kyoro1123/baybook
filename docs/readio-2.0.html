@@ -71,10 +71,6 @@ thead th { font-family:var(--mono); font-size:10px; letter-spacing:.1em; text-tr
 tbody tr:last-child td { border-bottom:0; }
 td.id { font-family:var(--mono); color:var(--ink-3); width:44px; white-space:nowrap; }
 td code { white-space:normal; }
-.st { font-family:var(--mono); font-size:9.5px; letter-spacing:.08em; text-transform:uppercase; padding:2px 6px; border-radius:3px; white-space:nowrap; }
-.st--ok { color:var(--good); background:var(--good-wash); }
-.st--todo { color:var(--warn); background:var(--warn-wash); }
-.st--srv { color:var(--accent); background:var(--accent-wash); }
 .box { border-left:2px solid var(--accent); background:var(--accent-wash); padding:14px 18px; border-radius:0 6px 6px 0; margin:0 0 18px; }
 .box p { margin:0; color:var(--ink-2); font-size:14.5px; max-width:none; }
 .box p + p { margin-top:8px; }
@@ -130,8 +126,6 @@ td code { white-space:normal; }
       </tbody>
     </table>
   </div>
-  <p><span class="st st--ok">已实现</span> <span class="st st--todo">待实现</span>
-  <span class="st st--srv">需后端</span></p>
 </section>
 
 <section id="req">
@@ -142,14 +136,14 @@ td code { white-space:normal; }
   <div class="tbl">
     <table>
       <tbody>
-        <tr><td class="id">A1</td><td>从系统文件选择器导入 EPUB</td><td><span class="st st--ok">已实现</span></td></tr>
-        <tr><td class="id">A2</td><td>抽取封面并在书库显示；无封面用书名首字母色块</td><td><span class="st st--ok">已实现</span></td></tr>
-        <tr><td class="id">A3</td><td>章节标题兜底：目录不可用时取正文首行</td><td><span class="st st--ok">已实现</span></td></tr>
-        <tr><td class="id">A4</td><td>首次启动扫描 epubs 目录，重新登记数据库里已消失的书</td><td><span class="st st--ok">已实现</span></td></tr>
-        <tr><td class="id">A5</td><td>EPUB 解析遵循规范：块级判定用库自身语义、href 做 URL 解码、相对路径规范化、检测 DRM 并给人话、编码按 BOM 嗅探</td><td><span class="st st--todo">待实现</span></td></tr>
-        <tr><td class="id">A6</td><td>书库按最近阅读排序</td><td><span class="st st--todo">待实现</span></td></tr>
-        <tr><td class="id">A7</td><td>删书清理 EPUB、封面、所有音色下的音频、所有章的进度，并取消在途任务</td><td><span class="st st--todo">待实现</span></td></tr>
-        <tr><td class="id">A8</td><td>空章节（版权页等）在章节列表中标灰不可点</td><td><span class="st st--todo">待实现</span></td></tr>
+        <tr><td class="id">A1</td><td>从系统文件选择器导入 EPUB</td></tr>
+        <tr><td class="id">A2</td><td>抽取封面并在书库显示；无封面用书名首字母色块</td></tr>
+        <tr><td class="id">A3</td><td>章节标题兜底：目录不可用时取正文首行</td></tr>
+        <tr><td class="id">A4</td><td>首次启动扫描 epubs 目录，重新登记数据库里已消失的书</td></tr>
+        <tr><td class="id">A5</td><td>EPUB 解析遵循规范：块级判定用库自身语义、href 做 URL 解码、相对路径规范化、检测 DRM 并给人话、编码按 BOM 嗅探</td></tr>
+        <tr><td class="id">A6</td><td>书库按最近阅读排序</td></tr>
+        <tr><td class="id">A7</td><td>删书清理 EPUB、封面、所有音色下的音频、所有章的进度，并取消在途任务</td></tr>
+        <tr><td class="id">A8</td><td>空章节（版权页等）在章节列表中标灰不可点</td></tr>
       </tbody>
     </table>
   </div>
@@ -158,14 +152,14 @@ td code { white-space:normal; }
   <div class="tbl">
     <table>
       <tbody>
-        <tr><td class="id">B1</td><td>内置音色与克隆音色并列在同一列表，技术差别只作一行注解</td><td><span class="st st--ok">已实现</span></td></tr>
-        <tr><td class="id">B2</td><td>书的语言由用户手动设定（中 / 英），是语言的唯一来源；不做任何正文语言检测</td><td><span class="st st--todo">待实现</span></td></tr>
-        <tr><td class="id">B3</td><td>新书语言初值取 EPUB 元数据，取不到则用设备语言</td><td><span class="st st--todo">待实现</span></td></tr>
-        <tr><td class="id">B4</td><td>音色是书的字段，一本书一个；新书初值为内置音色</td><td><span class="st st--todo">待实现</span></td></tr>
-        <tr><td class="id">B5</td><td>换音色时提示：已缓存音频对应旧音色，需重新缓存；旧音频保留，切回即用</td><td><span class="st st--todo">待实现</span></td></tr>
-        <tr><td class="id">B6</td><td>上传克隆音色（名称、参考音频、文稿），在设置的音色管理里</td><td><span class="st st--ok">已实现</span></td></tr>
-        <tr><td class="id">B7</td><td>删除音色为级联操作：删引用它的书的音频缓存 → 删服务器记录 → 这些书回落内置音色</td><td><span class="st st--todo">待实现</span></td></tr>
-        <tr><td class="id">B8</td><td>音色试听</td><td><span class="st st--srv">需后端</span></td></tr>
+        <tr><td class="id">B1</td><td>内置音色与克隆音色并列在同一列表，技术差别只作一行注解</td></tr>
+        <tr><td class="id">B2</td><td>书的语言由用户手动设定（中 / 英），是语言的唯一来源；不做任何正文语言检测</td></tr>
+        <tr><td class="id">B3</td><td>新书语言初值取 EPUB 元数据，取不到则用设备语言</td></tr>
+        <tr><td class="id">B4</td><td>音色是书的字段，一本书一个；新书初值为内置音色</td></tr>
+        <tr><td class="id">B5</td><td>换音色时提示：已缓存音频对应旧音色，需重新缓存；旧音频保留，切回即用</td></tr>
+        <tr><td class="id">B6</td><td>上传克隆音色（名称、参考音频、文稿），在设置的音色管理里</td></tr>
+        <tr><td class="id">B7</td><td>删除音色为级联操作：删引用它的书的音频缓存 → 删服务器记录 → 这些书回落内置音色</td></tr>
+        <tr><td class="id">B8</td><td>音色试听</td></tr>
       </tbody>
     </table>
   </div>
@@ -174,17 +168,17 @@ td code { white-space:normal; }
   <div class="tbl">
     <table>
       <tbody>
-        <tr><td class="id">C1</td><td>克隆音色是下载模型：未缓存的章节不可播放，播放键置灰并给出前往缓存的入口</td><td><span class="st st--todo">待实现</span></td></tr>
-        <tr><td class="id">C2</td><td>内置音色是设备实时合成，没有缓存概念，任何章节点了就出声</td><td><span class="st st--ok">已实现</span></td></tr>
-        <tr><td class="id">C3</td><td>传输粒度为整章一个音频文件；不做逐句交付，不做断点续传</td><td><span class="st st--ok">已实现</span></td></tr>
-        <tr><td class="id">C4</td><td>提交任务后 App 不驻留等待。由周期性后台检查（约 30 分钟）发现完成并下载，完成后发本地通知</td><td><span class="st st--todo">待实现</span></td></tr>
-        <tr><td class="id">C5</td><td>打开 App 时立即执行一次同样的检查，不必等周期</td><td><span class="st st--todo">待实现</span></td></tr>
-        <tr><td class="id">C6</td><td>任务以内容哈希标识，重装或杀进程后重发同一请求即可接上</td><td><span class="st st--todo">待实现</span></td></tr>
-        <tr><td class="id">C7</td><td>章节四态：未缓存 / 服务器处理中 / 已就绪 / 失败。附提交时刻，<strong>不显示百分比</strong></td><td><span class="st st--todo">待实现</span></td></tr>
-        <tr><td class="id">C8</td><td>「缓存接下来 N 章」，N 默认 3，上限 min(10, 剩余章数)；起点为当前章，已缓存则顺延</td><td><span class="st st--todo">待实现</span></td></tr>
-        <tr><td class="id">C9</td><td>全局单队列，跨书排队，一次只提交一个任务</td><td><span class="st st--todo">待实现</span></td></tr>
-        <tr><td class="id">C10</td><td>缓存前显示预估耗时与占用空间；空间不足提前拒绝</td><td><span class="st st--todo">待实现</span></td></tr>
-        <tr><td class="id">C11</td><td>音频格式 Opus</td><td><span class="st st--srv">需后端</span></td></tr>
+        <tr><td class="id">C1</td><td>克隆音色是下载模型：未缓存的章节不可播放，播放键置灰并给出前往缓存的入口</td></tr>
+        <tr><td class="id">C2</td><td>内置音色是设备实时合成，没有缓存概念，任何章节点了就出声</td></tr>
+        <tr><td class="id">C3</td><td>传输粒度为整章一个音频文件；不做逐句交付，不做断点续传</td></tr>
+        <tr><td class="id">C4</td><td>提交任务后 App 不驻留等待。由周期性后台检查（约 30 分钟）发现完成并下载，完成后发本地通知</td></tr>
+        <tr><td class="id">C5</td><td>打开 App 时立即执行一次同样的检查，不必等周期</td></tr>
+        <tr><td class="id">C6</td><td>任务以内容哈希标识，重装或杀进程后重发同一请求即可接上</td></tr>
+        <tr><td class="id">C7</td><td>章节四态：未缓存 / 服务器处理中 / 已就绪 / 失败。附提交时刻，<strong>不显示百分比</strong></td></tr>
+        <tr><td class="id">C8</td><td>「缓存接下来 N 章」，N 默认 3，上限 min(10, 剩余章数)；起点为当前章，已缓存则顺延</td></tr>
+        <tr><td class="id">C9</td><td>全局单队列，跨书排队，一次只提交一个任务</td></tr>
+        <tr><td class="id">C10</td><td>缓存前显示预估耗时与占用空间；空间不足提前拒绝</td></tr>
+        <tr><td class="id">C11</td><td>音频格式 Opus</td></tr>
       </tbody>
     </table>
   </div>
@@ -193,19 +187,19 @@ td code { white-space:normal; }
   <div class="tbl">
     <table>
       <tbody>
-        <tr><td class="id">D1</td><td>分段滚轮为阅读器主体，当前段居中放大</td><td><span class="st st--ok">已实现</span></td></tr>
-        <tr><td class="id">D2</td><td>段内高亮当前朗读的句子，随人声移动</td><td><span class="st st--ok">已实现</span></td></tr>
-        <tr><td class="id">D3</td><td>拨动滚轮 = 暂停 + 定位。松手后位置落定，保持暂停</td><td><span class="st st--todo">待实现</span></td></tr>
-        <tr><td class="id">D4</td><td>长按某段 = 暂停 + 翻译</td><td><span class="st st--todo">待实现</span></td></tr>
-        <tr><td class="id">D5</td><td>点击不做任何事</td><td><span class="st st--todo">待实现</span></td></tr>
-        <tr><td class="id">D6</td><td>进度条只读、不可拖动；没有 ±15 秒。段落是定位的唯一入口</td><td><span class="st st--todo">待实现</span></td></tr>
-        <tr><td class="id">D7</td><td>显示本章剩余时间，不显示已播 / 总长</td><td><span class="st st--todo">待实现</span></td></tr>
-        <tr><td class="id">D8</td><td>⏮ 回到本章开头，已在开头附近则跳上一章；⏭ 下一章</td><td><span class="st st--todo">待实现</span></td></tr>
-        <tr><td class="id">D9</td><td>一章放完自动续下一章；全书听完静默停止</td><td><span class="st st--todo">待实现</span></td></tr>
-        <tr><td class="id">D10</td><td>字号、每段字数、主题可调，调整时阅读位置精确不动</td><td><span class="st st--ok">已实现</span></td></tr>
-        <tr><td class="id">D11</td><td>语速、睡眠定时</td><td><span class="st st--todo">待实现</span></td></tr>
-        <tr><td class="id">D12</td><td>后台播放、锁屏与通知栏控制，元数据带封面</td><td><span class="st st--todo">待实现</span></td></tr>
-        <tr><td class="id">D13</td><td>主题两档：跟随系统 / 夜间。行距固定</td><td><span class="st st--todo">待实现</span></td></tr>
+        <tr><td class="id">D1</td><td>分段滚轮为阅读器主体，当前段居中放大</td></tr>
+        <tr><td class="id">D2</td><td>段内高亮当前朗读的句子，随人声移动</td></tr>
+        <tr><td class="id">D3</td><td>拨动滚轮 = 暂停 + 定位。松手后位置落定，保持暂停</td></tr>
+        <tr><td class="id">D4</td><td>长按某段 = 暂停 + 翻译</td></tr>
+        <tr><td class="id">D5</td><td>点击不做任何事</td></tr>
+        <tr><td class="id">D6</td><td>进度条只读、不可拖动；没有 ±15 秒。段落是定位的唯一入口</td></tr>
+        <tr><td class="id">D7</td><td>显示本章剩余时间，不显示已播 / 总长</td></tr>
+        <tr><td class="id">D8</td><td>⏮ 回到本章开头，已在开头附近则跳上一章；⏭ 下一章</td></tr>
+        <tr><td class="id">D9</td><td>一章放完自动续下一章；全书听完静默停止</td></tr>
+        <tr><td class="id">D10</td><td>字号、每段字数、主题可调，调整时阅读位置精确不动</td></tr>
+        <tr><td class="id">D11</td><td>语速、睡眠定时</td></tr>
+        <tr><td class="id">D12</td><td>后台播放、锁屏与通知栏控制，元数据带封面</td></tr>
+        <tr><td class="id">D13</td><td>主题两档：跟随系统 / 夜间。行距固定</td></tr>
       </tbody>
     </table>
   </div>
@@ -214,10 +208,10 @@ td code { white-space:normal; }
   <div class="tbl">
     <table>
       <tbody>
-        <tr><td class="id">E1</td><td>方向由书的语言推出，中英互译</td><td><span class="st st--todo">待实现</span></td></tr>
-        <tr><td class="id">E2</td><td>引擎由用户选择：在线（更准，需联网）/ 设备内（离线，不外传）</td><td><span class="st st--todo">待实现</span></td></tr>
-        <tr><td class="id">E3</td><td>在线失败静默回落设备内</td><td><span class="st st--ok">已实现</span></td></tr>
-        <tr><td class="id">E4</td><td>译文显示在所属段落下方，不用浮层遮挡</td><td><span class="st st--todo">待实现</span></td></tr>
+        <tr><td class="id">E1</td><td>方向由书的语言推出，中英互译</td></tr>
+        <tr><td class="id">E2</td><td>引擎由用户选择：在线（更准，需联网）/ 设备内（离线，不外传）</td></tr>
+        <tr><td class="id">E3</td><td>在线失败静默回落设备内</td></tr>
+        <tr><td class="id">E4</td><td>译文显示在所属段落下方，不用浮层遮挡</td></tr>
       </tbody>
     </table>
   </div>
@@ -226,10 +220,10 @@ td code { white-space:normal; }
   <div class="tbl">
     <table>
       <tbody>
-        <tr><td class="id">F1</td><td>进度按 (书, 章) 记录，每章各记各的</td><td><span class="st st--todo">待实现</span></td></tr>
-        <tr><td class="id">F2</td><td>每本书记住上次所在章；点书直接落到该章的该位置</td><td><span class="st st--todo">待实现</span></td></tr>
-        <tr><td class="id">F3</td><td>进度以句索引存储，改每段字数不影响</td><td><span class="st st--ok">已实现</span></td></tr>
-        <tr><td class="id">F4</td><td>章节列表显示每章已听比例</td><td><span class="st st--todo">待实现</span></td></tr>
+        <tr><td class="id">F1</td><td>进度按 (书, 章) 记录，每章各记各的</td></tr>
+        <tr><td class="id">F2</td><td>每本书记住上次所在章；点书直接落到该章的该位置</td></tr>
+        <tr><td class="id">F3</td><td>进度以句索引存储，改每段字数不影响</td></tr>
+        <tr><td class="id">F4</td><td>章节列表显示每章已听比例</td></tr>
       </tbody>
     </table>
   </div>
@@ -250,15 +244,22 @@ td code { white-space:normal; }
 
 <section id="screens">
   <h2>三、界面</h2>
-  <p class="note">两个全屏页 + 两层面板 + 一个子页。</p>
+  <p class="note">三个页面 + 四个面板。判据：收听期间要用的，全部留在播放器里。</p>
 
   <div class="flow">书库  ← 唯一顶层
- ├─ ⚙ 设置 ─────────→ 音色管理        两个全屏页
- ├─ 点书卡 ─────────→ 阅读器          返回始终回书库
- └─ ⋯ ／ 阅读器标题 ─→ ┌ 书籍详情 ┐    上滑面板，两个入口一种形态
-                        └ 选音色   ┘    叠在其上的第二层
+ ├─ 点书卡 ─────────→ 阅读器
+ │                     ├─ ☰  章节（列表 + 缓存接下来 N 章）
+ │                     ├─ Aa 排版（字号 · 每段字数）
+ │                     └─ ⋯  语速 · 睡眠定时
+ ├─ ⋯ ───────────────→ 书籍详情（语言 · 音色 · 删除本书）
+ └─ ⚙ ───────────────→ 设置
+                         └─ ＋ 添加音色（全屏对话框）</div>
 
-▬ 迷你播放器：只停靠在书库，有播放时才出现</div>
+  <div class="box">
+    <p><strong>章节列表在播放器里，不在书籍详情里。</strong>跳章是收听期间的动作，而离开阅读页会
+    停止播放（迷你播放器未做）。把它放在书库卡片的 <code>⋯</code> 后面，等于要求读者离开正在听的
+    地方去换章。</p>
+  </div>
 
   <h4>书库</h4>
   <div class="tbl">
@@ -266,9 +267,9 @@ td code { white-space:normal; }
       <thead><tr><th>内容</th><th>控件</th><th>状态</th></tr></thead>
       <tbody>
         <tr>
-          <td>封面网格（两列）· 每卡：封面 · 书名 · 整体进度细条 · <code>⋯</code><br>底部：迷你播放器</td>
-          <td>点卡片 → 阅读器<br>点 <code>⋯</code> → 书籍详情<br>点迷你播放器 → 回阅读器<br><code>⚙</code> 设置　<code>＋</code> 导入</td>
-          <td>空书库：一句话 + 导入<br>导入中：<code>＋</code> 变进度环</td>
+          <td>每卡：封面 · 书名 · 作者 · 「第 12 章 · 共 48 章」<br>无封面用书名首字母色块</td>
+          <td>点卡片 → 阅读器<br>点 <code>⋯</code> → 书籍详情<br><code>⚙</code> 设置　<code>＋</code> 导入</td>
+          <td>空书库：一句话 + 导入<br>导入中：<code>＋</code> 变进度环<br>未读过：「48 章 · 未开始」</td>
         </tr>
       </tbody>
     </table>
@@ -279,52 +280,52 @@ td code { white-space:normal; }
     <table>
       <thead><tr><th>区域</th><th>内容</th><th>控件</th></tr></thead>
       <tbody>
-        <tr><td>顶栏</td><td>书名 / 章节名</td><td><code>‹</code> 返回　点标题 → 书籍详情　<code>☰</code> → 书籍详情（章节区）</td></tr>
-        <tr><td>滚轮</td><td>上一段（淡）· 当前段（亮，段内当前句高亮）· 下一段（淡）</td><td>拨动 = 暂停+定位　长按 = 暂停+翻译　点击 = 无</td></tr>
-        <tr><td>播放区</td><td>只读进度条 + 剩余时间</td><td>一行五个：<code>Aa</code> · <code>⏮</code> · <code>▶︎/⏸</code> · <code>⏭</code> · <code>⋯</code></td></tr>
+        <tr><td>顶栏</td><td>书名<br>章节名 · 剩余时间（时间轴未知时退回句号）</td><td><code>‹</code> 返回　<code>☰</code> → 章节面板</td></tr>
+        <tr><td>滚轮</td><td>上一段（淡）· 当前段（亮，段内当前句高亮）· 下一段（淡）<br>译文贴在当前段下方</td><td>拨动 = 暂停+定位　长按 = 暂停+翻译　点击 = 无</td></tr>
+        <tr><td>播放区</td><td>只读进度条</td><td>一行五个：<code>Aa</code> · <code>⏮</code> · <code>▶︎/⏸</code> · <code>⏭</code> · <code>⋯</code></td></tr>
       </tbody>
     </table>
   </div>
-  <p><code>Aa</code> → 字号 · 每段字数 · 主题，就地预览。<code>⋯</code> → 语速 · 睡眠定时。</p>
 
-  <h4>书籍详情（面板）</h4>
+  <h4>章节（面板）</h4>
   <div class="tbl">
     <table>
       <thead><tr><th>内容</th><th>控件</th><th>状态</th></tr></thead>
       <tbody>
         <tr>
-          <td>封面 · 书名 · 作者 · 章节数与已缓存数<br>语言 · 音色 · 缓存接下来 N 章<br>章节列表：状态点 · 序号与标题 · 时长 · 已听比例<br>底部：删除这本书</td>
-          <td>语言行 → 中 / 英<br>音色行 → 选音色面板<br>N 步进器 + 「开始缓存 · 约 6 小时」<br>点章节 → 跳到该章自己记的位置并关闭面板</td>
-          <td>服务器离线：缓存区置灰并说明<br>空章节：标灰不可点</td>
+          <td>顶部：N 步进器 + 「缓存接下来 N 章」<br>章节列表：正在听的标 🔊 · 标题 · 「已听 42%」/「合成中 · 20 分钟前」· 缓存徽标</td>
+          <td>点章节 → 跳到该章并保持播放状态<br>点排队中/合成中的徽标 → 取消该章</td>
+          <td>打开时自动滚到正在听的那章<br>空章节：标灰不可点，写「无正文」<br>内置音色：不显示缓存区</td>
         </tr>
       </tbody>
     </table>
   </div>
 
-  <h4>选音色（面板）</h4>
+  <h4>书籍详情</h4>
   <div class="tbl">
     <table>
       <thead><tr><th>内容</th><th>控件</th><th>状态</th></tr></thead>
       <tbody>
         <tr>
-          <td>内置：系统音色「即时 · 无需服务器」<br>我的音色：逐个「高音质 · 需服务器」<br>底部：换音色的后果说明</td>
-          <td>单选　<code>▶︎</code> 试听</td>
-          <td>服务器离线：我的音色整组置灰<br>未拉取过：一行「获取音色列表」</td>
+          <td>语言：中 / 英<br>音色：系统朗读 + 服务器上的克隆音色<br>底部：删除本书</td>
+          <td>音色行 <code>▶︎</code> 试听（播放参考录音）<br>换音色前弹确认，说明旧缓存需重做</td>
+          <td>服务器连不上：只列本书正在用的音色并说明<br>删除确认列出受影响书名与将清除的体积</td>
         </tr>
       </tbody>
     </table>
   </div>
-  <p>上传与删除不在这里，它们属于服务器资源管理。选择面板只负责选择。</p>
+  <p>这里只有「关于这本书」的事。上传与删除音色属于服务器资源管理，在设置里。</p>
 
-  <h4>设置 · 音色管理</h4>
+  <h4>设置</h4>
   <div class="tbl">
     <table>
-      <thead><tr><th>分组</th><th>内容</th><th>状态</th></tr></thead>
+      <thead><tr><th>分组</th><th>内容</th></tr></thead>
       <tbody>
-        <tr><td>朗读服务器</td><td>地址 · Token · 连接状态灯</td><td>在线（附延迟）/ 离线（附最后成功时间）/ 未配置</td></tr>
-        <tr><td>音色管理</td><td>子页：音色列表 · 上传 · 删除</td><td>服务器离线时整行置灰</td></tr>
-        <tr><td>翻译</td><td>在线 / 设备内 · 选在线时展开凭据</td><td>凭据无效：说明并自动改用设备内</td></tr>
-        <tr><td>存储</td><td>总占用 · 按音色分组的占用 · 分别清理 / 全部清理</td><td>—</td></tr>
+        <tr><td>朗读服务器</td><td>地址 · Token，失焦即提交</td></tr>
+        <tr><td>音色管理</td><td>列表 · 删除 · <code>＋</code> 添加音色（全屏对话框：命名 → 选语言 → 选录音 → 逐字转写）</td></tr>
+        <tr><td>翻译</td><td>在线 / 设备内 · 选在线时展开凭据</td></tr>
+        <tr><td>外观</td><td>主题两档。字号与每段字数在阅读器里调，那是它们生效的地方</td></tr>
+        <tr><td>存储</td><td>清除所有音频缓存</td></tr>
       </tbody>
     </table>
   </div>

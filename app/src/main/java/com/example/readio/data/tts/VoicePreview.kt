@@ -42,7 +42,4 @@ class VoicePreview @Inject constructor(
         player = null
     }
 
-    fun discard(voiceId: String) {
-        File(cacheDir, "$voiceId.wav").delete()
-    }
 }

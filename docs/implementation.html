@@ -429,8 +429,8 @@ App 进入前台 → enqueue 一个 OneTimeWorkRequest 做同样的事，不必�
   <h2>九、测试策略</h2>
   <p class="note">没有真机，所以哪些东西可测决定了哪些设计可交付。</p>
 
-  <p>当前 78 个：<code>ChapterText</code> 17、<code>ReaderMachine</code> 17、
-  <code>SynthesisApi</code> 18、<code>SynthesisQueue</code> 16、<code>EpubPaths</code> 10。</p>
+  <p>当前 81 个：<code>ChapterText</code> 19、<code>ReaderMachine</code> 17、
+  <code>SynthesisApi</code> 18、<code>SynthesisQueue</code> 17、<code>EpubPaths</code> 10。</p>
 
   <div class="tbl">
     <table>
@@ -464,18 +464,22 @@ App 进入前台 → enqueue 一个 OneTimeWorkRequest 做同样的事，不必�
         <tr><td>4</td><td><code>reader/</code>：状态机 + ViewModel 瘦身 + 滚轮改 scrubbing</td><td>17 个状态机单测</td><td>已完成</td></tr>
         <tr><td>5</td><td>EPUB：isBlock、路径解析、DRM、编码嗅探</td><td>10 个单测</td><td>已完成</td></tr>
         <tr><td>6</td><td>错误模型 + 全部错误点接入</td><td>编译</td><td>已完成</td></tr>
-        <tr><td>7</td><td>队列：Room 表 + Worker + 通知</td><td>18 个 MockWebServer + 16 个队列单测</td><td>已完成</td></tr>
+        <tr><td>7</td><td>队列：Room 表 + Worker + 通知</td><td>18 个 MockWebServer + 17 个队列单测</td><td>已完成</td></tr>
         <tr><td>8</td><td>界面：书籍详情页 · 五键播放区 · 两个面板 · 设置重排</td><td>真机</td><td>已完成，待真机</td></tr>
-        <tr><td>9</td><td>迷你播放器（跨页面播放状态）</td><td>真机</td><td>未开始</td></tr>
+        <tr><td>9</td><td>需求 A8 / B5 / B8 / C7 / C10 / D7 / E4 / F4 补齐</td><td>81 个单测</td><td>已完成</td></tr>
+        <tr><td>10</td><td>后端按 2.0 契约重建，端到端联调通过</td><td>curl 全路径</td><td>已完成</td></tr>
+        <tr><td>11</td><td>迷你播放器（跨页面播放状态）</td><td>真机</td><td>未开始</td></tr>
       </tbody>
     </table>
   </div>
 
-  <p>1–8 已在无设备条件下完成：78 个单测全绿，release 构建走通 R8 与 ABI 拆分
-  （arm64 20MB，armeabi-v7a 15MB，1.0 时期胖包 63MB）。协议客户端对着约定写，
-  用 MockWebServer 验证，不依赖后端改造完成。</p>
+  <p>1–10 已完成。客户端 81 个单测全绿，release 构建走通 R8 与 ABI 拆分
+  （arm64 20MB，armeabi-v7a 15MB，1.0 时期胖包 63MB）。后端按同一份契约重建，
+  整条链路已用 curl 端到端验证：提交 202 / 重复提交 200（内容寻址的幂等）、
+  两句得两条 durations、音频 8.8465s 与 durations 总和 8.840s 对得上、
+  取消与 404 路径符合客户端的恢复逻辑。</p>
 
-  <p class="note">第 9 步需要一个会话级的播放状态持有者（当前 MediaController 绑在
+  <p class="note">第 11 步需要一个会话级的播放状态持有者（当前 MediaController 绑在
   ReaderViewModel 上），改动会横跨导航层，留到真机联调时一起做。</p>
 </section>
 

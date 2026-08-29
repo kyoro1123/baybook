@@ -55,8 +55,12 @@ class SynthesisQueue @Inject constructor(
         val voice = book.voice
         return dao.observeAll().map { jobs ->
             val rows = jobs.filter { it.audioKey == voice.audioKey.value }.associateBy { it.chapterId }
+            val ready = cache.readyAmong(voice.audioKey, book.chapters.map { it.id })
             book.chapters.associate { chapter ->
-                chapter.id to state(voice, chapter.id, rows[chapter.id])
+                chapter.id to when {
+                    chapter.id in ready -> ChapterCacheState.Ready
+                    else -> rows[chapter.id]?.toState() ?: ChapterCacheState.Absent
+                }
             }
         }.flowOn(Dispatchers.IO)
     }
@@ -165,7 +169,6 @@ class SynthesisQueue @Inject constructor(
 
     suspend fun cancelVoice(voice: VoiceSpec) = dao.deleteForVoice(voice.audioKey.value)
 
-    suspend fun hasOutstandingWork(): Boolean = dao.outstanding() > 0
 
     private fun SynthesisJobEntity.toState(): ChapterCacheState = when (phase) {
         JobPhase.QUEUED.name -> ChapterCacheState.Queued

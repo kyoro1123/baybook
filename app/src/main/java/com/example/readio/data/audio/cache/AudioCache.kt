@@ -36,6 +36,23 @@ class AudioCache @Inject constructor(
     fun isReady(audioKey: AudioKey, chapterId: String): Boolean =
         File(chapterDir(audioKey, chapterId), MANIFEST).exists()
 
+    /**
+     * Which of [chapterIds] this voice already has, as one question rather than one per
+     * chapter.
+     *
+     * The chapter list asks about every chapter at once, and a book has far more
+     * chapters than any reader caches — probing each of five hundred to find the three
+     * that are there is five hundred syscalls for three answers. Walking what exists
+     * costs one listing plus one check per directory that is actually present.
+     */
+    fun readyAmong(audioKey: AudioKey, chapterIds: List<String>): Set<String> {
+        val present = File(root, audioKey.value.safe()).listFiles()
+            ?.filterTo(mutableSetOf()) { File(it, MANIFEST).exists() }
+            ?.mapTo(mutableSetOf()) { it.name }
+            ?: return emptySet()
+        return chapterIds.filterTo(mutableSetOf()) { it.safe() in present }
+    }
+
     fun readManifest(cacheDir: File): SynthesisManifest? {
         val file = File(cacheDir, MANIFEST)
         if (!file.exists()) return null
@@ -61,7 +78,6 @@ class AudioCache @Inject constructor(
 
     fun sizeOf(audioKey: AudioKey): Long = File(root, audioKey.value.safe()).sizeOnDisk()
 
-    fun totalSize(): Long = root.sizeOnDisk()
 
     fun clearChapter(audioKey: AudioKey, chapterId: String) {
         chapterDir(audioKey, chapterId).deleteRecursively()

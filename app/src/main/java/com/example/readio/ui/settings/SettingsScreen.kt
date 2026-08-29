@@ -21,6 +21,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.readio.domain.model.ReadingTheme
 import com.example.readio.domain.model.TranslationMode
+import com.example.readio.domain.usecase.VoiceUsage
 
 /**
  * Global settings: the server, voices installed on it, how translation runs, and
@@ -73,10 +74,22 @@ fun SettingsScreen(
 
     confirmDeleteVoice?.let { voiceId ->
         val name = voices.voices.firstOrNull { it.id == voiceId }?.displayName ?: voiceId
+        // The cascade reaches the server and cannot be undone, so the dialog names what
+        // is actually at stake rather than describing the shape of the damage.
+        val usage by produceState<VoiceUsage?>(null, voiceId) { value = viewModel.voiceUsage(voiceId) }
         ConfirmDialog(
             title = "删除音色？",
-            body = "「$name」将从服务器删除，用它缓存过的章节音频也会一并清除，" +
-                "相关书籍会回落到内置音色。",
+            body = buildString {
+                append("「$name」将从服务器删除，相关书籍回落到内置音色。")
+                usage?.let {
+                    if (it.bookTitles.isNotEmpty()) {
+                        append("\n\n正在使用：${it.bookTitles.joinToString("、")}")
+                    }
+                    if (it.audioBytes > 0) {
+                        append("\n将清除 ${it.audioBytes / (1024 * 1024)} MB 已缓存音频。")
+                    }
+                }
+            },
             action = "删除",
             onConfirm = { confirmDeleteVoice = null; viewModel.deleteVoice(voiceId) },
             onDismiss = { confirmDeleteVoice = null },

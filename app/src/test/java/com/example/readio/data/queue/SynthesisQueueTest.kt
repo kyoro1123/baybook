@@ -192,13 +192,6 @@ class SynthesisQueueTest {
         assertTrue(!cache.isReady(book.voice.audioKey, "ch0"))
     }
 
-    @Test
-    fun `outstanding work is what keeps the poll alive`() = runBlocking {
-        assertTrue(!queue.hasOutstandingWork())
-        queue.enqueueNext(book, fromIndex = 0, count = 1)
-        assertTrue(queue.hasOutstandingWork())
-    }
-
     // ── Doubles ───────────────────────────────────────────────────────────────
 
     private fun markCached(chapterId: String) {
