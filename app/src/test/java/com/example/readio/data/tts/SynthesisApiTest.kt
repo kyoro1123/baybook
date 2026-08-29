@@ -76,16 +76,15 @@ class SynthesisApiTest {
 
     @Test
     fun `status reports running with no durations yet`() = runBlocking {
-        server.enqueue(json("""{"state":"running","total":40}"""))
+        server.enqueue(json("""{"state":"running"}"""))
         val status = api.status(config, "abc123")
         assertEquals(JobState.RUNNING, status.state)
-        assertEquals(40, status.total)
         assertTrue(status.durations.isEmpty())
     }
 
     @Test
     fun `a finished job carries one duration per sentence`() = runBlocking {
-        server.enqueue(json("""{"state":"done","total":3,"durations":[1200,900,1500]}"""))
+        server.enqueue(json("""{"state":"succeeded","durations":[1200,900,1500]}"""))
         val status = api.status(config, "abc123")
         assertEquals(JobState.DONE, status.state)
         assertEquals(listOf(1200L, 900L, 1500L), status.durations)
@@ -105,7 +104,7 @@ class SynthesisApiTest {
 
     @Test
     fun `unknown fields from a newer server are ignored`() = runBlocking {
-        server.enqueue(json("""{"state":"done","total":1,"durations":[10],"eta_seconds":42}"""))
+        server.enqueue(json("""{"state":"succeeded","durations":[10],"eta_seconds":42}"""))
         assertEquals(JobState.DONE, api.status(config, "abc123").state)
     }
 
@@ -212,11 +211,12 @@ class SynthesisApiTest {
     }
 
     @Test
-    fun `health check reports reachability without throwing`() = runBlocking {
-        server.enqueue(MockResponse().setResponseCode(200))
-        assertTrue(api.isReachable(config))
-        server.enqueue(MockResponse().setResponseCode(500))
-        assertFalse(api.isReachable(config))
+    fun `cancelling tells the server to stop`() = runBlocking {
+        server.enqueue(MockResponse().setResponseCode(204))
+        api.cancel(config, "abc123")
+        val request = server.takeRequest()
+        assertEquals("DELETE", request.method)
+        assertEquals("/v1/jobs/abc123", request.path)
     }
 
     private fun json(body: String) = MockResponse()

@@ -3,7 +3,15 @@ package com.example.readio.data.db.entity
 import androidx.room.Entity
 
 /** Where a chapter is on its way from text to audio. */
-enum class JobPhase { QUEUED, SUBMITTED, READY, FAILED }
+/**
+ * Where a chapter is on its way from text to audio.
+ *
+ * CANCELLING is a chapter the reader dropped after the server had already been told
+ * about it: the row outlives the cancellation just long enough for the worker to pass
+ * it on, because doing that over HTTP at the moment of the tap would lose it whenever
+ * the server is out of reach.
+ */
+enum class JobPhase { QUEUED, SUBMITTED, CANCELLING, READY, FAILED }
 
 /**
  * The queue's durable state.

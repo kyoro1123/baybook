@@ -19,7 +19,7 @@ interface SynthesisJobDao {
     @Query("SELECT * FROM synthesis_jobs WHERE chapterId = :chapterId AND audioKey = :audioKey")
     suspend fun forChapter(chapterId: String, audioKey: String): SynthesisJobEntity?
 
-    @Query("SELECT COUNT(*) FROM synthesis_jobs WHERE phase IN ('QUEUED', 'SUBMITTED')")
+    @Query("SELECT COUNT(*) FROM synthesis_jobs WHERE phase IN ('QUEUED', 'SUBMITTED', 'CANCELLING')")
     suspend fun outstanding(): Int
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)

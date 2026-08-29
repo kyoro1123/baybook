@@ -115,9 +115,21 @@ class SynthesisQueue @Inject constructor(
         added
     }
 
+    /**
+     * Dropping a chapter. Audio and disk go at once; the server is told by the worker.
+     *
+     * A chapter the server has already started would otherwise hold the model for hours
+     * for nobody, and the cancellation cannot be an HTTP call made here — the reader is
+     * as likely to change their mind away from home as at it.
+     */
     suspend fun cancel(chapterId: String, voice: VoiceSpec) = withContext(Dispatchers.IO) {
-        dao.delete(chapterId, voice.audioKey.value)
+        val row = dao.forChapter(chapterId, voice.audioKey.value)
         cache.clearChapter(voice.audioKey, chapterId)
+        when (row?.phase) {
+            JobPhase.SUBMITTED.name ->
+                dao.upsert(row.copy(phase = JobPhase.CANCELLING.name, updatedAt = System.currentTimeMillis()))
+            else -> dao.delete(chapterId, voice.audioKey.value)
+        }
     }
 
     /** A deleted book must not leave work behind that no one will ever collect. */
@@ -129,6 +141,8 @@ class SynthesisQueue @Inject constructor(
 
     private fun SynthesisJobEntity.toState(): ChapterCacheState = when (phase) {
         JobPhase.QUEUED.name -> ChapterCacheState.Queued
+        // Already gone as far as the reader is concerned; the row is only owed a message.
+        JobPhase.CANCELLING.name -> ChapterCacheState.Absent
         JobPhase.SUBMITTED.name -> ChapterCacheState.Working(submittedAt ?: updatedAt)
         JobPhase.READY.name -> ChapterCacheState.Ready
         else -> ChapterCacheState.Failed(errorCode?.let(::ErrorCode))

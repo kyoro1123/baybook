@@ -42,6 +42,7 @@ object Codes {
     val SRV_BUSY = ErrorCode("SRV_BUSY")
 
     val TTS_EMPTY_TEXT = ErrorCode("TTS_EMPTY_TEXT")
+    val TTS_CHAPTER_TOO_LARGE = ErrorCode("TTS_CHAPTER_TOO_LARGE")
 
     val EPUB_DRM = ErrorCode("EPUB_DRM")
     val EPUB_MALFORMED = ErrorCode("EPUB_MALFORMED")

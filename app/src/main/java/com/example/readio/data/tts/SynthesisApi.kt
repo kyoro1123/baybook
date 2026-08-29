@@ -36,7 +36,6 @@ enum class JobState { QUEUED, RUNNING, DONE, FAILED, UNKNOWN }
  */
 data class JobStatus(
     val state: JobState,
-    val total: Int = 0,
     val durations: List<Long> = emptyList(),
     val failure: ErrorCode? = null,
 )
@@ -118,8 +117,11 @@ class SynthesisApi @Inject constructor(
         }
     }
 
-    suspend fun isReachable(server: ServerConfig): Boolean = withContext(Dispatchers.IO) {
-        runCatching { call(server.request("v1/health").get().build()) { } }.isSuccess
+    /** Cancelling on the server too, so a chapter nobody wants stops occupying the model. */
+    suspend fun cancel(server: ServerConfig, jobId: String) {
+        withContext(Dispatchers.IO) {
+            call(server.request("v1/jobs/$jobId").delete().build()) { }
+        }
     }
 
     // ── Plumbing ──────────────────────────────────────────────────────────────
@@ -169,11 +171,10 @@ class SynthesisApi @Inject constructor(
             state = when (dto.state.lowercase()) {
                 "queued" -> JobState.QUEUED
                 "running" -> JobState.RUNNING
-                "done", "succeeded" -> JobState.DONE
+                "succeeded" -> JobState.DONE
                 "failed" -> JobState.FAILED
                 else -> JobState.UNKNOWN
             },
-            total = dto.total,
             durations = dto.durations.orEmpty(),
             failure = dto.error?.code?.let(::ErrorCode),
         )
@@ -199,7 +200,6 @@ private data class SubmitRequest(
 @Serializable
 private data class StatusDto(
     val state: String,
-    val total: Int = 0,
     val durations: List<Long>? = null,
     val error: ErrorDto? = null,
 )

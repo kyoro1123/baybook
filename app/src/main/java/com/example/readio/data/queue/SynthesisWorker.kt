@@ -68,6 +68,7 @@ class SynthesisWorker @AssistedInject constructor(
         if (!server.isConfigured) return idle()
 
         return try {
+            dao.inPhase(JobPhase.CANCELLING.name).forEach { passOnCancellation(it, server) }
             dao.inPhase(JobPhase.SUBMITTED.name).forEach { collect(it, server) }
             submitNextIfIdle(server)
             Result.success()
@@ -127,6 +128,19 @@ class SynthesisWorker @AssistedInject constructor(
 
             JobState.QUEUED, JobState.RUNNING, JobState.UNKNOWN -> Unit
         }
+    }
+
+    /**
+     * Passing on a cancellation the reader made, possibly while out of range.
+     *
+     * The row goes either way: a server that never hears about it will drop the job on
+     * its own retention sweep, and holding the row open forever to keep trying would be
+     * worse than letting one chapter finish unwanted.
+     */
+    private suspend fun passOnCancellation(job: SynthesisJobEntity, server: ServerConfig) {
+        runCatching { api.cancel(server, job.jobId) }
+            .onFailure { Log.w(TAG, "could not cancel ${job.jobId} on the server", it) }
+        dao.delete(job.chapterId, job.audioKey)
     }
 
     /** One at a time: the server synthesises serially, so pipelining would only queue. */

@@ -23,6 +23,7 @@ fun ErrorCode.describe(): UserFacingError = when (this) {
     Codes.SRV_BUSY -> UserFacingError("服务器正忙，任务已排队", Action.None)
 
     Codes.TTS_EMPTY_TEXT -> UserFacingError("这一章没有可朗读的正文", Action.None)
+    Codes.TTS_CHAPTER_TOO_LARGE -> UserFacingError("这一章太长，服务器无法合成", Action.None)
 
     Codes.EPUB_DRM -> UserFacingError("这本书有版权保护，无法导入", Action.None)
     Codes.EPUB_MALFORMED -> UserFacingError("这个文件不是有效的 EPUB", Action.None)
