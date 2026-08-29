@@ -34,26 +34,15 @@ fun ReadioNavGraph(navController: NavHostController = rememberNavController()) {
                     defaultValue = null
                 }
             )
-        ) { entry ->
-            val bookId = entry.arguments?.getString("bookId").orEmpty()
-            ReaderScreen(
-                onBack = { navController.popBackStack() },
-                onBookDetails = { navController.navigate(Screen.Book.createRoute(bookId)) },
-            )
+        ) {
+            ReaderScreen(onBack = { navController.popBackStack() })
         }
 
         composable(
             route = Screen.Book.route,
             arguments = listOf(navArgument("bookId") { type = NavType.StringType }),
-        ) { entry ->
-            val bookId = entry.arguments?.getString("bookId").orEmpty()
-            BookScreen(
-                onBack = { navController.popBackStack() },
-                onDeleted = { navController.popBackStack(Screen.Library.route, inclusive = false) },
-                onRead = { chapterId ->
-                    navController.navigate(Screen.Reader.createRoute(bookId, chapterId))
-                },
-            )
+        ) {
+            BookScreen(onBack = { navController.popBackStack() })
         }
 
         composable(Screen.Settings.route) {

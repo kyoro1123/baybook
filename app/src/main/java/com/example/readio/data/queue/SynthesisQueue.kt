@@ -115,19 +115,6 @@ class SynthesisQueue @Inject constructor(
         added
     }
 
-    /**
-     * How many chapters could still be added — the ceiling on "cache the next N".
-     *
-     * One stat per chapter, so this belongs on IO: a long book asked from the main
-     * thread is a visible pause on the book screen.
-     */
-    suspend fun remainingUncached(book: EpubBook, fromIndex: Int): Int = withContext(Dispatchers.IO) {
-        val voice = book.voice
-        if (voice.isBuiltIn) return@withContext 0
-        book.chapters.drop(fromIndex.coerceAtLeast(0))
-            .count { !cache.isReady(voice.audioKey, it.id) }
-    }
-
     suspend fun cancel(chapterId: String, voice: VoiceSpec) = withContext(Dispatchers.IO) {
         dao.delete(chapterId, voice.audioKey.value)
         cache.clearChapter(voice.audioKey, chapterId)

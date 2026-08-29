@@ -138,11 +138,15 @@ private fun BookCard(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
+                // Where the book was left is the one thing worth saying on a shelf.
                 Text(
-                    text  = "${book.chapterCount} 章",
+                    text  = if (book.chapterInProgress > 0)
+                        "第 ${book.chapterInProgress} 章 · 共 ${book.chapterCount} 章"
+                    else "${book.chapterCount} 章 · 未开始",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
-                )            }
+                )
+            }
 
             // Everything about the book lives one tap away; the card itself just reads.
             IconButton(onClick = onDetails) {

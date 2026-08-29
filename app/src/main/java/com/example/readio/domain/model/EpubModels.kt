@@ -18,6 +18,11 @@ data class EpubBook(
     val lastChapterId: String?,
 ) {
     val chapterCount: Int get() = chapters.size
+
+    /** 1-based chapter to resume at, or 0 when the book has never been opened. */
+    val chapterInProgress: Int
+        get() = if (lastChapterId == null) 0
+        else chapters.indexOfFirst { it.id == lastChapterId } + 1
     val voice: VoiceSpec get() = VoiceSpec(voiceId, language)
 }
 

@@ -93,13 +93,6 @@ class SynthesisQueueTest {
     }
 
     @Test
-    fun `the ceiling on how many can be queued excludes cached chapters`() = runBlocking {
-        markCached("ch0")
-        markCached("ch5")
-        assertEquals(4, queue.remainingUncached(book, fromIndex = 0))
-    }
-
-    @Test
     fun `every job carries the voice it was made for`() = runBlocking {
         queue.enqueueNext(book, fromIndex = 0, count = 1)
         assertEquals(book.voice.audioKey.value, dao.rows.single().audioKey)

@@ -38,11 +38,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 @Composable
 fun ReaderScreen(
     onBack: () -> Unit,
-    onBookDetails: () -> Unit,
     viewModel: ReaderViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val prefs by viewModel.readingPrefs.collectAsStateWithLifecycle()
+    val chapters by viewModel.chapters.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     var sheet by remember { mutableStateOf<Sheet?>(null) }
 
@@ -71,6 +71,18 @@ fun ReaderScreen(
 
         Sheet.Playback -> PlaybackSheet(viewModel, onDismiss = { sheet = null })
 
+        Sheet.Chapters -> ChapterSheet(
+            chapters = chapters,
+            currentId = state.chapter?.id,
+            cacheCount = state.cacheCount,
+            cacheCeiling = state.cacheCeiling,
+            onCacheCount = viewModel::setCacheCount,
+            onCache = viewModel::cacheNext,
+            onOpen = viewModel::openChapter,
+            onCancel = viewModel::cancelChapterCache,
+            onDismiss = { sheet = null },
+        )
+
         null -> Unit
     }
 
@@ -83,7 +95,10 @@ fun ReaderScreen(
                         Text(state.bookTitle, style = MaterialTheme.typography.titleSmall)
                         if (state.chapterTitle.isNotEmpty()) {
                             Text(
-                                state.chapterTitle,
+                                // "第三章 · 12/87" — position in the unit the whole app
+                                // counts in, which is also the one the wheel moves in.
+                                listOfNotNull(state.chapterTitle, state.positionLabel.ifEmpty { null })
+                                    .joinToString(" · "),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
@@ -98,8 +113,8 @@ fun ReaderScreen(
                     }
                 },
                 actions = {
-                    IconButton(onClick = onBookDetails) {
-                        Icon(Icons.AutoMirrored.Filled.List, contentDescription = "本书与章节")
+                    IconButton(onClick = { sheet = Sheet.Chapters }) {
+                        Icon(Icons.AutoMirrored.Filled.List, contentDescription = "章节")
                     }
                 }
             )
@@ -108,7 +123,7 @@ fun ReaderScreen(
             PlayerBar(
                 state = state,
                 viewModel = viewModel,
-                onCacheHere = viewModel::onCacheFromHere,
+                onCacheHere = viewModel::cacheNext,
                 onSheet = { sheet = it },
             )
         }
@@ -145,8 +160,8 @@ fun ReaderScreen(
     }
 }
 
-/** The two things the player row can open. Never both, never one over the other. */
-private enum class Sheet { Typography, Playback }
+/** What the player can open over itself. One at a time, never one over another. */
+private enum class Sheet { Typography, Playback, Chapters }
 
 @Composable
 private fun TranslationCard(state: TranslationState, onDismiss: () -> Unit) {

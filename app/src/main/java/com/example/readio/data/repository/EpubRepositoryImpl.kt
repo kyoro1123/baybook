@@ -91,7 +91,8 @@ class EpubRepositoryImpl @Inject constructor(
             importedAt = now,
             language = language.code,
             voiceId = "",
-            lastChapterId = metadata.chapters.firstOrNull()?.let { "${bookId}_${it.id}" },
+            // Null until actually opened, so the shelf can tell "not started" from "chapter one".
+            lastChapterId = null,
             lastOpenedAt = now,
         )
         bookDao.insert(book)

@@ -41,6 +41,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
@@ -64,6 +65,10 @@ enum class SleepOption(val label: String, val minutes: Int?) {
     CHAPTER("本章结束", null),
 }
 
+/** Three chapters is a commute; ten is the most the queue will take at once. */
+private const val DEFAULT_CACHE_AHEAD = 3
+private const val MAX_CACHE_AHEAD = 10
+
 data class TranslationState(
     val source: String,
     val translated: String? = null,
@@ -85,8 +90,18 @@ data class ReaderUiState(
     val translation: TranslationState? = null,
     /** A one-off message for the snackbar; persistent state never travels this way. */
     val notice: String? = null,
+    /** How many chapters "cache the next N" would take, and the most it may take. */
+    val cacheCount: Int = DEFAULT_CACHE_AHEAD,
+    val cacheCeiling: Int = 0,
 ) {
     val chunk: Int get() = chapter?.grouping?.chunkOf(reader.sentence) ?: 0
+    /** "12/87" — how far into the chapter, in the unit the whole app counts in. */
+    val positionLabel: String
+        get() {
+            val total = chapter?.text?.sentenceCount ?: 0
+            return if (total == 0) "" else "${reader.sentence + 1}/$total"
+        }
+
     val progress: Float
         get() {
             val total = chapter?.text?.sentenceCount ?: 0
@@ -111,6 +126,9 @@ class ReaderViewModel @Inject constructor(
 
     private val _uiState = MutableStateFlow(ReaderUiState())
     val uiState = _uiState.asStateFlow()
+
+    private val _chapters = MutableStateFlow<List<ChapterRow>>(emptyList())
+    val chapters = _chapters.asStateFlow()
 
     private val _sleep = MutableStateFlow(SleepOption.OFF)
     val sleep = _sleep.asStateFlow()
@@ -163,6 +181,7 @@ class ReaderViewModel @Inject constructor(
     }
 
     init {
+        viewModelScope.launch { observeChapters() }
         viewModelScope.launch {
             val controller = connectToService()
             if (controller == null) {
@@ -212,6 +231,20 @@ class ReaderViewModel @Inject constructor(
             }
     }
 
+    /**
+     * The chapter list, kept live independently of what is being read: a download
+     * finishing has to show up in the sheet whether or not it is this chapter.
+     */
+    private suspend fun observeChapters() {
+        epubRepository.observeBook(bookId).filterNotNull().collectLatest { loaded ->
+            queue.states(loaded).collect { states ->
+                _chapters.value = loaded.chapters.map {
+                    ChapterRow(it.id, it.title, states[it.id] ?: ChapterCacheState.Absent)
+                }
+            }
+        }
+    }
+
     private suspend fun openingChapter(book: EpubBook): String =
         startChapterId ?: progress.resumePoint(bookId)?.chapterId ?: book.chapters.first().id
 
@@ -256,18 +289,39 @@ class ReaderViewModel @Inject constructor(
     }
 
     /**
-     * The shortcut from the player when a chapter turns out not to be cached: queue this
-     * one and the two after it, matching the default the book screen offers.
+     * How far ahead caching may reach: to the end of the book, capped. Deliberately not
+     * "how many are still uncached" — that would mean stat-ing every chapter to draw a
+     * stepper, and the badges in the list already say which ones are there.
      */
-    fun onCacheFromHere() {
+    private fun cacheCeiling(fromIndex: Int): Int =
+        if (voice.isBuiltIn) 0
+        else minOf(MAX_CACHE_AHEAD, (book?.chapters?.size ?: 0) - fromIndex)
+
+    /** Chapter navigation keeps listening: jumping is not a request to stop. */
+    fun openChapter(chapterId: String) {
+        val playing = _uiState.value.reader.playing
+        viewModelScope.launch { loadChapter(chapterId, autoPlay = playing, fromStart = true) }
+    }
+
+    fun cancelChapterCache(chapterId: String) {
+        viewModelScope.launch { queue.cancel(chapterId, voice) }
+    }
+
+    fun setCacheCount(count: Int) = _uiState.update {
+        it.copy(cacheCount = count.coerceIn(1, maxOf(1, it.cacheCeiling)))
+    }
+
+    /** From the chapter being read: that is what "next" means with a player open. */
+    fun cacheNext() {
         val book = book ?: return
         val chapter = _uiState.value.chapter ?: return
+        val count = _uiState.value.cacheCount
         viewModelScope.launch {
-            val added = queue.enqueueNext(book, chapter.indexInBook, CACHE_AHEAD)
-            _uiState.update {
-                it.copy(notice = if (added > 0) "已加入队列 · $added 章" else "没有需要缓存的章节")
-            }
+            val added = queue.enqueueNext(book, chapter.indexInBook, count)
             SynthesisWorker.checkNow(context)
+            _uiState.update {
+                it.copy(notice = if (added > 0) "已加入队列 · $added 章" else "这些章节都已缓存或在队列中")
+            }
         }
     }
 
@@ -486,6 +540,10 @@ class ReaderViewModel @Inject constructor(
                         chapter = chapter,
                         isLoading = false,
                         needsCaching = !playable && !blank,
+                        cacheCeiling = cacheCeiling(chapter.indexInBook),
+                        cacheCount = it.cacheCount.coerceAtMost(
+                            maxOf(1, cacheCeiling(chapter.indexInBook)),
+                        ),
                     )
                 }
                 progress.markChapterOpened(bookId, chapterId)
@@ -592,7 +650,6 @@ class ReaderViewModel @Inject constructor(
         const val BUFFER_SENTENCES = 2
         /** Within this many sentences of the top, ⏮ means "previous chapter". */
         const val NEAR_START_SENTENCES = 2
-        const val CACHE_AHEAD = 3
     }
 }
 
