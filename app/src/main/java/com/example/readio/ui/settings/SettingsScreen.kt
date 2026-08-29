@@ -1,8 +1,5 @@
 package com.example.readio.ui.settings
 
-import android.net.Uri
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -51,7 +48,18 @@ fun SettingsScreen(
     }
 
     var confirmClear by remember { mutableStateOf(false) }
+    var addingVoice by remember { mutableStateOf(false) }
     var confirmDeleteVoice by remember { mutableStateOf<String?>(null) }
+
+    if (addingVoice) {
+        VoiceUploadDialog(
+            uploading = voices.uploading,
+            onUpload = { name, language, transcript, audio ->
+                viewModel.uploadVoice(name, language, transcript, audio) { addingVoice = false }
+            },
+            onDismiss = { addingVoice = false },
+        )
+    }
 
     if (confirmClear) {
         ConfirmDialog(
@@ -122,7 +130,7 @@ fun SettingsScreen(
                 enabled = server.isConfigured,
                 onFetch = viewModel::fetchVoices,
                 onDelete = { confirmDeleteVoice = it },
-                onUpload = viewModel::uploadVoice,
+                onAdd = { addingVoice = true },
             )
 
             HorizontalDivider()
@@ -191,32 +199,28 @@ private fun VoiceManagement(
     enabled: Boolean,
     onFetch: () -> Unit,
     onDelete: (String) -> Unit,
-    onUpload: (String, String, String, Uri) -> Unit,
+    onAdd: () -> Unit,
 ) {
-    SectionTitle("音色管理")
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        SectionTitle("音色管理")
+        IconButton(onClick = onFetch, enabled = enabled && !voices.loading) {
+            if (voices.loading) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+            else Icon(Icons.Default.Refresh, contentDescription = "刷新音色列表")
+        }
+    }
     Text(
         "上传的音色可以在每本书里单独选用。",
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant
     )
 
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        Text("已安装音色", style = MaterialTheme.typography.labelLarge)
-        TextButton(onClick = onFetch, enabled = enabled && !voices.loading) {
-            if (voices.loading) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-            else Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-            Spacer(Modifier.width(6.dp))
-            Text("刷新")
-        }
-    }
-
     if (voices.voices.isEmpty()) {
         Text(
-            if (enabled) "尚未获取，点击刷新" else "请先填写服务器地址",
+            if (enabled) "还没有音色" else "请先填写服务器地址",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -235,88 +239,10 @@ private fun VoiceManagement(
         }
     }
 
-    UploadVoice(enabled = enabled, uploading = voices.uploading, onUpload = onUpload)
-}
-
-@Composable
-private fun UploadVoice(
-    enabled: Boolean,
-    uploading: Boolean,
-    onUpload: (String, String, String, Uri) -> Unit,
-) {
-    var expanded by remember { mutableStateOf(false) }
-    var name by remember { mutableStateOf("") }
-    var transcript by remember { mutableStateOf("") }
-    var language by remember { mutableStateOf("zh") }
-    var uri by remember { mutableStateOf<Uri?>(null) }
-    var filename by remember { mutableStateOf("") }
-
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { picked ->
-        if (picked != null) {
-            uri = picked
-            filename = picked.lastPathSegment ?: picked.toString()
-        }
-    }
-
-    OutlinedButton(
-        onClick = { expanded = !expanded },
-        enabled = enabled,
-        modifier = Modifier.fillMaxWidth()
-    ) { Text(if (expanded) "收起" else "＋ 添加音色") }
-
-    if (!expanded) return
-
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(
-                "参考音频请用 10–30 秒的清晰单人朗读，背景安静，文稿需与音频逐字对应。" +
-                    "这三点决定克隆效果的上限。",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            OutlinedTextField(
-                value = name, onValueChange = { name = it },
-                label = { Text("音色名称") }, singleLine = true, modifier = Modifier.fillMaxWidth()
-            )
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                UPLOAD_LANGUAGES.forEachIndexed { index, choice ->
-                    SegmentedButton(
-                        selected = language == choice.first,
-                        onClick = { language = choice.first },
-                        shape = SegmentedButtonDefaults.itemShape(index, UPLOAD_LANGUAGES.size)
-                    ) { Text(choice.second) }
-                }
-            }
-            OutlinedTextField(
-                value = transcript, onValueChange = { transcript = it },
-                label = { Text("参考文字") }, minLines = 2, maxLines = 4, modifier = Modifier.fillMaxWidth()
-            )
-            OutlinedButton(onClick = { picker.launch("audio/*") }, modifier = Modifier.fillMaxWidth()) {
-                Text(if (filename.isEmpty()) "选择音频文件" else "已选：$filename")
-            }
-            Button(
-                onClick = {
-                    val picked = uri ?: return@Button
-                    onUpload(name, language, transcript, picked)
-                    name = ""; transcript = ""; uri = null; filename = ""; expanded = false
-                },
-                enabled = !uploading && name.isNotBlank() && transcript.isNotBlank() && uri != null,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                if (uploading) {
-                    CircularProgressIndicator(
-                        Modifier.size(16.dp), strokeWidth = 2.dp,
-                        color = MaterialTheme.colorScheme.onPrimary
-                    )
-                    Spacer(Modifier.width(8.dp))
-                }
-                Text("上传")
-            }
-        }
+    OutlinedButton(onClick = onAdd, enabled = enabled, modifier = Modifier.fillMaxWidth()) {
+        Text("＋ 添加音色")
     }
 }
-
-private val UPLOAD_LANGUAGES = listOf("zh" to "中文", "en" to "English")
 
 // ── Shared ────────────────────────────────────────────────────────────────────
 

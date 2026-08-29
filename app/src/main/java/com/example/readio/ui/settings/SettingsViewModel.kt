@@ -80,7 +80,13 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
-    fun uploadVoice(displayName: String, referenceLanguage: String, transcript: String, audioUri: Uri) {
+    fun uploadVoice(
+        displayName: String,
+        referenceLanguage: String,
+        transcript: String,
+        audioUri: Uri,
+        onDone: () -> Unit,
+    ) {
         val config = server.value
         _voices.value = _voices.value.copy(uploading = true, error = null)
         viewModelScope.launch {
@@ -91,7 +97,7 @@ class SettingsViewModel @Inject constructor(
                     api.uploadVoice(config, displayName, referenceLanguage, transcript, bytes)
                 }
             }
-                .onSuccess { _voices.value = _voices.value.copy(uploading = false); fetchVoices() }
+                .onSuccess { _voices.value = _voices.value.copy(uploading = false); fetchVoices(); onDone() }
                 .onFailure { _voices.value = _voices.value.copy(uploading = false, error = it.describe().message) }
         }
     }
