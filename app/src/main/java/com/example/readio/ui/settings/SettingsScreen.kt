@@ -41,6 +41,7 @@ fun SettingsScreen(
     val reading by viewModel.reading.collectAsStateWithLifecycle()
     val voices by viewModel.voices.collectAsStateWithLifecycle()
     val clearing by viewModel.clearing.collectAsStateWithLifecycle()
+    val discovery by viewModel.discovery.collectAsStateWithLifecycle()
 
     // The list is what the screen is for; making the reader press refresh to see it
     // reads as "my voices are gone".
@@ -50,7 +51,17 @@ fun SettingsScreen(
 
     var confirmClear by remember { mutableStateOf(false) }
     var addingVoice by remember { mutableStateOf(false) }
+    var connecting by remember { mutableStateOf(false) }
     var confirmDeleteVoice by remember { mutableStateOf<String?>(null) }
+
+    if (connecting) {
+        PairingDialog(
+            state = discovery,
+            onScan = viewModel::findServers,
+            onPair = { url, code -> viewModel.pair(url, code) { connecting = false } },
+            onDismiss = { connecting = false; viewModel.dismissDiscovery() },
+        )
+    }
 
     if (addingVoice) {
         VoiceUploadDialog(
@@ -130,7 +141,16 @@ fun SettingsScreen(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            CommitField("服务器地址", server.baseUrl, "http://192.168.x.x:8000") {
+            Button(onClick = { connecting = true }, modifier = Modifier.fillMaxWidth()) {
+                Text(if (server.isConfigured) "重新连接服务器" else "查找并连接服务器")
+            }
+            Text(
+                "扫描当前 Wi-Fi 找到服务器，再用它终端上显示的六位配对码换取 Token。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            CommitField("服务器地址", server.baseUrl, "http://192.168.x.x:8090") {
                 viewModel.setServer(it, server.token)
             }
             CommitField("API Token（可选）", server.token, "留空表示无鉴权", secret = true) {

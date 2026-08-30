@@ -129,6 +129,16 @@ class SynthesisApi @Inject constructor(
         }
     }
 
+    /** Six digits from the server's terminal, in exchange for the token it will not print. */
+    suspend fun pair(baseUrl: String, code: String): String = withContext(Dispatchers.IO) {
+        val body = json.encodeToString(PairRequest.serializer(), PairRequest(code))
+        val request = Request.Builder()
+            .url("${baseUrl.trimEnd('/')}/pair")
+            .post(body.toRequestBody(JSON_TYPE))
+            .build()
+        call(request) { json.decodeFromString(PairResponse.serializer(), it.text()).token }
+    }
+
     /** Cancelling on the server too, so a chapter nobody wants stops occupying the model. */
     suspend fun cancel(server: ServerConfig, jobId: String) {
         withContext(Dispatchers.IO) {
@@ -225,6 +235,12 @@ private data class ErrorDto(
 
 @Serializable
 private data class ErrorEnvelope(val error: ErrorDto? = null)
+
+@Serializable
+private data class PairRequest(val code: String)
+
+@Serializable
+private data class PairResponse(val token: String)
 
 @Serializable
 private data class VoiceDto(

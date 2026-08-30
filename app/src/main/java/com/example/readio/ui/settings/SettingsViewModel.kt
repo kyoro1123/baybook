@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.readio.data.queue.SynthesisWorker
+import com.example.readio.data.tts.LanScanner
 import com.example.readio.data.tts.SynthesisApi
 import com.example.readio.data.repository.SettingsStore
 import com.example.readio.domain.model.ClonedVoice
@@ -24,9 +25,22 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
+
+/**
+ * Getting connected, as the reader experiences it: look for the server, then prove
+ * you are standing next to it.
+ */
+data class PairingState(
+    val scanning: Boolean = false,
+    val found: List<String> = emptyList(),
+    val searched: Boolean = false,
+    val pairing: Boolean = false,
+    val error: String? = null,
+)
 
 data class VoiceListState(
     val voices: List<ClonedVoice> = emptyList(),
@@ -42,6 +56,7 @@ class SettingsViewModel @Inject constructor(
     private val audioRepository: AudioRepository,
     private val api: SynthesisApi,
     private val deleteVoiceUseCase: DeleteVoiceUseCase,
+    private val scanner: LanScanner,
 ) : ViewModel() {
 
     val server = settings.server.stateIn(viewModelScope, SharingStarted.Eagerly, ServerConfig())
@@ -53,6 +68,37 @@ class SettingsViewModel @Inject constructor(
 
     private val _clearing = MutableStateFlow(false)
     val clearing = _clearing.asStateFlow()
+
+    private val _discovery = MutableStateFlow(PairingState())
+    val discovery = _discovery.asStateFlow()
+
+    fun findServers() {
+        if (_discovery.value.scanning) return
+        _discovery.value = PairingState(scanning = true)
+        viewModelScope.launch {
+            val found = scanner.scan()
+            _discovery.value = PairingState(found = found, searched = true)
+        }
+    }
+
+    /** Trades the six digits for the token, then saves both halves at once. */
+    fun pair(baseUrl: String, code: String, onDone: () -> Unit) {
+        _discovery.update { it.copy(pairing = true, error = null) }
+        viewModelScope.launch {
+            runCatching { api.pair(baseUrl, code) }
+                .onSuccess { token ->
+                    settings.setServer(baseUrl, token)
+                    SynthesisWorker.checkNow(context)
+                    _discovery.value = PairingState()
+                    onDone()
+                }
+                .onFailure { e ->
+                    _discovery.update { it.copy(pairing = false, error = e.describe().message) }
+                }
+        }
+    }
+
+    fun dismissDiscovery() { _discovery.value = PairingState() }
 
     /** Saving a server address is also the moment a queue stalled without one can resume. */
     fun setServer(url: String, token: String) = edit {
