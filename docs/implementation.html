@@ -335,7 +335,7 @@ App 进入前台 → enqueue 一个 OneTimeWorkRequest 做同样的事，不必�
   这个行为不需要写任何代码，是网络约束的自然结果。</p>
 
   <h3>内容哈希</h3>
-<pre>jobId = sha256(voiceId ‖ language ‖ sentences.join(' ')).take(16).hex()</pre>
+<pre>jobId = sha256(voiceId ‖ language ‖ sentences.join('\0')).take(16).hex()</pre>
   <p>同样的文本 + 同样的音色永远得到同一个 jobId。重装、杀进程、换设备后重发 POST，
   服务器认得出来并返回现有任务的状态。<strong>客户端因此不需要持久化任何服务器侧的 id</strong>——
   jobId 是算出来的，不是记住的。</p>
@@ -481,6 +481,79 @@ App 进入前台 → enqueue 一个 OneTimeWorkRequest 做同样的事，不必�
 
   <p class="note">第 11 步需要一个会话级的播放状态持有者（当前 MediaController 绑在
   ReaderViewModel 上），改动会横跨导航层，留到真机联调时一起做。</p>
+</section>
+
+
+<section>
+  <h2>十、真机联调期的决定</h2>
+
+  <h3>切分：段落分隔符属于它前面那一句</h3>
+  <p>句子边界之后要吸收行尾空白，原来只吸收空格和制表符，漏了换行。段落分隔的
+  <code>
+</code> 在上一步已经被当作边界消费过，却没人吸收它，于是它自己成了一个句子——
+  <strong>每个以句末标点结尾的段落后面都多一个空句</strong>，一本正常的书里差不多每段一个。
+  服务器拒绝空句，整章因此无法合成。判据改成 <code>text[i].isWhitespace()</code>。</p>
+
+  <h3>「念不出来」是语义问题，不是符号表问题</h3>
+  <p>场景分隔符（◆ ※ ＊＊＊）送给 GPT-SoVITS，它自己的分句会把纯符号文本切成空列表，
+  然后对着空输入跑完一整次推理。枚举符号是没有尽头的，所以判据反过来问：
+  <strong>这句里有没有字母或数字</strong>（<code>has_speech</code>）。没有就不调用模型，
+  记 0 帧、保留句位与 duration，客户端索引照旧对齐。这道闸必须在服务器上——
+  客户端永远列不全世界上的符号，而代价（模型空转、几小时的任务作废）在服务器这边。</p>
+
+  <h3>参考音频在上传时归一到 −1 dBFS</h3>
+  <p>「合成出来几乎听不见」的根因不在编码、不在封装、也不是 1.0 到 2.0 的回归——
+  同一段 PCM 转 WAV / MP3 / Opus 三者差 &lt;0.5 dB，curl 直连模型拿到的 wav 就是 −35 dB。
+  是 <strong>GPT-SoVITS 把参考录音的响度也一并克隆了，而且做了约三倍的 dB 放大</strong>：</p>
+  <table>
+    <thead><tr><th>参考峰值</th><th>合成输出峰值</th></tr></thead>
+    <tbody>
+      <tr><td>−9.8 dB</td><td>−34.5 dB</td></tr>
+      <tr><td>−5.5 dB</td><td>−21.5 dB</td></tr>
+      <tr><td>−1.0 dB</td><td>−6.4 dB</td></tr>
+    </tbody>
+  </table>
+  <p>所以归一化落在上传那一刻，而不是输出侧加增益。选峰值而非响度：不会削顶、不需要
+  第二趟测量、不改变音色的任何听感特征。录音的响度是话筒和房间的产物，是参考里
+  唯一可以安全丢弃的东西。</p>
+
+  <h3>中文用 <code>all_zh</code> 而不是 <code>zh</code></h3>
+  <p>GPT-SoVITS 的 <code>zh</code> 是「中英混合识别」：每句先过语种切分器，按猜测的边界
+  拆开，每个片段单独算 BERT（英文段直接是 <code>torch.zeros</code>）。中文句子一旦被切错，
+  整句的韵律在接缝处就断了。<code>all_zh</code> 整句一次中文 BERT，而且句中真有拉丁字母时
+  会<strong>自动回落到混合模式</strong>——没有代价的严格改进。映射放在 provider 里：
+  <code>all_zh</code> 是 GPT-SoVITS 的词汇，不该泄进我们的 API。</p>
+
+  <h3>内容寻址的代价：合成参数不在哈希里</h3>
+  <p>job id 是 <code>SHA-256(voice ‖ lang ‖ sentences)</code>，<strong>怎么合成不参与</strong>——
+  文本前端、模型版本、采样参数全都不在内。所以任何「合成方式」的改动都会静默复用旧音频，
+  只能手工清库。这是换来「重复提交即幂等、不需要幂等键」的固有代价。参数稳定之前不加
+  配方版本号：现在手工清一次，比每次微调都全量重合成便宜得多。</p>
+
+  <h3>文本链路的版本号</h3>
+  <p><code>TextPipeline.VERSION</code> 存在书上。<code>sentenceCount</code> 是导入时算好的，
+  而句索引是位置、音频、高亮共同的地址——切分规则一改就静默失配，没有任何东西会发现。
+  版本不匹配时书架自动重建索引，<strong>并丢弃该书的音频缓存</strong>：缓存按
+  <code>audioKey/chapterId</code> 寻址而不含 job id，旧音频会继续被判定为「就绪」，
+  而它的 durations 描述的是已经不存在的句子——章节能播，但高亮会越播越偏。</p>
+
+  <h3>轮询按进程前后台分档</h3>
+  <p>不在每个页面挂 <code>checkNow</code>。「哪个页面打开了」是会不断增生的问题，而
+  「有没有人在看」由 <code>ProcessLifecycleOwner</code> 替整个 App 答一次：前台且有在途任务
+  时 20 秒一轮，后台交给 WorkManager 的 30 分钟周期，无在途任务时两边都不跑。
+  <code>checkNow</code> 因此改用 <code>KEEP</code>：原来的 <code>REPLACE</code> 会取消正在
+  下载中的那次运行，为了问一个它本来就要回答的问题。</p>
+
+  <h3>任务认领先于文件</h3>
+  <p>同一章的两次提交会落到同一个目录。原来文件系统的活干在数据库仲裁之前，两个竞争者
+  互相覆盖参考音频，输的那个再把胜者的快照删掉——而 provider 要几小时后才会去读它。
+  改成各自在私有暂存目录备好、<code>repository.create</code> 仲裁、赢了才原子改名就位。</p>
+
+  <h3>字体：衬线在中文上是失效的</h3>
+  <p>Android 的 <code>serif</code> 别名对拉丁映射到 Noto Serif，但 Noto Serif CJK 几乎不随
+  系统预装，中文会回落到 Noto Sans CJK——实际效果是英文衬线、中文黑体混在同一段里。
+  且手机尺寸下宋体的横画会消失，中文电子书默认黑体是有道理的。字面统一为系统无衬线，
+  性格改由字号、行距、字距、版心建立——这些都不依赖厂商恰好打包了什么。</p>
 </section>
 
 </main>

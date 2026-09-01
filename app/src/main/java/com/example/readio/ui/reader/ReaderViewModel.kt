@@ -66,8 +66,14 @@ enum class SleepOption(val label: String, val minutes: Int?) {
     CHAPTER("本章结束", null),
 }
 
-/** Three chapters is a commute; ten is the most the queue will take at once. */
-private const val DEFAULT_CACHE_AHEAD = 3
+/**
+ * One by default, ten at most.
+ *
+ * A chapter costs the server hours, so the default is the smallest thing that is still
+ * useful: the next one. Asking for more is a deliberate act — the stepper is right
+ * there, and the button says what it will cost before it is pressed.
+ */
+private const val DEFAULT_CACHE_AHEAD = 1
 private const val MAX_CACHE_AHEAD = 10
 
 data class TranslationState(
@@ -96,6 +102,8 @@ data class ReaderUiState(
     /** How many chapters "cache the next N" would take, and the most it may take. */
     val cacheCount: Int = DEFAULT_CACHE_AHEAD,
     val cacheCeiling: Int = 0,
+    /** What that many chapters would cost, worked out before the button is pressed. */
+    val cacheMegabytes: Long = 0,
 ) {
     val chunk: Int get() = chapter?.grouping?.chunkOf(reader.sentence) ?: 0
     /**
@@ -110,6 +118,10 @@ data class ReaderUiState(
         get() {
             val total = chapter?.text?.sentenceCount ?: 0
             if (total == 0) return ""
+            // Why the play button is grey. Said here rather than in a band of its own:
+            // the play button must not change shape, so something has to explain it,
+            // and this line is already on screen saying what state the chapter is in.
+            if (needsCaching) return "尚未缓存"
             remainingMs?.let { return "剩余 ${formatRemaining(it)}" }
             return "${reader.sentence + 1}/$total"
         }
@@ -267,7 +279,7 @@ class ReaderViewModel @Inject constructor(
     }
 
     private suspend fun openingChapter(book: EpubBook): String =
-        startChapterId ?: progress.resumePoint(bookId)?.chapterId ?: book.chapters.first().id
+        startChapterId ?: progress.resumeChapter(bookId) ?: book.chapters.first().id
 
     // ── Events in ─────────────────────────────────────────────────────────────
 
@@ -324,12 +336,42 @@ class ReaderViewModel @Inject constructor(
         viewModelScope.launch { loadChapter(chapterId, autoPlay = playing, fromStart = true) }
     }
 
+    /**
+     * Dropping a chapter, and saying so.
+     *
+     * The badge going quiet is not an answer — it looks the same as a tap that missed.
+     * Cancelling is a one-off event, which is what the snackbar layer is for, and the
+     * estimate is redrawn because a chapter just left the queue.
+     */
     fun cancelChapterCache(chapterId: String) {
-        viewModelScope.launch { queue.cancel(chapterId, voice) }
+        viewModelScope.launch {
+            queue.cancel(chapterId, voice)
+            val title = _chapters.value.firstOrNull { it.id == chapterId }?.title
+            _uiState.update { it.copy(notice = "已取消合成 · ${title ?: "该章"}") }
+            estimate()
+        }
     }
 
-    fun setCacheCount(count: Int) = _uiState.update {
-        it.copy(cacheCount = count.coerceIn(1, maxOf(1, it.cacheCeiling)))
+    fun setCacheCount(count: Int) {
+        _uiState.update { it.copy(cacheCount = count.coerceIn(1, maxOf(1, it.cacheCeiling))) }
+        estimate()
+    }
+
+    /**
+     * The cost of the button, kept current beside it.
+     *
+     * Deciding to spend two hundred megabytes is a decision the reader should get to
+     * make before pressing, not read in a message afterwards. It counts only chapters
+     * that would actually be fetched, so it drops to nothing once they are all cached —
+     * which is also the honest answer to "what would this do".
+     */
+    private fun estimate() {
+        val book = book ?: return
+        val chapter = _uiState.value.chapter ?: return
+        viewModelScope.launch {
+            val plan = queue.plan(book, chapter.indexInBook, _uiState.value.cacheCount, freeBytes())
+            _uiState.update { it.copy(cacheMegabytes = plan.megabytes) }
+        }
     }
 
     /** From the chapter being read: that is what "next" means with a player open. */
@@ -349,10 +391,11 @@ class ReaderViewModel @Inject constructor(
             SynthesisWorker.checkNow(context)
             _uiState.update {
                 it.copy(
-                    notice = if (added > 0) "已加入队列 · $added 章 · 约 ${plan.megabytes} MB"
+                    notice = if (added > 0) "已加入队列 · $added 章"
                     else "这些章节都已缓存或在队列中",
                 )
             }
+            estimate()
         }
     }
 
@@ -595,6 +638,7 @@ class ReaderViewModel @Inject constructor(
                         ),
                     )
                 }
+                estimate()
                 progress.markChapterOpened(bookId, chapterId)
 
                 when {
@@ -661,7 +705,7 @@ class ReaderViewModel @Inject constructor(
 
     /** The first translation on a new device downloads a model; that is worth saying. */
     private fun Result<String?>.failureMessage(): String =
-        exceptionOrNull()?.describe()?.message ?: "这一段没有翻译结果"
+        exceptionOrNull()?.describe() ?: "这一段没有翻译结果"
 
     // ── Plumbing ──────────────────────────────────────────────────────────────
 
@@ -702,12 +746,12 @@ class ReaderViewModel @Inject constructor(
     }
 }
 
-/** Last sentence starting at or before [positionMs]. Starts are ascending. */
 private fun formatRemaining(ms: Long): String {
     val minutes = ms / 60_000L
     return if (minutes >= 1) "$minutes 分钟" else "${ms / 1000L} 秒"
 }
 
+/** Last sentence starting at or before [positionMs]. Starts are ascending. */
 internal fun sentenceAt(startsMs: LongArray, positionMs: Long): Int {
     var low = 0
     var high = startsMs.lastIndex

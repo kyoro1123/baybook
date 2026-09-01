@@ -204,7 +204,13 @@ fun ChunkWheel(
                                 lineHeight = size * LINE_HEIGHT
                             ),
                             color = if (isCentre) onSurface else dim,
-                            textAlign = if (isCentre) alignmentFor(body) else TextAlign.Center,
+                            // One alignment for every line in the column. Centring
+                            // reads well for a lyric, which is one line long; a
+                            // paragraph centred gives the eye a different starting
+                            // point on every return sweep and nothing to aim at. The
+                            // focal paragraph stands out by being larger and brighter,
+                            // which is where that feeling comes from anyway.
+                            textAlign = TextAlign.Start,
                             maxLines = if (isCentre) 10 else 3,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.padding(horizontal = 32.dp)
@@ -236,8 +242,3 @@ private const val LINE_HEIGHT = 1.6f
 private val TICK: Int
     get() = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
         HapticFeedbackConstants.SEGMENT_TICK else HapticFeedbackConstants.CLOCK_TICK
-
-/** Justification suits CJK; for Latin it opens rivers, so start-align instead. */
-private fun alignmentFor(text: String): TextAlign =
-    if (text.count { it in 'A'..'Z' || it in 'a'..'z' } > text.length / 3) TextAlign.Start
-    else TextAlign.Justify

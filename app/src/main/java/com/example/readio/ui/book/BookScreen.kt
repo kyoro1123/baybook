@@ -12,7 +12,15 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.PlayCircleOutline
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.graphics.Color
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.*
+import com.example.readio.ui.common.FeedbackTone
+import com.example.readio.ui.common.FeedbackOverlay
+import com.example.readio.ui.common.Feedback
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,6 +46,28 @@ fun BookScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var confirmDelete by remember { mutableStateOf(false) }
+    var confirmClearAudio by remember { mutableStateOf(false) }
+
+    if (confirmClearAudio) {
+        AlertDialog(
+            onDismissRequest = { confirmClearAudio = false },
+            title = { Text("清除本书的音频？") },
+            // What survives is the point of the sentence: this is how you get space
+            // back without giving up the book or your place in it.
+            text = {
+                Text(
+                    "将释放 ${state.audioBytes / (1024 * 1024)} MB。阅读进度、语言和音色都不受影响，" +
+                        "重新缓存后即可继续收听。"
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { confirmClearAudio = false; viewModel.clearAudio() }) {
+                    Text("清除", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = { TextButton(onClick = { confirmClearAudio = false }) { Text("取消") } },
+        )
+    }
     var pendingVoice by remember { mutableStateOf<String?>(null) }
 
     // Changing voice is not destructive — the old audio stays and comes back if they
@@ -59,7 +89,15 @@ fun BookScreen(
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
             title = { Text("删除这本书？") },
-            text = { Text("「${state.book?.title.orEmpty()}」及其全部缓存音频与阅读进度都会被移除。") },
+            // Named rather than counted: hours of synthesis is the part of this that
+            // cannot be undone by importing the file again.
+            text = {
+                Text(
+                    "「${state.book?.title.orEmpty()}」及其全部阅读进度都会被移除。" +
+                        if (state.audioBytes > 0) "已缓存的 ${state.audioBytes / (1024 * 1024)} MB 音频也会一并删除，需要重新合成。"
+                        else "这本书还没有缓存过音频。"
+                )
+            },
             confirmButton = {
                 TextButton(onClick = { confirmDelete = false; viewModel.delete(onBack) }) {
                     Text("删除", color = MaterialTheme.colorScheme.error)
@@ -83,66 +121,87 @@ fun BookScreen(
             )
         },
     ) { padding ->
-        LazyColumn(
-            contentPadding = PaddingValues(
-                top = padding.calculateTopPadding(),
-                bottom = padding.calculateBottomPadding() + 24.dp,
-            ),
-        ) {
-            // The language decides which voice can read the book and which way a
-            // translation goes, so the reader states it once, here.
-            item { SectionTitle("语言") }
-            item {
-                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
-                    Language.entries.forEachIndexed { index, language ->
-                        SegmentedButton(
-                            selected = state.book?.language == language,
-                            onClick = { viewModel.setLanguage(language) },
-                            shape = SegmentedButtonDefaults.itemShape(index, Language.entries.size),
-                        ) { Text(language.label) }
+        Box(Modifier.fillMaxSize()) {
+            LazyColumn(
+                contentPadding = PaddingValues(
+                    top = padding.calculateTopPadding(),
+                    bottom = padding.calculateBottomPadding() + 24.dp,
+                ),
+            ) {
+                // The language decides which voice can read the book and which way a
+                // translation goes, so the reader states it once, here.
+                item { SectionTitle("语言") }
+                item {
+                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
+                        Language.entries.forEachIndexed { index, language ->
+                            SegmentedButton(
+                                icon = {},
+                                selected = state.book?.language == language,
+                                onClick = { viewModel.setLanguage(language) },
+                                shape = SegmentedButtonDefaults.itemShape(index, Language.entries.size),
+                            ) { Text(language.label) }
+                        }
+                    }
+                }
+
+                item { SectionTitle("音色") }
+                item {
+                    VoiceRow(
+                        name = "系统朗读",
+                        detail = "随取随读，不占空间",
+                        selected = state.book?.voiceId.isNullOrEmpty(),
+                        onClick = { pendingVoice = "" },
+                    )
+                }
+                items(state.voiceOptions, key = { it.id }) { voice ->
+                    VoiceRow(
+                        name = voice.displayName,
+                        detail = "需要先缓存章节",
+                        selected = state.book?.voiceId == voice.id,
+                        onClick = { pendingVoice = voice.id },
+                        onPreview = { viewModel.previewVoice(voice.id) },
+                        previewing = state.previewing == voice.id,
+                    )
+                }
+
+                if (!state.voicesReachable) {
+                    item {
+                        Text(
+                            "连不上朗读服务器，暂时只能列出这本书正在用的音色。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                        )
+                    }
+                }
+
+                // Reclaiming space and giving up the book are different sizes of decision,
+                // so they are different rows — the mild one first, and only offered when
+                // there is actually something to reclaim.
+                if (state.audioBytes > 0) {
+                    item {
+                        TextButton(
+                            onClick = { confirmClearAudio = true },
+                            modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
+                        ) {
+                            Text("清除本书音频 · ${state.audioBytes / (1024 * 1024)} MB")
+                        }
+                    }
+                }
+
+                item {
+                    TextButton(
+                        onClick = { confirmDelete = true },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = if (state.audioBytes > 0) 0.dp else 16.dp),
+                    ) {
+                        Text("删除本书", color = MaterialTheme.colorScheme.error)
                     }
                 }
             }
 
-            item { SectionTitle("音色") }
-            item {
-                VoiceRow(
-                    name = "系统朗读",
-                    detail = "随取随读，不占空间",
-                    selected = state.book?.voiceId.isNullOrEmpty(),
-                    onClick = { pendingVoice = "" },
-                )
-            }
-            items(state.voiceOptions, key = { it.id }) { voice ->
-                VoiceRow(
-                    name = voice.displayName,
-                    detail = "需要先缓存章节",
-                    selected = state.book?.voiceId == voice.id,
-                    onClick = { pendingVoice = voice.id },
-                    onPreview = { viewModel.previewVoice(voice.id) },
-                    previewing = state.previewing == voice.id,
-                )
-            }
-
-            if (!state.voicesReachable) {
-                item {
-                    Text(
-                        "连不上朗读服务器，暂时只能列出这本书正在用的音色。",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
-                    )
-                }
-            }
-
-            item {
-                TextButton(
-                    onClick = { confirmDelete = true },
-                    modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
-                ) {
-                    Text("删除本书", color = MaterialTheme.colorScheme.error)
-                }
-            }
+            FeedbackOverlay(state.notice?.let { Feedback(it) }, onDismiss = { viewModel.dismissNotice() })
         }
     }
 }
@@ -166,23 +225,32 @@ private fun VoiceRow(
     onPreview: (() -> Unit)? = null,
     previewing: Boolean = false,
 ) {
+    // Selection is a colour, not an extra glyph. A tick that appears and disappears
+    // takes width with it, so choosing a different voice would shove every preview
+    // button sideways — the list would flinch each time you touched it. The colour
+    // carries no meaning on its own, so `selectable` is what tells a screen reader.
     ListItem(
         headlineContent = { Text(name) },
         supportingContent = { Text(detail) },
         trailingContent = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                // Hearing the recording is what the choice is about; the built-in voice
-                // has no recording to hear, so it has no button.
-                if (onPreview != null) {
-                    IconButton(onClick = onPreview) {
-                        if (previewing) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                        else Icon(Icons.Default.PlayCircleOutline, contentDescription = "试听")
-                    }
+            // Hearing the recording is what the choice is about; the built-in voice
+            // has no recording to hear, so it has no button.
+            if (onPreview != null) {
+                IconButton(onClick = onPreview) {
+                    if (previewing) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                    else Icon(Icons.Default.PlayCircleOutline, contentDescription = "试听")
                 }
-                if (selected) Icon(Icons.Default.Check, contentDescription = "已选择")
             }
         },
-        modifier = Modifier.clickable(onClick = onClick),
+        colors = ListItemDefaults.colors(
+            containerColor =
+                if (selected) MaterialTheme.colorScheme.secondaryContainer
+                else Color.Transparent,
+            headlineColor =
+                if (selected) MaterialTheme.colorScheme.onSecondaryContainer
+                else MaterialTheme.colorScheme.onSurface,
+        ),
+        modifier = Modifier.selectable(selected = selected, onClick = onClick),
     )
 }
 

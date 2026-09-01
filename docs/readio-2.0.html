@@ -175,7 +175,7 @@ td code { white-space:normal; }
         <tr><td class="id">C5</td><td>打开 App 时立即执行一次同样的检查，不必等周期</td></tr>
         <tr><td class="id">C6</td><td>任务以内容哈希标识，重装或杀进程后重发同一请求即可接上</td></tr>
         <tr><td class="id">C7</td><td>章节四态：未缓存 / 服务器处理中 / 已就绪 / 失败。附提交时刻，<strong>不显示百分比</strong></td></tr>
-        <tr><td class="id">C8</td><td>「缓存接下来 N 章」，N 默认 3，上限 min(10, 剩余章数)；起点为当前章，已缓存则顺延</td></tr>
+        <tr><td class="id">C8</td><td>「缓存接下来 N 章」，N 默认 1，上限 min(10, 剩余章数)；起点为当前章，已缓存则顺延</td></tr>
         <tr><td class="id">C9</td><td>全局单队列，跨书排队，一次只提交一个任务</td></tr>
         <tr><td class="id">C10</td><td>缓存前显示预估耗时与占用空间；空间不足提前拒绝</td></tr>
         <tr><td class="id">C11</td><td>音频格式 Opus</td></tr>
@@ -199,7 +199,7 @@ td code { white-space:normal; }
         <tr><td class="id">D10</td><td>字号、每段字数、主题可调，调整时阅读位置精确不动</td></tr>
         <tr><td class="id">D11</td><td>语速、睡眠定时</td></tr>
         <tr><td class="id">D12</td><td>后台播放、锁屏与通知栏控制，元数据带封面</td></tr>
-        <tr><td class="id">D13</td><td>主题两档：跟随系统 / 夜间。行距固定</td></tr>
+        <tr><td class="id">D13</td><td>主题两档：日间（羊皮纸）/ 夜间（Nord）。不跟随系统——日落时把纸抽走不是体贴。行距固定</td></tr>
       </tbody>
     </table>
   </div>
@@ -235,7 +235,7 @@ td code { white-space:normal; }
       <tbody>
         <tr><td><strong>书</strong>（书籍详情）</td><td>语言 · 音色 · 缓存 · 进度</td></tr>
         <tr><td><strong>此刻</strong>（阅读器）</td><td>字号 · 每段字数 · 主题 · 语速 · 睡眠定时</td></tr>
-        <tr><td><strong>全局</strong>（设置页）</td><td>服务器地址与 Token · 音色管理 · 翻译方式与凭据 · 存储</td></tr>
+        <tr><td><strong>全局</strong>（设置页）</td><td>朗读服务器（连接状态 · 配对；地址与 Token 折叠为手动退路）· 音色管理 · 翻译方式与凭据 · 存储</td></tr>
       </tbody>
     </table>
   </div>
@@ -294,7 +294,7 @@ td code { white-space:normal; }
       <tbody>
         <tr>
           <td>顶部：N 步进器 + 「缓存接下来 N 章」<br>章节列表：正在听的标 🔊 · 标题 · 「已听 42%」/「合成中 · 20 分钟前」· 缓存徽标</td>
-          <td>点章节 → 跳到该章并保持播放状态<br>点排队中/合成中的徽标 → 取消该章</td>
+          <td>点章节 → 跳到该章并保持播放状态<br>点排队中/合成中的徽标 → 取消该章（合成中需确认，服务器已经跑了很久）<br>四态各用一个轮廓不同的图标：排队=时钟 · 合成中=循环箭头 · 已缓存=波形 · 失败=圆圈感叹号。未缓存不画图标；勾号只表示「已选中」，不借用</td>
           <td>打开时自动滚到正在听的那章<br>空章节：标灰不可点，写「无正文」<br>内置音色：不显示缓存区</td>
         </tr>
       </tbody>
@@ -325,7 +325,7 @@ td code { white-space:normal; }
         <tr><td>音色管理</td><td>列表 · 删除 · <code>＋</code> 添加音色（全屏对话框：命名 → 选语言 → 选录音 → 逐字转写）</td></tr>
         <tr><td>翻译</td><td>在线 / 设备内 · 选在线时展开凭据</td></tr>
         <tr><td>外观</td><td>主题两档。字号与每段字数在阅读器里调，那是它们生效的地方</td></tr>
-        <tr><td>存储</td><td>清除所有音频缓存</td></tr>
+        <tr><td>存储</td><td>清除所有音频缓存。按书清理在书籍详情里，那一层才知道「这本书」是什么</td></tr>
       </tbody>
     </table>
   </div>
@@ -339,7 +339,7 @@ td code { white-space:normal; }
   <div class="box">
     <p><strong>控件的形态不随状态改变，改变的是它可用与否、以及旁边说了什么。</strong></p>
     <p>克隆音色下本章未缓存：播放键保持播放形态但置灰，进度条那一行替换成可点的
-    「本章尚未缓存 · 去缓存」。不要让播放键变成下载图标。</p>
+    顶栏第二行由「剩余 12 分钟」改说「尚未缓存」。不要让播放键变成下载图标，也不要为此新增一条会出现又消失的横幅——那会让整个播放栏在缓存完成的瞬间缩一截。</p>
   </div>
 
   <h3>所有权在触摸开始时移交</h3>
@@ -351,8 +351,8 @@ td code { white-space:normal; }
     <table>
       <thead><tr><th>层级</th><th>用于</th><th>不用于</th></tr></thead>
       <tbody>
-        <tr><td>对话框</td><td>破坏性操作确认，正文陈述将失去什么</td><td>报错、报成功</td></tr>
-        <tr><td>Snackbar</td><td>一次性、可撤销或可重试的事件</td><td>持续状态、长文本</td></tr>
+        <tr><td>对话框</td><td>破坏性操作确认，正文陈述将失去什么。需要按钮的就不是反馈而是决定</td><td>报错、报成功</td></tr>
+        <tr><td>反馈浮层</td><td>一次性事件：已加入队列 · 已取消 · 已释放空间 · 失败原因。全应用共用一个，不接受按钮也不接受标题</td><td>持续状态、长文本、需要回答的事</td></tr>
         <tr><td>就地显示</td><td>持续状态：章节状态点 · 服务器灯 · 译文</td><td>一次性事件</td></tr>
         <tr><td>系统通知</td><td>App 之外发生的完成事件</td><td>前台已可见的事</td></tr>
       </tbody>
@@ -385,6 +385,7 @@ td code { white-space:normal; }
         <tr><td><strong>改语速</strong></td><td>播放速率</td><td>音频文件 · audioKey</td><td>无</td></tr>
         <tr><td><strong>换服务器</strong></td><td>后续请求目标 · 音色列表需重拉 · 在途任务视为失败</td><td>已缓存音频 · 书 · 进度</td><td>非阻塞提示</td></tr>
         <tr><td><strong>取消任务</strong></td><td>该章回到未缓存 · 通知服务器 · 清理部分文件</td><td>其他章 · 其他书 · 进度</td><td>已提交的才确认</td></tr>
+        <tr><td><strong>清除本书的音频</strong></td><td>这本书在所有音色下的音频 · 取消它在途的任务</td><td>书 · 进度 · 语言 · 音色 · 其他书</td><td>是，列出体积</td></tr>
         <tr><td><strong>清除某音色的音频</strong></td><td>该音色下所有音频</td><td>书 · 进度 · 音色本身</td><td>是</td></tr>
         <tr><td><strong>重复导入同一本书</strong></td><td>产生一本新书，不合并</td><td>原书及其音频与进度</td><td>无</td></tr>
       </tbody>
@@ -402,7 +403,7 @@ td code { white-space:normal; }
 
   <ul>
     <li>服务器返回结构化 <code>{ code, message, detail }</code>；客户端按 code 映射本地文案，<strong>用户永远不看到服务器的原始 message</strong>。</li>
-    <li>技术细节只进日志，不进 Snackbar。</li>
+    <li>技术细节只进日志，不进反馈浮层。</li>
   </ul>
 
   <div class="tbl">

@@ -12,15 +12,20 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.filled.HourglassEmpty
+import androidx.compose.material.icons.filled.Autorenew
+import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -63,6 +68,7 @@ fun ChapterSheet(
     currentId: String?,
     cacheCount: Int,
     cacheCeiling: Int,
+    cacheMegabytes: Long,
     onCacheCount: (Int) -> Unit,
     onCache: () -> Unit,
     onOpen: (String) -> Unit,
@@ -70,6 +76,31 @@ fun ChapterSheet(
     onDismiss: () -> Unit,
 ) {
     val listState = rememberLazyListState()
+
+    // Asked only for work the server has already started. A chapter still waiting its
+    // turn costs nothing to drop, and a dialog for that would be ceremony; one being
+    // synthesised is hours of somebody's GPU, and throwing that away is a decision.
+    var pendingCancel by remember { mutableStateOf<ChapterRow?>(null) }
+
+    pendingCancel?.let { row ->
+        val since = (row.cache as? ChapterCacheState.Working)?.since
+        AlertDialog(
+            onDismissRequest = { pendingCancel = null },
+            title = { Text("取消这一章的合成？") },
+            text = {
+                Text(
+                    "服务器${since?.let { "从${sinceLabel(it)}起" }.orEmpty()}一直在合成「${row.title}」。" +
+                        "取消会丢弃已经合成的部分，重新缓存要从头开始。"
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { onCancel(row.id); pendingCancel = null }) {
+                    Text("取消合成", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = { TextButton(onClick = { pendingCancel = null }) { Text("继续合成") } },
+        )
+    }
 
     // Opening onto chapter one of forty-eight when you are on twelve is not a list.
     LaunchedEffect(chapters.isNotEmpty()) {
@@ -79,7 +110,7 @@ fun ChapterSheet(
 
     ModalBottomSheet(onDismissRequest = onDismiss) {
         if (cacheCeiling > 0) {
-            CacheControl(cacheCount, cacheCeiling, onCacheCount, onCache)
+            CacheControl(cacheCount, cacheCeiling, cacheMegabytes, onCacheCount, onCache)
             HorizontalDivider(Modifier.padding(top = 12.dp))
         }
 
@@ -89,7 +120,10 @@ fun ChapterSheet(
                     row = row,
                     current = row.id == currentId,
                     onClick = { onOpen(row.id); onDismiss() },
-                    onCancel = { onCancel(row.id) },
+                    onCancel = {
+                        if (row.cache is ChapterCacheState.Working) pendingCancel = row
+                        else onCancel(row.id)
+                    },
                 )
             }
         }
@@ -97,12 +131,21 @@ fun ChapterSheet(
 }
 
 /**
- * A number and a button. The stepper stops at the end of the book, and the button
- * reports how many chapters it actually had to add — the ones already cached or already
- * queued cost nothing and are not counted twice.
+ * A number, a price, and a button.
+ *
+ * The size is beside the button rather than in a message after it: spending two hundred
+ * megabytes is a decision, and a decision needs its cost before the fact. It counts only
+ * what would actually be fetched, so chapters already cached or already queued show as
+ * nothing to pay — which is also the honest answer to what pressing it would do.
  */
 @Composable
-private fun CacheControl(count: Int, ceiling: Int, onCount: (Int) -> Unit, onCache: () -> Unit) {
+private fun CacheControl(
+    count: Int,
+    ceiling: Int,
+    megabytes: Long,
+    onCount: (Int) -> Unit,
+    onCache: () -> Unit,
+) {
     Row(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -116,7 +159,7 @@ private fun CacheControl(count: Int, ceiling: Int, onCount: (Int) -> Unit, onCac
             Icon(Icons.Default.Add, contentDescription = "增加")
         }
         Button(onClick = onCache, modifier = Modifier.weight(1f)) {
-            Text("缓存接下来 $count 章")
+            Text(if (megabytes > 0) "缓存接下来 $count 章 · 约 $megabytes MB" else "缓存接下来 $count 章")
         }
     }
 }
@@ -208,23 +251,42 @@ private fun CacheBadge(state: ChapterCacheState, onCancel: () -> Unit) {
     }
 }
 
+/**
+ * Four states, four silhouettes.
+ *
+ * Queued and working used to share an hourglass and differ only in tint, which meant
+ * the difference between "waiting its turn" and "the server is on it" was invisible to
+ * anyone who cannot separate those two colours — and invisible to everyone else at a
+ * glance down a list of fifty rows. Each state now has a shape that survives being
+ * printed in grey:
+ *
+ *   排队中   a clock — time passing, nothing happening yet
+ *   合成中   arrows turning — something is happening elsewhere
+ *   已缓存   a waveform — there is sound here now, which is the whole point
+ *   失败     a circle with a mark in it, the one shape that already means stop
+ *
+ * A tick is deliberately not among them. A tick means "chosen", and it is used for
+ * exactly that everywhere else; borrowing it for "downloaded" makes both weaker.
+ */
 @Composable
 private fun badge(state: ChapterCacheState): Triple<ImageVector, Color, String> = when (state) {
+    // Never drawn — a list where forty-five of forty-eight rows carry a download icon
+    // is a list of icons. Absence is what "not cached" looks like.
     ChapterCacheState.Absent ->
         Triple(Icons.Default.CloudDownload, MaterialTheme.colorScheme.onSurfaceVariant, "未缓存")
 
     ChapterCacheState.Queued ->
-        Triple(Icons.Default.HourglassEmpty, MaterialTheme.colorScheme.onSurfaceVariant, "排队中")
+        Triple(Icons.Default.Schedule, MaterialTheme.colorScheme.onSurfaceVariant, "排队中")
 
     is ChapterCacheState.Working ->
-        Triple(Icons.Default.HourglassEmpty, MaterialTheme.colorScheme.primary, "合成中")
+        Triple(Icons.Default.Autorenew, MaterialTheme.colorScheme.primary, "合成中")
 
     ChapterCacheState.Ready ->
-        Triple(Icons.Default.Check, MaterialTheme.colorScheme.primary, "已缓存")
+        Triple(Icons.Default.GraphicEq, MaterialTheme.colorScheme.primary, "已缓存")
 
     is ChapterCacheState.Failed -> Triple(
         Icons.Default.ErrorOutline,
         MaterialTheme.colorScheme.error,
-        state.code?.describe()?.message ?: "合成失败",
+        state.code?.describe() ?: "合成失败",
     )
 }

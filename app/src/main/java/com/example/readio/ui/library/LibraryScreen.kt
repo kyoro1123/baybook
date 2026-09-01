@@ -14,7 +14,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.material3.*
+import com.example.readio.ui.common.FeedbackTone
+import com.example.readio.ui.common.FeedbackOverlay
+import com.example.readio.ui.common.Feedback
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,14 +52,6 @@ fun LibraryScreen(
         uri?.let { viewModel.import(it) }
     }
 
-    error?.let {
-        AlertDialog(
-            onDismissRequest = viewModel::clearError,
-            title = { Text("导入失败") },
-            text  = { Text(it) },
-            confirmButton = { TextButton(onClick = viewModel::clearError) { Text("确认") } }
-        )
-    }
 
     Scaffold(
         topBar = {
@@ -81,25 +78,29 @@ fun LibraryScreen(
             }
         }
     ) { padding ->
-        if (books.isEmpty()) {
-            EmptyLibrary(modifier = Modifier.padding(padding))
-        } else {
-            LazyColumn(
-                contentPadding = PaddingValues(
-                    start  = 16.dp, end    = 16.dp,
-                    top    = padding.calculateTopPadding() + 8.dp,
-                    bottom = padding.calculateBottomPadding() + 80.dp
-                ),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                items(books, key = { it.id }) { book ->
-                    BookCard(
-                        book        = book,
-                        onClick     = { onBookOpen(book.id) },
-                        onDetails   = { onBookDetails(book.id) },
-                    )
+        Box(Modifier.fillMaxSize()) {
+            if (books.isEmpty()) {
+                EmptyLibrary(modifier = Modifier.padding(padding))
+            } else {
+                LazyColumn(
+                    contentPadding = PaddingValues(
+                        start  = 16.dp, end    = 16.dp,
+                        top    = padding.calculateTopPadding() + 8.dp,
+                        bottom = padding.calculateBottomPadding() + 80.dp
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(books, key = { it.id }) { book ->
+                        BookCard(
+                            book        = book,
+                            onClick     = { onBookOpen(book.id) },
+                            onDetails   = { onBookDetails(book.id) },
+                        )
+                    }
                 }
             }
+
+            FeedbackOverlay(error?.let { Feedback(it, FeedbackTone.Alarm) }, onDismiss = { viewModel.clearError() })
         }
     }
 }

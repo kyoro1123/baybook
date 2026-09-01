@@ -38,6 +38,7 @@ data class PairingState(
     val scanning: Boolean = false,
     val found: List<String> = emptyList(),
     val searched: Boolean = false,
+    val chosen: String? = null,
     val pairing: Boolean = false,
     val error: String? = null,
 )
@@ -78,6 +79,23 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch {
             val found = scanner.scan()
             _discovery.value = PairingState(found = found, searched = true)
+            // One server is the ordinary case; making the reader tap it is a step for nothing.
+            found.singleOrNull()?.let(::choose)
+        }
+    }
+
+    /**
+     * Picking a server is what puts the code on its terminal.
+     *
+     * It happens here rather than during the sweep because the sweep touches every
+     * address on the subnet, and a code is only worth printing once the reader has
+     * settled on a machine and is looking at the screen it will appear on.
+     */
+    fun choose(baseUrl: String) {
+        _discovery.update { it.copy(chosen = baseUrl, error = null) }
+        viewModelScope.launch {
+            runCatching { api.announcePairing(baseUrl) }
+                .onFailure { e -> _discovery.update { it.copy(error = e.describe()) } }
         }
     }
 
@@ -93,7 +111,7 @@ class SettingsViewModel @Inject constructor(
                     onDone()
                 }
                 .onFailure { e ->
-                    _discovery.update { it.copy(pairing = false, error = e.describe().message) }
+                    _discovery.update { it.copy(pairing = false, error = e.describe()) }
                 }
         }
     }
@@ -122,7 +140,7 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch {
             runCatching { withContext(Dispatchers.IO) { api.listVoices(config) } }
                 .onSuccess { _voices.value = VoiceListState(voices = it) }
-                .onFailure { _voices.value = _voices.value.copy(loading = false, error = it.describe().message) }
+                .onFailure { _voices.value = _voices.value.copy(loading = false, error = it.describe()) }
         }
     }
 
@@ -144,7 +162,7 @@ class SettingsViewModel @Inject constructor(
                 }
             }
                 .onSuccess { _voices.value = _voices.value.copy(uploading = false); fetchVoices(); onDone() }
-                .onFailure { _voices.value = _voices.value.copy(uploading = false, error = it.describe().message) }
+                .onFailure { _voices.value = _voices.value.copy(uploading = false, error = it.describe()) }
         }
     }
 
@@ -155,7 +173,7 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch {
             runCatching { deleteVoiceUseCase(voiceId) }
                 .onSuccess { fetchVoices() }
-                .onFailure { _voices.value = _voices.value.copy(error = it.describe().message) }
+                .onFailure { _voices.value = _voices.value.copy(error = it.describe()) }
         }
     }
 

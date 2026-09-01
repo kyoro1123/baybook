@@ -66,7 +66,7 @@ class SettingsStore @Inject constructor(
         chunkSize = this[K.CHUNK_SIZE] ?: 150,
         fontSize = this[K.FONT_SIZE] ?: 16,
         readingTheme = this[K.THEME]?.let { runCatching { ReadingTheme.valueOf(it) }.getOrNull() }
-            ?: ReadingTheme.SYSTEM,
+            ?: ReadingTheme.DAY,
     )
 
     private fun Preferences.translation() = TranslationConfig(

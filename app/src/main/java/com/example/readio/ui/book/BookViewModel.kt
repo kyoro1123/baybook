@@ -10,6 +10,7 @@ import com.example.readio.domain.model.ClonedVoice
 import com.example.readio.domain.model.EpubBook
 import com.example.readio.domain.model.Language
 import com.example.readio.domain.repository.EpubRepository
+import com.example.readio.domain.usecase.BookAudio
 import com.example.readio.domain.usecase.DeleteBookUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -26,6 +27,10 @@ data class BookUiState(
     val voicesReachable: Boolean = true,
     /** The voice whose reference recording is being fetched or played. */
     val previewing: String? = null,
+    /** What this book's audio weighs, on the button that offers to reclaim it. */
+    val audioBytes: Long = 0,
+    /** A one-off message for the snackbar; persistent state never travels this way. */
+    val notice: String? = null,
 ) {
     /**
      * The book keeps its voice whether or not the server can be reached, so the voice it
@@ -54,6 +59,7 @@ class BookViewModel @Inject constructor(
     private val api: SynthesisApi,
     private val settings: SettingsStore,
     private val deleteBook: DeleteBookUseCase,
+    private val bookAudio: BookAudio,
     private val preview: VoicePreview,
 ) : ViewModel() {
 
@@ -66,6 +72,7 @@ class BookViewModel @Inject constructor(
         viewModelScope.launch {
             epubRepository.observeBook(bookId).filterNotNull().collect { book ->
                 _uiState.update { it.copy(book = book) }
+                measureAudio()
             }
         }
         viewModelScope.launch { loadVoices() }
@@ -110,6 +117,33 @@ class BookViewModel @Inject constructor(
     }
 
     override fun onCleared() = preview.stop()
+
+    private fun measureAudio() {
+        val book = _uiState.value.book ?: return
+        viewModelScope.launch {
+            val bytes = bookAudio.bytes(book)
+            _uiState.update { it.copy(audioBytes = bytes) }
+        }
+    }
+
+    /**
+     * Reclaiming the space this book's audio takes, and nothing else.
+     *
+     * The one thing missing until now: without it, freeing three hundred megabytes meant
+     * either wiping every book's audio or deleting the book and losing where you were.
+     * Progress, language and voice all stay exactly as they were — the chapters simply
+     * need synthesising again before they will play.
+     */
+    fun clearAudio() {
+        val book = _uiState.value.book ?: return
+        viewModelScope.launch {
+            val freed = _uiState.value.audioBytes / (1024 * 1024)
+            bookAudio.clear(book)
+            _uiState.update { it.copy(audioBytes = 0, notice = "已清除本书音频 · 释放 $freed MB") }
+        }
+    }
+
+    fun dismissNotice() = _uiState.update { it.copy(notice = null) }
 
     fun delete(onDone: () -> Unit) {
         val book = _uiState.value.book ?: return

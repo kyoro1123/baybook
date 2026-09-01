@@ -22,7 +22,17 @@ import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.TextFields
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material3.*
+import com.example.readio.ui.common.FeedbackTone
+import com.example.readio.ui.common.FeedbackOverlay
+import com.example.readio.ui.common.Feedback
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,22 +53,13 @@ fun ReaderScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val prefs by viewModel.readingPrefs.collectAsStateWithLifecycle()
     val chapters by viewModel.chapters.collectAsStateWithLifecycle()
-    val snackbar = remember { SnackbarHostState() }
     var sheet by remember { mutableStateOf<Sheet?>(null) }
 
-    LaunchedEffect(state.error) {
-        state.error?.let {
-            snackbar.showSnackbar(it, duration = SnackbarDuration.Long)
-            viewModel.dismissError()
-        }
-    }
-
-    LaunchedEffect(state.notice) {
-        state.notice?.let {
-            snackbar.showSnackbar(it)
-            viewModel.dismissNotice()
-        }
-    }
+    // One channel. An error and a notice are the same thing to a reader — a sentence
+    // that appears, is read, and goes away — so they arrive the same way and only the
+    // colour distinguishes the rare one worth alarm.
+    val feedback = state.error?.let { Feedback(it, FeedbackTone.Alarm) }
+        ?: state.notice?.let { Feedback(it) }
 
     when (sheet) {
         Sheet.Typography -> TypographySheet(
@@ -76,6 +77,7 @@ fun ReaderScreen(
             currentId = state.chapter?.id,
             cacheCount = state.cacheCount,
             cacheCeiling = state.cacheCeiling,
+            cacheMegabytes = state.cacheMegabytes,
             onCacheCount = viewModel::setCacheCount,
             onCache = viewModel::cacheNext,
             onOpen = viewModel::openChapter,
@@ -87,7 +89,7 @@ fun ReaderScreen(
     }
 
     Scaffold(
-        snackbarHost = { SnackbarHost(snackbar) },
+
         topBar = {
             TopAppBar(
                 title = {
@@ -123,7 +125,6 @@ fun ReaderScreen(
             PlayerBar(
                 state = state,
                 viewModel = viewModel,
-                onCacheHere = viewModel::cacheNext,
                 onSheet = { sheet = it },
             )
         }
@@ -156,6 +157,11 @@ fun ReaderScreen(
             ) {
                 state.translation?.let { TranslationCard(it, viewModel::dismissTranslation) }
             }
+
+            FeedbackOverlay(feedback, onDismiss = {
+                viewModel.dismissError()
+                viewModel.dismissNotice()
+            })
         }
     }
 }
@@ -173,52 +179,52 @@ private enum class Sheet { Typography, Playback, Chapters }
  */
 @Composable
 private fun TranslationCard(state: TranslationState, onDismiss: () -> Unit) {
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceVariant,
+    Column(
         modifier = Modifier
             .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.background)
             .clickable(
                 indication = null,
                 interactionSource = remember { MutableInteractionSource() },
-                onClick = onDismiss
+                onClick = onDismiss,
             )
+            .padding(horizontal = 32.dp)
+            .padding(top = 14.dp, bottom = 22.dp),
     ) {
-        Column(
-            modifier = Modifier
-                .padding(horizontal = 32.dp, vertical = 16.dp)
-                .heightIn(max = 200.dp)
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+        // A rule, not a container. A filled panel with its own edge announces a second
+        // surface arriving over the page; a hairline is how a book has always marked a
+        // gloss — the same paper, a line, and smaller type.
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+        Box(
+            Modifier
+                .heightIn(max = 190.dp)
+                .verticalScroll(rememberScrollState())
+                .padding(top = 12.dp),
         ) {
-            // The source is here only to say which paragraph this belongs to; the
-            // paragraph itself is on screen directly above.
-            Text(
-                state.source,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
             when {
-                state.loading -> Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 1.5.dp)
-                    Text(
-                        "翻译中…",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                // No spinner and no "翻译中…". The paragraph it belongs to is directly
+                // above and unchanged; a placeholder here would be a second thing to
+                // read while waiting to read the first.
+                state.loading -> Text(
+                    "…",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
 
                 state.failure != null -> Text(
                     state.failure,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.error
+                    color = MaterialTheme.colorScheme.error,
                 )
 
-                else -> Text(state.translated ?: "", style = MaterialTheme.typography.bodyMedium)
+                // Set in the muted ink a marginal note is written in, so the eye knows
+                // at a glance which of the two blocks is the book.
+                else -> Text(
+                    state.translated.orEmpty(),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
     }
@@ -233,66 +239,83 @@ private fun TranslationCard(state: TranslationState, onDismiss: () -> Unit) {
 private fun PlayerBar(
     state: ReaderUiState,
     viewModel: ReaderViewModel,
-    onCacheHere: () -> Unit,
     onSheet: (Sheet) -> Unit,
 ) {
-    Column {
-        if (state.needsCaching) {
-            Surface(
-                color = MaterialTheme.colorScheme.surfaceVariant,
-                modifier = Modifier.fillMaxWidth()
+    // No bar. A filled container with its own edge cuts the page in two and announces
+    // that the controls are a different thing from the book — but they are the same
+    // thing, and the page should read as one surface with a few marks near the bottom.
+    // What separates them is space, which costs nothing and never looks like a seam.
+    Column(
+        modifier = Modifier
+            .background(MaterialTheme.colorScheme.background)
+            .navigationBarsPadding()
+            .padding(top = 4.dp, bottom = 6.dp),
+    ) {
+        ProgressRule(state.progress)
+
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            PlainIcon(Icons.Default.TextFields, "排版") { onSheet(Sheet.Typography) }
+            PlainIcon(Icons.Default.SkipPrevious, "本章开头或上一章", viewModel::onPrevious)
+
+            // The one filled shape on the page, and the only one that needs to be found
+            // without looking. Everything either side of it is an outline.
+            FilledIconButton(
+                onClick = viewModel::onPlayPause,
+                enabled = !state.needsCaching,
+                modifier = Modifier.size(58.dp),
             ) {
-                Text(
-                    "本章尚未缓存 · 去缓存",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier
-                        .clickable(onClick = onCacheHere)
-                        .padding(horizontal = 24.dp, vertical = 12.dp)
+                Icon(
+                    imageVector = if (state.reader.playing) Icons.Default.Pause else Icons.Default.PlayArrow,
+                    contentDescription = if (state.reader.playing) "暂停" else "播放",
+                    modifier = Modifier.size(26.dp),
                 )
             }
-        } else {
-            // Read-only on purpose: the wheel is the one way to move, so a draggable
-            // bar would be a second writer for the same position.
-            LinearProgressIndicator(
-                progress = { state.progress },
-                modifier = Modifier.fillMaxWidth().height(2.dp),
-                color = MaterialTheme.colorScheme.primary,
-                trackColor = MaterialTheme.colorScheme.surfaceVariant,
-            )
-        }
 
-        BottomAppBar(contentPadding = PaddingValues(horizontal = 12.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                IconButton(onClick = { onSheet(Sheet.Typography) }) {
-                    Icon(Icons.Default.TextFields, contentDescription = "排版")
-                }
-                IconButton(onClick = viewModel::onPrevious) {
-                    Icon(Icons.Default.SkipPrevious, contentDescription = "本章开头或上一章")
-                }
-                FilledIconButton(
-                    onClick = viewModel::onPlayPause,
-                    enabled = !state.needsCaching,
-                    modifier = Modifier.size(56.dp)
-                ) {
-                    Icon(
-                        imageVector = if (state.reader.playing) Icons.Default.Pause else Icons.Default.PlayArrow,
-                        contentDescription = if (state.reader.playing) "暂停" else "播放",
-                        modifier = Modifier.size(28.dp)
-                    )
-                }
-                IconButton(onClick = viewModel::onNext) {
-                    Icon(Icons.Default.SkipNext, contentDescription = "下一章")
-                }
-                IconButton(onClick = { onSheet(Sheet.Playback) }) {
-                    Icon(Icons.Default.MoreHoriz, contentDescription = "语速与定时")
-                }
-            }
+            PlainIcon(Icons.Default.SkipNext, "下一章", viewModel::onNext)
+            PlainIcon(Icons.Default.MoreHoriz, "语速与定时") { onSheet(Sheet.Playback) }
         }
+    }
+}
+
+/** Quiet by default: these are found by position, not by contrast. */
+@Composable
+private fun PlainIcon(icon: ImageVector, label: String, onClick: () -> Unit) {
+    IconButton(onClick = onClick) {
+        Icon(icon, contentDescription = label, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/**
+ * How far through the chapter, drawn as a rule in the margin rather than a bar across
+ * the screen.
+ *
+ * Edge to edge and two pixels of accent colour is a progress bar from a download
+ * manager: it draws the eye to a number nobody is waiting on. Inset, hairline, and in
+ * the colour of a ruled line, it reads as part of the page — there when looked for,
+ * invisible when not. Still read-only: the wheel is the one way to move, so a
+ * draggable bar would be a second writer for the same position.
+ */
+@Composable
+private fun ProgressRule(progress: Float) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 28.dp, vertical = 8.dp)
+            .height(2.dp)
+            .clip(CircleShape)
+            .background(MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Box(
+            Modifier
+                .fillMaxHeight()
+                .fillMaxWidth(progress.coerceIn(0f, 1f))
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.primary),
+        )
     }
 }
 
@@ -335,6 +358,9 @@ private fun PlaybackSheet(viewModel: ReaderViewModel, onDismiss: () -> Unit) {
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
                 RATES.forEachIndexed { index, value ->
                     SegmentedButton(
+                        // No tick: it would slide in beside "1.5×" and push it sideways
+                        // every time the speed changed.
+                        icon = {},
                         // Stored in permille, so compare there rather than on floats.
                         selected = (rate * 1000).toInt() == (value * 1000).toInt(),
                         onClick = { viewModel.setSpeechRate(value) },
@@ -345,12 +371,18 @@ private fun PlaybackSheet(viewModel: ReaderViewModel, onDismiss: () -> Unit) {
 
             Label("定时停止", start = 20.dp, top = 24.dp)
             SleepOption.entries.forEach { option ->
+                val active = sleep == option
                 ListItem(
                     headlineContent = { Text(option.label) },
-                    trailingContent = {
-                        if (sleep == option) Icon(Icons.Default.Check, contentDescription = "生效中")
-                    },
-                    modifier = Modifier.clickable {
+                    colors = ListItemDefaults.colors(
+                        containerColor =
+                            if (active) MaterialTheme.colorScheme.secondaryContainer
+                            else Color.Transparent,
+                        headlineColor =
+                            if (active) MaterialTheme.colorScheme.onSecondaryContainer
+                            else MaterialTheme.colorScheme.onSurface,
+                    ),
+                    modifier = Modifier.selectable(selected = active) {
                         viewModel.setSleepTimer(option)
                         onDismiss()
                     },
@@ -399,7 +431,12 @@ private fun Stepper(
     }
 }
 
-private val RATES = listOf(0.75f, 1f, 1.25f, 1.5f, 2f)
+/**
+ * Four, at the intervals a listener actually reaches for. Five buttons in a row on a
+ * phone are each too narrow to hit, and nobody has ever wanted the difference between
+ * 1.0 and 1.25 badly enough to aim for it.
+ */
+private val RATES = listOf(0.5f, 1f, 1.5f, 2f)
 private const val MIN_FONT = 12
 private const val MAX_FONT = 24
 private const val MIN_CHUNK = 50

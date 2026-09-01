@@ -28,15 +28,14 @@ import androidx.compose.foundation.text.KeyboardOptions
 fun PairingDialog(
     state: PairingState,
     onScan: () -> Unit,
+    onChoose: (baseUrl: String) -> Unit,
     onPair: (baseUrl: String, code: String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var chosen by remember { mutableStateOf<String?>(null) }
     var code by remember { mutableStateOf("") }
+    val chosen = state.chosen
 
     LaunchedEffect(Unit) { onScan() }
-    // One server is the ordinary case; choosing between two is not worth a step.
-    LaunchedEffect(state.found) { if (state.found.size == 1) chosen = state.found.single() }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -47,7 +46,7 @@ fun PairingDialog(
                     state.scanning -> Row2("正在扫描局域网…")
 
                     chosen != null -> {
-                        Text("在服务器的终端里找到这六位数字，它在启动时打印，五分钟内有效。")
+                        Text("六位配对码已经打印在这台服务器的终端上，照着输入即可。")
                         OutlinedTextField(
                             value = code,
                             onValueChange = { if (it.length <= 6 && it.all(Char::isDigit)) code = it },
@@ -75,7 +74,7 @@ fun PairingDialog(
                     else -> state.found.forEach { url ->
                         ListItem(
                             headlineContent = { Text(url) },
-                            modifier = Modifier.clickable { chosen = url },
+                            modifier = Modifier.clickable { onChoose(url) },
                         )
                     }
                 }

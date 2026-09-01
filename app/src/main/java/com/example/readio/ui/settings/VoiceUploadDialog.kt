@@ -113,6 +113,9 @@ fun VoiceUploadDialog(
                     SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                         LANGUAGES.forEachIndexed { index, (code, label) ->
                             SegmentedButton(
+                                // Selection is the segment's colour; Material's tick
+                                // would slide in and push the label along with it.
+                                icon = {},
                                 selected = language == code,
                                 onClick = { language = code },
                                 shape = SegmentedButtonDefaults.itemShape(index, LANGUAGES.size),
