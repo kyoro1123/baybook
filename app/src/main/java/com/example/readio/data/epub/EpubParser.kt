@@ -72,8 +72,7 @@ class EpubParser @Inject constructor() {
 
     private fun readParagraphs(zip: ZipFile, hrefInZip: String): List<String> {
         val document = parseXhtml(zip, hrefInZip) ?: return emptyList()
-        // Furigana readings and embedded navigation must never be spoken.
-        document.select("rt, rp, nav").remove()
+        document.select(UNSPEAKABLE).remove()
         val body = document.body() ?: return emptyList()
         return textBlocks(body)
             .map { TextNormalizer.normalize(it) }
@@ -203,7 +202,7 @@ class EpubParser @Inject constructor() {
         val navPath = EpubPaths.resolve(opfDir, href)
         val doc = parseXhtml(zip, navPath) ?: return emptyMap()
         val navDir = navPath.substringBeforeLast('/', "")
-        val toc = doc.selectFirst("nav[epub|type~=toc]") ?: doc.selectFirst("nav") ?: return emptyMap()
+        val toc = doc.selectFirst("nav[epub:type~=toc]") ?: doc.selectFirst("nav") ?: return emptyMap()
         return toc.select("a[href]")
             .associate { EpubPaths.resolve(navDir, it.attr("href")) to it.text() }
             .filterValues { it.isNotBlank() }
@@ -237,6 +236,43 @@ class EpubParser @Inject constructor() {
     }
 
     private companion object {
+        /**
+         * What the markup contains but nobody should ever hear.
+         *
+         * All of it is structure rather than prose, and most of it sits inline, so
+         * leaving it in does not add a stray paragraph — it lands in the middle of a
+         * sentence. A printed page number becomes "he turned around 123 and looked";
+         * a footnote marker becomes a bare "1". Both are the classic way an EPUB read
+         * aloud stops sounding like a book.
+         *
+         * EPUB 3 spells these with `epub:type` and DPUB-ARIA says the same thing with
+         * `role`; books in the wild carry either, and newer ones carry both.
+         *
+         * Written `[epub:type=…]`, with the colon: Jsoup keeps the attribute name
+         * verbatim, and its `ns|attr` form addresses element namespaces instead — it
+         * parses happily here and matches nothing at all.
+         *
+         * Footnote bodies go too. A reading system shows them in a popup on demand,
+         * not in the flow, so reading them where they sit interrupts the narration
+         * with a digression the author put at the bottom of the page.
+         */
+        val UNSPEAKABLE = listOf(
+            // Ruby readings, printed above the characters they gloss.
+            "rt", "rp", "rtc",
+            // An embedded table of contents.
+            "nav",
+            // The reading system does not show it; we should not say it.
+            "[hidden]",
+            // Print page numbers.
+            "[epub:type~=pagebreak]", "[role~=doc-pagebreak]",
+            // The superscript marker, not the note it points at.
+            "[epub:type~=noteref]", "[role~=doc-noteref]",
+            // The note itself, which belongs in a popup rather than in the narration.
+            "aside[epub:type~=footnote]", "aside[epub:type~=endnote]",
+            "aside[epub:type~=rearnote]",
+            "aside[role~=doc-footnote]", "aside[role~=doc-endnote]",
+        ).joinToString(", ")
+
         const val CONTAINER_ENTRY = "META-INF/container.xml"
         const val ENCRYPTION_ENTRY = "META-INF/encryption.xml"
         const val TITLE_FALLBACK_CHARS = 40

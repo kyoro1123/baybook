@@ -26,7 +26,7 @@ class LibraryViewModel @Inject constructor(
 
     init {
         // A schema rebuild drops the library rows but leaves the EPUB files; bring them back.
-        viewModelScope.launch { runCatching { epubRepository.recoverOrphanedBooks() } }
+        viewModelScope.launch { runCatching { epubRepository.refreshLibrary() } }
     }
 
     private val _importing = MutableStateFlow(false)

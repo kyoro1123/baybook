@@ -3,6 +3,7 @@ package com.example.readio.data.audio
 import android.content.Context
 import android.util.Log
 import com.example.readio.data.audio.cache.AudioCache
+import com.example.readio.data.queue.SynthesisQueue
 import com.example.readio.domain.model.AudioSource
 import com.example.readio.domain.model.Chapter
 import com.example.readio.domain.model.ChapterAudio
@@ -36,6 +37,7 @@ class AudioRepositoryImpl @Inject constructor(
     @param:ApplicationContext private val context: Context,
     private val systemTts: SystemTts,
     private val cache: AudioCache,
+    private val queue: SynthesisQueue,
 ) : AudioRepository {
 
     override fun getChapterAudio(
@@ -77,8 +79,10 @@ class AudioRepositoryImpl @Inject constructor(
 
             val files = mutableListOf<File>()
             for (index in start until text.sentenceCount) {
-                // A pause mark keeps the file count aligned with the sentence count when a
-                // sentence carries nothing speakable (a bare URL, for example).
+                // Android's engine refuses an empty string, so a sentence with nothing
+                // to say becomes a beat of silence instead. The server needs no such
+                // help: it recognises a sentence it cannot speak and returns silence
+                // without troubling the model.
                 val spoken = cleanForTts(text.sentence(index)).ifBlank { "，" }
                 val bytes = try {
                     withTimeout(SENTENCE_TIMEOUT_MS) { systemTts.synthesize(spoken, voice.language) }
@@ -123,6 +127,9 @@ class AudioRepositoryImpl @Inject constructor(
         }
     }.flowOn(Dispatchers.IO)
 
+    override suspend fun chapterAudioSize(chapterId: String): Long =
+        withContext(Dispatchers.IO) { cache.chapterSizeEverywhere(chapterId) }
+
     override suspend fun clearChapterAudio(chapterId: String) = withContext(Dispatchers.IO) {
         cache.clearChapterEverywhere(chapterId)
         deleteOnDeviceFiles(scratchPrefix(chapterId))
@@ -138,6 +145,7 @@ class AudioRepositoryImpl @Inject constructor(
     override suspend fun clearAllAudio() = withContext(Dispatchers.IO) {
         cache.clearAll()
         deleteOnDeviceFiles(SCRATCH)
+        queue.cancelEverything()
     }
 
     private fun discardScratchExcept(chapterId: String) {

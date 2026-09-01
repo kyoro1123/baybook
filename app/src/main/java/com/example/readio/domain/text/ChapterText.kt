@@ -127,9 +127,12 @@ class ChapterText(
                 if (!boundary) continue
 
                 while (i < text.length && (text[i] in ENDERS || text[i] in CLOSERS || text[i] == '.')) i++
-                // Trailing spaces belong to the sentence that just ended, keeping
-                // consecutive sentences exactly contiguous.
-                while (i < text.length && (text[i] == ' ' || text[i] == '\t')) i++
+                // Trailing whitespace belongs to the sentence that just ended, keeping
+                // consecutive sentences exactly contiguous. The paragraph break counts:
+                // it was already consumed as a boundary above, and leaving it behind
+                // makes it the whole of the next sentence — a blank one, after every
+                // paragraph that ends in punctuation, which the server rightly refuses.
+                while (i < text.length && text[i].isWhitespace()) i++
                 if (i > starts.last()) starts.add(i)
             }
             if (starts.last() != text.length) starts.add(text.length)

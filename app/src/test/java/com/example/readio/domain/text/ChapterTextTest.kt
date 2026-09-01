@@ -169,6 +169,45 @@ class ChapterTextTest {
         }
     }
 
+    // ── No sentence is ever blank ─────────────────────────────────────────────
+
+    @Test
+    fun `a paragraph break does not become a sentence of its own`() {
+        // It did, after every paragraph that ended in punctuation — which is most of
+        // them — because the newline was left for the next sentence to start on. The
+        // server refuses a blank sentence, so whole chapters failed to synthesise.
+        assertEquals(listOf("Hello there.", "World again."), text("Hello there.", "World again.").sentences())
+        assertEquals(listOf("你好。", "世界。"), text("你好。", "世界。").sentences())
+    }
+
+    @Test
+    fun `no sentence is blank, whatever the paragraphs look like`() {
+        // The invariant the server depends on, and the reason it belongs here rather
+        // than at submission: dropping a blank sentence on the way out would shift
+        // every sentence index out from under the durations that come back.
+        val awkward = text(
+            "A title",
+            "Then prose. And more.",
+            "Line one\n\nLine two",
+            "…",
+            "「你去哪？」他问。",
+            "Dr. Smith went to the U.S. today.",
+            "第一句。Second sentence.",
+        )
+        assertTrue(awkward.sentenceCount > 0)
+        awkward.sentences().forEachIndexed { i, sentence ->
+            assertTrue("sentence $i is blank", sentence.isNotBlank())
+        }
+    }
+
+    @Test
+    fun `sentences stay exactly contiguous once the newline is absorbed`() {
+        // Absorbing it must not lose a character: the spans still have to tile the
+        // whole chapter, or highlighting drifts away from the audio.
+        val chapter = text("你好。", "世界。", "Third one.")
+        assertEquals(chapter.text, chapter.span(0, chapter.sentenceCount))
+    }
+
     // ── Chapters with nothing in them ─────────────────────────────────────────
 
     @Test

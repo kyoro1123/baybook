@@ -24,7 +24,7 @@ interface EpubRepository {
      * Re-registers EPUBs still on disk whose database rows are gone — after a schema
      * rebuild, the files survive even though the library does not.
      */
-    suspend fun recoverOrphanedBooks()
+    suspend fun refreshLibrary()
 
     suspend fun booksUsingVoice(voiceId: String): List<EpubBook>
 

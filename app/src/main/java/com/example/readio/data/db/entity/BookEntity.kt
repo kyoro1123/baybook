@@ -16,6 +16,8 @@ data class BookEntity(
     val voiceId: String,
     val lastChapterId: String?,
     val lastOpenedAt: Long,
+    /** See [com.example.readio.domain.text.TextPipeline]. Zero means "before this was tracked". */
+    val parseVersion: Int = 0,
 )
 
 fun BookEntity.toDomain(chapters: List<ChapterIndexEntity>): EpubBook = EpubBook(

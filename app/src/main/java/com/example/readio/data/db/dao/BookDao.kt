@@ -23,6 +23,10 @@ interface BookDao {
     @Query("SELECT id FROM books")
     suspend fun allIds(): List<String>
 
+    /** Books the current text pipeline has not counted, and so cannot be trusted about. */
+    @Query("SELECT * FROM books WHERE parseVersion != :version")
+    suspend fun indexedBefore(version: Int): List<BookEntity>
+
     @Query("SELECT * FROM books WHERE id = :id")
     suspend fun getById(id: String): BookEntity?
 
@@ -37,6 +41,9 @@ interface BookDao {
 
     @Query("UPDATE books SET voiceId = :voiceId WHERE id = :bookId")
     suspend fun setVoice(bookId: String, voiceId: String)
+
+    @Query("UPDATE books SET parseVersion = :version WHERE id = :bookId")
+    suspend fun setParseVersion(bookId: String, version: Int)
 
     @Query("UPDATE books SET lastChapterId = :chapterId, lastOpenedAt = :at WHERE id = :bookId")
     suspend fun setLastChapter(bookId: String, chapterId: String, at: Long)

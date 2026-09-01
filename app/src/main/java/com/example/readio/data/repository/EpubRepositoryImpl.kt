@@ -2,6 +2,7 @@ package com.example.readio.data.repository
 
 import android.content.Context
 import android.net.Uri
+import com.example.readio.data.audio.cache.AudioCache
 import com.example.readio.data.audio.cleanForTts
 import com.example.readio.data.db.dao.BookDao
 import com.example.readio.data.db.dao.ChapterIndexDao
@@ -15,6 +16,7 @@ import com.example.readio.domain.model.EpubBook
 import com.example.readio.domain.model.Language
 import com.example.readio.domain.repository.EpubRepository
 import com.example.readio.domain.text.ChapterText
+import com.example.readio.domain.text.TextPipeline
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -30,6 +32,7 @@ class EpubRepositoryImpl @Inject constructor(
     private val bookDao: BookDao,
     private val chapterIndexDao: ChapterIndexDao,
     private val epubParser: EpubParser,
+    private val audioCache: AudioCache,
     @param:ApplicationContext private val context: Context
 ) : EpubRepository {
 
@@ -58,12 +61,48 @@ class EpubRepositoryImpl @Inject constructor(
         register(bookId, destFile)
     }
 
-    override suspend fun recoverOrphanedBooks() = withContext(Dispatchers.IO) {
+    /**
+     * Putting the shelf right, once, when it is opened.
+     *
+     * Two things can be wrong with it. An EPUB may be on disk with no row to go with
+     * it, left by an import that died halfway. And a book may have been indexed by an
+     * older text pipeline, which is worse for being invisible: nothing fails, the
+     * sentence counts are simply off and the highlight no longer lands on the words
+     * being spoken.
+     */
+    override suspend fun refreshLibrary() = withContext(Dispatchers.IO) {
         val known = bookDao.allIds().toSet()
         File(context.filesDir, "epubs").listFiles { f -> f.extension == "epub" }
             ?.filter { it.nameWithoutExtension !in known }
             ?.forEach { file -> runCatching { register(file.nameWithoutExtension, file) } }
+        bookDao.indexedBefore(TextPipeline.VERSION)
+            .forEach { book -> runCatching { reindex(book) } }
         Unit
+    }
+
+    /**
+     * Counting a book's chapters again under the current pipeline.
+     *
+     * Its cached audio goes with them. The cache is addressed by chapter and voice,
+     * not by what was said, so audio synthesised against the old split would still
+     * look ready while its per-sentence durations describe sentences that no longer
+     * exist — a chapter that plays with the highlight sliding further out of step the
+     * longer it runs. Losing the audio costs synthesis time; keeping it costs trust in
+     * every chapter the reader has already paid for.
+     */
+    private suspend fun reindex(book: BookEntity) {
+        val file = epubFileFor(book.id)
+        if (!file.exists()) return
+        val chapters = chapterIndexDao.getByBookId(book.id)
+        val texts = epubParser.parseAllChapterTexts(file, chapters.map { it.href })
+        chapterIndexDao.insertAll(
+            chapters.mapIndexed { i, chapter ->
+                chapter.copy(sentenceCount = ChapterText.of(texts[i]).sentenceCount)
+            }
+        )
+        chapters.forEach { audioCache.clearChapterEverywhere(it.id) }
+        synchronized(cache) { cache.keys.removeIf { it.startsWith("${book.id}_") } }
+        bookDao.setParseVersion(book.id, TextPipeline.VERSION)
     }
 
     override suspend fun booksUsingVoice(voiceId: String): List<EpubBook> =
@@ -94,6 +133,7 @@ class EpubRepositoryImpl @Inject constructor(
             // Null until actually opened, so the shelf can tell "not started" from "chapter one".
             lastChapterId = null,
             lastOpenedAt = now,
+            parseVersion = TextPipeline.VERSION,
         )
         bookDao.insert(book)
 
@@ -108,7 +148,7 @@ class EpubRepositoryImpl @Inject constructor(
                 title = chapter.title,
                 href = chapter.hrefInZip,
                 indexInBook = chapter.indexInBook,
-                sentenceCount = ChapterText.of(speakable(texts[index])).sentenceCount,
+                sentenceCount = ChapterText.of(texts[index]).sentenceCount,
             )
         }
         chapterIndexDao.insertAll(chapters)
@@ -137,10 +177,19 @@ class EpubRepositoryImpl @Inject constructor(
             )
         }
 
+    /**
+     * The chapter as it will be spoken — one entry per sentence, cleaned.
+     *
+     * One entry per sentence whatever the sentence turns out to be. A scene divider
+     * cleans away to nothing and stays in the list anyway: it is a real sentence to a
+     * reader scrolling past it, and the server answers it with a duration like any
+     * other. Dropping it would move every index after it, and the index is how audio,
+     * highlight and reading position all find each other.
+     */
     override suspend fun chapterSentences(bookId: String, chapterId: String): List<String> =
         withContext(Dispatchers.IO) {
             val entity = chapterIndexDao.getById(chapterId) ?: return@withContext emptyList()
-            parsed(bookId, chapterId, entity.href).sentences()
+            parsed(bookId, chapterId, entity.href).sentences().map(::cleanForTts)
         }
 
     private fun parsed(bookId: String, chapterId: String, href: String): ChapterText =
@@ -148,15 +197,7 @@ class EpubRepositoryImpl @Inject constructor(
             ?: parse(bookId, href).also { synchronized(cache) { cache[chapterId] = it } }
 
     private fun parse(bookId: String, href: String): ChapterText =
-        ChapterText.of(speakable(epubParser.parseChapterTexts(epubFileFor(bookId), href)))
-
-    /**
-     * Paragraphs with nothing speakable in them — a bare URL, stray brackets — are
-     * dropped once, here, so every sentence downstream is both displayable and
-     * synthesisable and the two counts can never disagree.
-     */
-    private fun speakable(paragraphs: List<String>): List<String> =
-        paragraphs.filter { cleanForTts(it).isNotBlank() }
+        ChapterText.of(epubParser.parseChapterTexts(epubFileFor(bookId), href))
 
     private fun saveCover(bookId: String, cover: EpubParser.Cover): String {
         val dir = File(context.filesDir, "covers").also { it.mkdirs() }

@@ -18,7 +18,7 @@ import com.example.readio.data.db.entity.SynthesisJobEntity
         ReadingProgressEntity::class,
         SynthesisJobEntity::class,
     ],
-    version = 5,
+    version = 6,
     exportSchema = true,
 )
 abstract class ReadioDatabase : RoomDatabase() {
