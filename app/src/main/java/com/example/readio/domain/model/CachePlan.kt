@@ -13,7 +13,7 @@ data class CachePlan(
     val freeBytes: Long,
 ) {
     val bytes: Long get() = sentences * BYTES_PER_SENTENCE
-    val megabytes: Long get() = bytes / (1024 * 1024)
+    val megabytes: Long get() = bytes.megabytes
 
     /** Room to spare beyond the download itself; a phone with nothing left is unusable. */
     val fits: Boolean get() = freeBytes - bytes > HEADROOM_BYTES

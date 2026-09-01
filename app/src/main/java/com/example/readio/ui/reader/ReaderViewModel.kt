@@ -6,6 +6,7 @@ import android.os.StatFs
 import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
 import androidx.lifecycle.SavedStateHandle
+import com.example.readio.ui.common.persist
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.media3.common.MediaItem
@@ -106,6 +107,22 @@ data class ReaderUiState(
     val cacheMegabytes: Long = 0,
 ) {
     val chunk: Int get() = chapter?.grouping?.chunkOf(reader.sentence) ?: 0
+
+    /**
+     * How far the voice has got through the paragraph on screen, from 0 to 1.
+     *
+     * The wheel needs this because a paragraph takes half a minute to read aloud, and a
+     * wheel that only moves when one ends does not turn — it sits still and then
+     * teleports. With a fraction it can creep, which is what makes it a wheel rather
+     * than a slideshow.
+     */
+    val withinChunk: Float
+        get() {
+            val range = chapter?.grouping?.sentenceRange(chunk) ?: return 0f
+            val span = range.last - range.first + 1
+            if (span <= 1) return 0f
+            return ((reader.sentence - range.first).toFloat() / span).coerceIn(0f, 1f)
+        }
     /**
      * How much of this chapter is left.
      *
@@ -165,58 +182,37 @@ class ReaderViewModel @Inject constructor(
 
     private var book: EpubBook? = null
     private var voice: VoiceSpec = VoiceSpec()
-    private var sentenceStartsMs: LongArray = LongArray(0)
-    private var playlistOffset = 0
-    private var perSentence = true
-
-    /** False while on-device synthesis is still appending to the playlist. */
-    private var audioComplete = true
-    private var drained = false
-
-    private var audioJob: Job? = null
-    private var trackJob: Job? = null
     private var translateJob: Job? = null
     private var sleepJob: Job? = null
     private var cacheJob: Job? = null
 
-    private lateinit var player: MediaController
-
-    private val playerListener = object : Player.Listener {
-        override fun onMediaItemTransition(item: MediaItem?, reason: Int) {
-            if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED) return
-            if (perSentence) send(ReaderEvent.PlaybackAdvanced(player.currentMediaItemIndex + playlistOffset))
-        }
-
-        override fun onIsPlayingChanged(isPlaying: Boolean) {
-            if (isPlaying) startTracking() else trackJob?.cancel()
-        }
-
-        override fun onPlaybackStateChanged(state: Int) {
-            if (state != Player.STATE_ENDED) return
-            trackJob?.cancel()
-            // On-device synthesis feeds the playlist as it goes, so running dry is not
-            // the end of the chapter — only the end of what has been made so far.
-            if (audioComplete) send(ReaderEvent.ChapterEnded) else drained = true
-        }
-
-        override fun onPlayerError(error: PlaybackException) {
-            _uiState.update { it.copy(error = error.message) }
-        }
-    }
+    /**
+  * Null until the media session answers, and null for good if it never does.
+  *
+  * Not a `lateinit`: that made every use of it safe only by argument about which call
+  * path runs first, and a foundation whose safety has to be traced is one the next
+  * feature breaks.
+  */
+    private var playback: ChapterPlayback? = null
 
     init {
         viewModelScope.launch { observeChapters() }
         viewModelScope.launch {
-            val controller = connectToService()
-            if (controller == null) {
+            val connected = ChapterPlayback.connect(
+                context = context,
+                audio = audioRepository,
+                scope = viewModelScope,
+                playing = { _uiState.value.reader.playing },
+                emit = ::onPlayback,
+            )
+            if (connected == null) {
                 _uiState.update { it.copy(isLoading = false, error = "无法连接播放服务") }
                 return@launch
             }
-            player = controller
-            player.addListener(playerListener)
+            playback = connected
 
             settings.speechRate
-                .onEach { player.setPlaybackSpeed(it) }
+                .onEach { connected.setSpeed(it) }
                 .launchIn(viewModelScope)
 
             // Chunk size only regroups the display: same sentences, same position.
@@ -404,11 +400,9 @@ class ReaderViewModel @Inject constructor(
 
     // ── Preferences reachable from the player ─────────────────────────────────
 
-    fun setFontSize(size: Int) = edit { settings.setFontSize(size) }
-    fun setChunkSize(size: Int) = edit { settings.setChunkSize(size) }
-    fun setSpeechRate(rate: Float) = edit { settings.setSpeechRate(rate) }
-
-    private fun edit(block: suspend () -> Unit) { viewModelScope.launch { block() } }
+    fun setFontSize(size: Int) = persist { settings.setFontSize(size) }
+    fun setChunkSize(size: Int) = persist { settings.setChunkSize(size) }
+    fun setSpeechRate(rate: Float) = persist { settings.setSpeechRate(rate) }
 
     /**
      * The timer lives with the reading screen, so leaving it cancels the countdown.
@@ -431,159 +425,55 @@ class ReaderViewModel @Inject constructor(
     fun dismissError() = _uiState.update { it.copy(error = null) }
 
     /**
-     * Recomputed whenever the position moves, from the timeline the manifest carried.
-     * Null for the built-in voice, whose audio does not exist yet to have a length.
+     * What the player has to say, in the vocabulary the state machine speaks.
+     *
+     * The two things it reports about position and endings become reader events; the
+     * rest is what the screen should be showing while it works.
      */
-    private fun remainingMs(sentence: Int): Long? {
-        if (sentenceStartsMs.isEmpty()) return null
-        val total = sentenceStartsMs.last()
-        return (total - sentenceStartsMs.getOrElse(sentence) { total }).coerceAtLeast(0)
+    private fun onPlayback(event: PlaybackEvent) = when (event) {
+        is PlaybackEvent.Advanced -> send(ReaderEvent.PlaybackAdvanced(event.sentence))
+        PlaybackEvent.Ended -> send(ReaderEvent.ChapterEnded)
+        PlaybackEvent.Loading -> _uiState.update { it.copy(synthesising = true) }
+        PlaybackEvent.Ready -> _uiState.update {
+            it.copy(
+                synthesising = false,
+                needsCaching = false,
+                remainingMs = playback?.remainingMs(it.reader.sentence),
+            )
+        }
+        PlaybackEvent.NotCached -> _uiState.update {
+            it.copy(synthesising = false, needsCaching = true)
+        }
+        is PlaybackEvent.Failed -> _uiState.update {
+            it.copy(synthesising = false, error = event.message)
+        }
     }
 
     private fun send(event: ReaderEvent) {
         // Events can arrive from the UI before the media session connection completes;
         // the reader is still showing its spinner then, so dropping them is safe.
-        if (!::player.isInitialized) return
+        val player = playback ?: return
         val (next, commands) = _uiState.value.reader.on(event)
-        _uiState.update { it.copy(reader = next, remainingMs = remainingMs(next.sentence)) }
-        commands.forEach(::run)
+        _uiState.update { it.copy(reader = next, remainingMs = player.remainingMs(next.sentence)) }
+        commands.forEach { run(it, player) }
     }
 
     // ── Commands out ──────────────────────────────────────────────────────────
 
-    private fun run(command: ReaderCommand) = when (command) {
+    private fun run(command: ReaderCommand, player: ChapterPlayback) = when (command) {
         ReaderCommand.Play -> player.play()
         ReaderCommand.Pause -> player.pause()
-        is ReaderCommand.SeekTo -> seekTo(command.sentence)
+        // Nothing loaded there yet: synthesise (or load) starting at that sentence.
+        is ReaderCommand.SeekTo ->
+            player.seekToSentence(command.sentence) { prepare(command.sentence) }
         is ReaderCommand.Translate -> translate(command.chunk)
         is ReaderCommand.SaveProgress -> saveProgress(command.sentence)
         ReaderCommand.NextChapter -> advance()
     }
 
-    private fun seekTo(sentence: Int) {
-        when {
-            !perSentence && sentenceStartsMs.isNotEmpty() ->
-                player.seekTo(0, sentenceStartsMs.getOrElse(sentence) { 0L })
-
-            player.mediaItemCount > 0 && sentence - playlistOffset in 0 until player.mediaItemCount ->
-                player.seekTo(sentence - playlistOffset, 0L)
-
-            // Nothing loaded here yet: synthesise (or load) starting at this sentence.
-            else -> prepare(sentence)
-        }
-    }
-
     private fun saveProgress(sentence: Int) {
         val chapter = _uiState.value.chapter ?: return
         viewModelScope.launch { progress.save(ReadingPosition(bookId, chapter.id, sentence)) }
-    }
-
-    // ── Audio ─────────────────────────────────────────────────────────────────
-
-    private fun prepare(from: Int) {
-        val chapter = _uiState.value.chapter ?: return
-        // The cover rides along so the lock screen and Bluetooth head unit show the book
-        // rather than a grey square.
-        val metadata = MediaMetadata.Builder()
-            .setTitle(_uiState.value.chapterTitle)
-            .setArtist(_uiState.value.bookTitle)
-            .setArtworkUri(book?.coverImagePath?.let { File(it).toUri() })
-            .build()
-
-        audioJob?.cancel()
-        player.stop()
-        player.clearMediaItems()
-        audioComplete = false
-        drained = false
-        _uiState.update { it.copy(synthesising = true) }
-
-        audioJob = viewModelScope.launch {
-            var started = false
-            val pending = mutableListOf<MediaItem>()
-
-            audioRepository.getChapterAudio(chapter, voice, from).collect { state ->
-                when (state) {
-                    is ChapterAudioState.Generating -> Unit
-
-                    is ChapterAudioState.SentenceReady -> {
-                        val item = mediaItem(state.file, metadata)
-                        if (started) {
-                            player.addMediaItem(item)
-                            // The player can outrun on-device synthesis and stop at the end
-                            // of what exists so far. Landing on the new item revives it.
-                            if (drained) {
-                                drained = false
-                                player.seekTo(player.mediaItemCount - 1, 0L)
-                                player.prepare()
-                                if (_uiState.value.reader.playing) player.play()
-                            }
-                        } else {
-                            pending += item
-                            if (pending.size >= BUFFER_SENTENCES) {
-                                perSentence = true
-                                playlistOffset = from
-                                player.setMediaItems(pending, 0, 0L)
-                                player.prepare()
-                                if (_uiState.value.reader.playing) player.play()
-                                started = true
-                                _uiState.update { it.copy(synthesising = false) }
-                            }
-                        }
-                    }
-
-                    is ChapterAudioState.Ready -> {
-                        when (val source = state.audio.source) {
-                            is AudioSource.PerSentence -> {
-                                perSentence = true
-                                playlistOffset = state.audio.playlistOffset
-                                if (!started) {
-                                    player.setMediaItems(source.files.map { mediaItem(it, metadata) }, 0, 0L)
-                                }
-                            }
-                            is AudioSource.Whole -> {
-                                perSentence = false
-                                sentenceStartsMs = source.sentenceStartsMs
-                                _uiState.update {
-                                    it.copy(remainingMs = remainingMs(it.reader.sentence))
-                                }
-                                player.setMediaItems(listOf(mediaItem(source.audioFile, metadata)))
-                                player.seekTo(0, sentenceStartsMs.getOrElse(from) { 0L })
-                            }
-                        }
-                        // Set before play: an empty chapter reaches STATE_ENDED almost
-                        // at once, and that has to read as "chapter over", not "ran dry".
-                        audioComplete = true
-                        if (!started) {
-                            player.prepare()
-                            if (_uiState.value.reader.playing) player.play()
-                        }
-                        _uiState.update { it.copy(synthesising = false, needsCaching = false) }
-                    }
-
-                    ChapterAudioState.NotCached -> {
-                        audioComplete = true
-                        _uiState.update { it.copy(synthesising = false, needsCaching = true) }
-                    }
-
-                    is ChapterAudioState.Error -> {
-                        audioComplete = true
-                        _uiState.update { it.copy(synthesising = false, error = state.message) }
-                    }
-                }
-            }
-        }
-    }
-
-    /** A single-file chapter has to recover the sentence from the playback position. */
-    private fun startTracking() {
-        if (perSentence || sentenceStartsMs.isEmpty()) return
-        trackJob?.cancel()
-        trackJob = viewModelScope.launch {
-            while (true) {
-                send(ReaderEvent.PlaybackAdvanced(sentenceAt(sentenceStartsMs, player.currentPosition)))
-                delay(TRACK_INTERVAL_MS)
-            }
-        }
     }
 
     // ── Chapters ──────────────────────────────────────────────────────────────
@@ -600,14 +490,7 @@ class ReaderViewModel @Inject constructor(
         fromStart: Boolean = false,
     ) {
         cacheJob?.cancel()
-        audioJob?.cancel()
-        trackJob?.cancel()
-        if (::player.isInitialized) {
-            player.stop()
-            player.clearMediaItems()
-        }
-        sentenceStartsMs = LongArray(0)
-        playlistOffset = 0
+        playback?.stop()
         _uiState.update {
             it.copy(isLoading = true, error = null, translation = null, remainingMs = null)
         }
@@ -656,6 +539,27 @@ class ReaderViewModel @Inject constructor(
      * finishes in the background and says so. Waiting here is what makes that "it just
      * starts working" rather than "back out and come in again".
      */
+    /**
+     * Hand this chapter to the player, with the labels a lock screen will show.
+     *
+     * The cover rides along so a lock screen and a car head unit show the book rather
+     * than a grey square.
+     */
+    private fun prepare(from: Int) {
+        val chapter = _uiState.value.chapter ?: return
+        val player = playback ?: return
+        player.load(
+            chapter = chapter,
+            voice = voice,
+            from = from,
+            metadata = MediaMetadata.Builder()
+                .setTitle(_uiState.value.chapterTitle)
+                .setArtist(_uiState.value.bookTitle)
+                .setArtworkUri(book?.coverImagePath?.let { File(it).toUri() })
+                .build(),
+        )
+    }
+
     private fun awaitCache(chapterId: String, at: Int) {
         cacheJob = viewModelScope.launch {
             queue.state(chapterId, voice).first { it == ChapterCacheState.Ready }
@@ -696,51 +600,24 @@ class ReaderViewModel @Inject constructor(
                     translation = state.translation.copy(
                         translated = translated,
                         loading = false,
-                        failure = if (translated != null) null else outcome.failureMessage(),
+                        failure = if (translated != null) null
+                        else outcome.exceptionOrNull()?.describe() ?: "这一段没有翻译结果",
                     )
                 )
             }
         }
     }
 
-    /** The first translation on a new device downloads a model; that is worth saying. */
-    private fun Result<String?>.failureMessage(): String =
-        exceptionOrNull()?.describe() ?: "这一段没有翻译结果"
-
     // ── Plumbing ──────────────────────────────────────────────────────────────
 
-    private fun mediaItem(file: File, metadata: MediaMetadata): MediaItem =
-        MediaItem.Builder().setUri(file.toUri()).setMediaMetadata(metadata).build()
-
-    /** Null when the session cannot be reached — the screen says so rather than crashing. */
-    private suspend fun connectToService(): MediaController? {
-        val token = SessionToken(context, ComponentName(context, PlaybackService::class.java))
-        return suspendCancellableCoroutine { cont ->
-            val future = MediaController.Builder(context, token).buildAsync()
-            future.addListener(
-                { cont.resume(runCatching { future.get() }.getOrNull()) },
-                ContextCompat.getMainExecutor(context),
-            )
-            cont.invokeOnCancellation { future.cancel(false) }
-        }
-    }
-
     override fun onCleared() {
-        audioJob?.cancel()
-        trackJob?.cancel()
         translateJob?.cancel()
         sleepJob?.cancel()
         cacheJob?.cancel()
-        if (::player.isInitialized) {
-            player.stop()
-            player.clearMediaItems()
-            player.release()
-        }
+        playback?.release()
     }
 
     private companion object {
-        const val TRACK_INTERVAL_MS = 250L
-        const val BUFFER_SENTENCES = 2
         /** Within this many sentences of the top, ⏮ means "previous chapter". */
         const val NEAR_START_SENTENCES = 2
     }
@@ -751,19 +628,3 @@ private fun formatRemaining(ms: Long): String {
     return if (minutes >= 1) "$minutes 分钟" else "${ms / 1000L} 秒"
 }
 
-/** Last sentence starting at or before [positionMs]. Starts are ascending. */
-internal fun sentenceAt(startsMs: LongArray, positionMs: Long): Int {
-    var low = 0
-    var high = startsMs.lastIndex
-    var found = 0
-    while (low <= high) {
-        val mid = (low + high) ushr 1
-        if (startsMs[mid] <= positionMs) {
-            found = mid
-            low = mid + 1
-        } else {
-            high = mid - 1
-        }
-    }
-    return found
-}

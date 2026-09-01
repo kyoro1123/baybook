@@ -57,12 +57,7 @@ class SynthesisQueue @Inject constructor(
         return dao.observeAll().map { jobs ->
             val rows = jobs.filter { it.audioKey == voice.audioKey.value }.associateBy { it.chapterId }
             val ready = cache.readyAmong(voice.audioKey, book.chapters.map { it.id })
-            book.chapters.associate { chapter ->
-                chapter.id to when {
-                    chapter.id in ready -> ChapterCacheState.Ready
-                    else -> rows[chapter.id]?.toState() ?: ChapterCacheState.Absent
-                }
-            }
+            book.chapters.associate { it.id to stateOf(it.id in ready, rows[it.id]) }
         }.flowOn(Dispatchers.IO)
     }
 
@@ -70,15 +65,25 @@ class SynthesisQueue @Inject constructor(
     fun state(chapterId: String, voice: VoiceSpec): Flow<ChapterCacheState> =
         dao.observeAll()
             .map { jobs ->
-                state(voice, chapterId, jobs.firstOrNull {
-                    it.chapterId == chapterId && it.audioKey == voice.audioKey.value
-                })
+                stateOf(
+                    cache.isReady(voice.audioKey, chapterId),
+                    jobs.firstOrNull {
+                        it.chapterId == chapterId && it.audioKey == voice.audioKey.value
+                    },
+                )
             }
             .flowOn(Dispatchers.IO)
 
-    private fun state(voice: VoiceSpec, chapterId: String, row: SynthesisJobEntity?): ChapterCacheState =
-        if (cache.isReady(voice.audioKey, chapterId)) ChapterCacheState.Ready
-        else row?.toState() ?: ChapterCacheState.Absent
+    /**
+     * Disk wins, then the queue, then nothing.
+     *
+     * One rule, written once. Audio on disk is a fact; a row is only a promise about
+     * one; a chapter with neither is not cached. The two callers differ solely in how
+     * they ask the disk — about one chapter, or about a book's worth in a single
+     * listing — so that answer is all they pass in.
+     */
+    private fun stateOf(ready: Boolean, row: SynthesisJobEntity?): ChapterCacheState =
+        if (ready) ChapterCacheState.Ready else row?.toState() ?: ChapterCacheState.Absent
 
     /**
      * Ensures the [count] chapters starting at [fromIndex] end up cached, and returns

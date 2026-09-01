@@ -2,6 +2,7 @@ package com.example.readio.ui.settings
 
 import android.content.Context
 import android.net.Uri
+import com.example.readio.ui.common.persist
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.readio.data.queue.SynthesisWorker
@@ -119,16 +120,14 @@ class SettingsViewModel @Inject constructor(
     fun dismissDiscovery() { _discovery.value = PairingState() }
 
     /** Saving a server address is also the moment a queue stalled without one can resume. */
-    fun setServer(url: String, token: String) = edit {
+    fun setServer(url: String, token: String) = persist {
         settings.setServer(url.trimEnd('/'), token)
         SynthesisWorker.checkNow(context)
     }
-    fun setTranslationMode(mode: TranslationMode) = edit { settings.setTranslationMode(mode) }
+    fun setTranslationMode(mode: TranslationMode) = persist { settings.setTranslationMode(mode) }
     fun setTranslationCredentials(appId: String, key: String) =
-        edit { settings.setTranslationCredentials(appId.trim(), key.trim()) }
-    fun setTheme(theme: ReadingTheme) = edit { settings.setTheme(theme) }
-
-    private fun edit(block: suspend () -> Unit) { viewModelScope.launch { block() } }
+        persist { settings.setTranslationCredentials(appId.trim(), key.trim()) }
+    fun setTheme(theme: ReadingTheme) = persist { settings.setTheme(theme) }
 
     // ── Voice management ──────────────────────────────────────────────────────
 
