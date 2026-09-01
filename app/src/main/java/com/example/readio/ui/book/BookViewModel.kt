@@ -1,6 +1,7 @@
 package com.example.readio.ui.book
 
 import androidx.lifecycle.SavedStateHandle
+import com.example.readio.domain.model.megabytes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.readio.data.repository.SettingsStore
@@ -137,7 +138,7 @@ class BookViewModel @Inject constructor(
     fun clearAudio() {
         val book = _uiState.value.book ?: return
         viewModelScope.launch {
-            val freed = _uiState.value.audioBytes / (1024 * 1024)
+            val freed = _uiState.value.audioBytes.megabytes
             bookAudio.clear(book)
             _uiState.update { it.copy(audioBytes = 0, notice = "已清除本书音频 · 释放 $freed MB") }
         }

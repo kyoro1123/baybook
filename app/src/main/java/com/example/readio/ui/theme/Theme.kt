@@ -11,10 +11,12 @@ import com.example.readio.domain.model.ReadingTheme
  * Two grounds, each borrowed from something that already knows how to hold text for
  * hours.
  *
- * Day is parchment: a warm off-white that never reaches paper-white, with ink that
- * never reaches black. Pure white on a phone at arm's length is a lamp; aged paper is
- * what the eye expects under a reading light, and warm ink on it gives the gentlest
- * contrast that is still comfortably legible.
+ * Day is parchment, measured against the one everybody has already read a book on:
+ * Kindle's sepia is #FBF0D9 paper with #5F4B32 ink, about 7:1. The first attempt here
+ * paired a darker ground with near-black ink and came out at 12:1 — the force of black
+ * on white, which is exactly the glare a sepia mode exists to avoid. Lightening the
+ * paper and warming the ink to brown lands at 8:1: still clear of AA, and no longer
+ * shouting.
  *
  * Night is Nord. Its polar-night greys are blue-cold rather than neutral, which reads
  * as dimmed rather than as switched off, and the snow-storm greys it uses for text stop
@@ -25,25 +27,29 @@ import com.example.readio.domain.model.ReadingTheme
  * so the app does not change its personality when the sun goes down — only its light.
  */
 private val Parchment = lightColorScheme(
-    primary = Color(0xFF3D6470),
-    onPrimary = Color(0xFFF7F2E6),
-    primaryContainer = Color(0xFFD9E4E4),
-    onPrimaryContainer = Color(0xFF1F3B44),
-    secondary = Color(0xFF6E6350),
-    secondaryContainer = Color(0xFFE4DCC7),
-    onSecondaryContainer = Color(0xFF3A342A),
-    background = Color(0xFFF2EBDC),
-    onBackground = Color(0xFF2E2A24),
-    surface = Color(0xFFF2EBDC),
-    onSurface = Color(0xFF2E2A24),
-    surfaceVariant = Color(0xFFE7DFCB),
-    onSurfaceVariant = Color(0xFF786F5F),
-    outline = Color(0xFFAFA48A),
-    outlineVariant = Color(0xFFDCD3BF),
+    primary = Color(0xFF3A6670),
+    onPrimary = Color(0xFFFAF4E6),
+    primaryContainer = Color(0xFFDDE7E7),
+    onPrimaryContainer = Color(0xFF20404A),
+    secondary = Color(0xFF7C7160),
+    // 1.13:1 against the page — a tint you notice only next to an untinted row, which
+    // is all a selected row has to be.
+    secondaryContainer = Color(0xFFEFE6D2),
+    onSecondaryContainer = Color(0xFF4A4034),
+    background = Color(0xFFFAF4E6),
+    // Brown, not black. 8:1 against the page: clear of AA with room to spare, and close
+    // to the 7:1 that a sepia mode has always settled on.
+    onBackground = Color(0xFF544938),
+    surface = Color(0xFFFAF4E6),
+    onSurface = Color(0xFF544938),
+    surfaceVariant = Color(0xFFF2EAD8),
+    onSurfaceVariant = Color(0xFF726757),
+    outline = Color(0xFFB8AE99),
+    outlineVariant = Color(0xFFE0D6C2),
     // Rubrication: the one colour a scribe reached for on parchment, and still the one
     // that reads as "stop" without shouting.
-    error = Color(0xFF9C4A3C),
-    onError = Color(0xFFF7F2E6),
+    error = Color(0xFF96473A),
+    onError = Color(0xFFFAF4E6),
 )
 
 private val Nord = darkColorScheme(

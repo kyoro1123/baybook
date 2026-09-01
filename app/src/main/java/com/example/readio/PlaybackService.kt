@@ -23,9 +23,18 @@ class PlaybackService : MediaSessionService() {
     override fun onCreate() {
         super.onCreate()
         val player = ExoPlayer.Builder(this).build()
+        // Come back to the app that is already open, rather than starting a second
+        // copy of it. Without this the notification launched a fresh MainActivity: the
+        // new one began at the shelf while the old one stayed alive underneath, still
+        // holding the reader and still driving the audio. Opening the book from the new
+        // copy then built a second reader with its own controller, which had never been
+        // told anything was playing — hence a play button over audio that would not
+        // stop. Returning through the task switcher was fine precisely because it
+        // resumed the existing task instead of delivering an intent.
         val activityIntent = PendingIntent.getActivity(
             this, 0,
-            Intent(this, MainActivity::class.java),
+            Intent(this, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
         setMediaNotificationProvider(ThrottledNotificationProvider(DefaultMediaNotificationProvider(this)))

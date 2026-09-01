@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Visibility
@@ -15,7 +14,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.runtime.saveable.rememberSaveable
+import com.example.readio.domain.model.megabytes
 import androidx.compose.material3.*
+import com.example.readio.ui.common.SectionLabel
+import com.example.readio.ui.common.BackButton
 import com.example.readio.ui.common.FeedbackTone
 import com.example.readio.ui.common.FeedbackOverlay
 import com.example.readio.ui.common.Feedback
@@ -107,7 +109,7 @@ fun SettingsScreen(
                         append("\n\n正在使用：${it.bookTitles.joinToString("、")}")
                     }
                     if (it.audioBytes > 0) {
-                        append("\n将清除 ${it.audioBytes / (1024 * 1024)} MB 已缓存音频。")
+                        append("\n将清除 ${it.audioBytes.megabytes} MB 已缓存音频。")
                     }
                 }
             },
@@ -122,11 +124,7 @@ fun SettingsScreen(
         topBar = {
             TopAppBar(
                 title = { Text("设置") },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
-                    }
-                }
+                navigationIcon = { BackButton(onBack) }
             )
         }
     ) { padding ->
@@ -138,7 +136,7 @@ fun SettingsScreen(
                     .padding(horizontal = 24.dp, vertical = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(22.dp)
             ) {
-                SectionTitle("朗读服务器")
+                SectionLabel("朗读服务器")
                 // State first, then the one action. The address and token used to sit here
                 // as fields, from before pairing existed — and they were the wrong things to
                 // put in front of someone: nobody knows their server's address by heart, and
@@ -184,7 +182,7 @@ fun SettingsScreen(
                 )
 
                 HorizontalDivider()
-                SectionTitle("翻译")
+                SectionLabel("翻译")
                 SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                     TranslationMode.entries.forEachIndexed { index, mode ->
                         SegmentedButton(
@@ -216,7 +214,7 @@ fun SettingsScreen(
                 }
 
                 HorizontalDivider()
-                SectionTitle("外观")
+                SectionLabel("外观")
                 SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                     ReadingTheme.entries.forEachIndexed { index, theme ->
                         SegmentedButton(
@@ -232,7 +230,7 @@ fun SettingsScreen(
                 // 也避免同一个设置有两个入口。主题留在这里，因为书库页也要用它。
 
                 HorizontalDivider()
-                SectionTitle("存储")
+                SectionLabel("存储")
                 OutlinedButton(
                     onClick = { confirmClear = true },
                     enabled = !clearing,
@@ -264,7 +262,7 @@ private fun VoiceManagement(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        SectionTitle("音色管理")
+        SectionLabel("音色管理")
         IconButton(onClick = onFetch, enabled = enabled && !voices.loading) {
             if (voices.loading) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
             else Icon(Icons.Default.Refresh, contentDescription = "刷新音色列表")
@@ -345,11 +343,6 @@ private fun ServerStatus(connected: Boolean, address: String, onConnect: () -> U
         }
         TextButton(onClick = onConnect) { Text(if (connected) "重新连接" else "查找服务器") }
     }
-}
-
-@Composable
-private fun SectionTitle(text: String) {
-    Text(text, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
 }
 
 /** Commits on focus loss; the stored value is the single source of truth. */

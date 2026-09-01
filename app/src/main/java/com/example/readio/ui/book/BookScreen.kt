@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.PlayCircleOutline
 import androidx.compose.foundation.selection.selectable
@@ -17,7 +16,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import com.example.readio.domain.model.megabytes
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.material3.*
+import com.example.readio.ui.common.SectionLabel
+import com.example.readio.ui.common.BackButton
 import com.example.readio.ui.common.FeedbackTone
 import com.example.readio.ui.common.FeedbackOverlay
 import com.example.readio.ui.common.Feedback
@@ -56,7 +60,7 @@ fun BookScreen(
             // back without giving up the book or your place in it.
             text = {
                 Text(
-                    "将释放 ${state.audioBytes / (1024 * 1024)} MB。阅读进度、语言和音色都不受影响，" +
+                    "将释放 ${state.audioBytes.megabytes} MB。阅读进度、语言和音色都不受影响，" +
                         "重新缓存后即可继续收听。"
                 )
             },
@@ -94,7 +98,7 @@ fun BookScreen(
             text = {
                 Text(
                     "「${state.book?.title.orEmpty()}」及其全部阅读进度都会被移除。" +
-                        if (state.audioBytes > 0) "已缓存的 ${state.audioBytes / (1024 * 1024)} MB 音频也会一并删除，需要重新合成。"
+                        if (state.audioBytes > 0) "已缓存的 ${state.audioBytes.megabytes} MB 音频也会一并删除，需要重新合成。"
                         else "这本书还没有缓存过音频。"
                 )
             },
@@ -113,11 +117,7 @@ fun BookScreen(
                 title = {
                     Text(state.book?.title.orEmpty(), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
-                    }
-                },
+                navigationIcon = { BackButton(onBack) },
             )
         },
     ) { padding ->
@@ -130,7 +130,7 @@ fun BookScreen(
             ) {
                 // The language decides which voice can read the book and which way a
                 // translation goes, so the reader states it once, here.
-                item { SectionTitle("语言") }
+                item { SectionLabel("语言", Modifier.padding(horizontal = 20.dp)) }
                 item {
                     SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
                         Language.entries.forEachIndexed { index, language ->
@@ -144,7 +144,7 @@ fun BookScreen(
                     }
                 }
 
-                item { SectionTitle("音色") }
+                item { SectionLabel("音色", Modifier.padding(horizontal = 20.dp)) }
                 item {
                     VoiceRow(
                         name = "系统朗读",
@@ -184,7 +184,7 @@ fun BookScreen(
                             onClick = { confirmClearAudio = true },
                             modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
                         ) {
-                            Text("清除本书音频 · ${state.audioBytes / (1024 * 1024)} MB")
+                            Text("清除本书音频 · ${state.audioBytes.megabytes} MB")
                         }
                     }
                 }
@@ -204,16 +204,6 @@ fun BookScreen(
             FeedbackOverlay(state.notice?.let { Feedback(it) }, onDismiss = { viewModel.dismissNotice() })
         }
     }
-}
-
-@Composable
-private fun SectionTitle(text: String) {
-    Text(
-        text,
-        style = MaterialTheme.typography.labelLarge,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 8.dp),
-    )
 }
 
 @Composable
@@ -250,7 +240,16 @@ private fun VoiceRow(
                 if (selected) MaterialTheme.colorScheme.onSecondaryContainer
                 else MaterialTheme.colorScheme.onSurface,
         ),
-        modifier = Modifier.selectable(selected = selected, onClick = onClick),
+        // Inset and rounded, not a band across the screen. Nord names #3B4252 as its
+        // selection colour and it is the right colour — but Nord uses it to highlight a
+        // line in an editor, where the text is dense and the highlight has to reach both
+        // edges to be seen. In a list this open, a full-bleed rectangle with square
+        // corners reads as a slab dropped on the page. Pulled in from the margins and
+        // given a radius, the same colour reads as "this row", which is all it is for.
+        modifier = Modifier
+            .padding(horizontal = 12.dp, vertical = 2.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .selectable(selected = selected, onClick = onClick),
     )
 }
 
