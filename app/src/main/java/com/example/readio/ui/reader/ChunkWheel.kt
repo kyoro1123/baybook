@@ -5,6 +5,7 @@ import android.view.HapticFeedbackConstants
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.snapping.SnapPosition
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
@@ -41,12 +42,13 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.TextUnit
 
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalDensity
+import kotlin.math.roundToInt
 import kotlin.math.abs
 
 /** The sentence being spoken, as an offset range inside its chunk. */
@@ -67,6 +69,8 @@ fun ChunkWheel(
     chunkCount: Int,
     chunkText: (Int) -> String,
     chunk: Int,
+    /** How far the voice is through [chunk], 0 to 1. Turns the wheel between paragraphs. */
+    withinChunk: Float,
     spoken: SpokenSentence?,
     onTouchDown: () -> Unit,
     onScrolledTo: (Int) -> Unit,
@@ -79,8 +83,16 @@ fun ChunkWheel(
 
     val view = LocalView.current
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = chunk)
-    val snapBehavior = rememberSnapFlingBehavior(listState)
 
+    // The detent, and it is the framework's rather than ours. A fling decelerates into
+    // the nearest paragraph's centre as one continuous motion — the drag, the coast and
+    // the settle are the same gesture, which is what a wheel with notches feels like.
+    //
+    // Written out with SnapPosition.Center because the default is Start, and a wheel
+    // that snaps a paragraph's top edge to the middle of the screen leaves it hanging
+    // below centre. Correcting that afterwards ourselves is what made letting go feel
+    // like being overruled.
+    val snapBehavior = rememberSnapFlingBehavior(listState, SnapPosition.Center)
     // Ownership, in one boolean: on for a physical drag, off when the wheel comes to
     // rest. A scroll the app started itself never sets it, so playback moving the wheel
     // can never be mistaken for the reader taking over.
@@ -129,36 +141,71 @@ fun ChunkWheel(
         }
     }
 
-    // Playback owns the wheel whenever a finger does not.
-    LaunchedEffect(chunk, dragging) {
-        if (!dragging && centre != chunk) listState.animateScrollToItem(chunk)
-    }
-
     val surface = MaterialTheme.colorScheme.surface
     val onSurface = MaterialTheme.colorScheme.onSurface
     val dim = MaterialTheme.colorScheme.onSurfaceVariant
     val accent = MaterialTheme.colorScheme.primary
 
     BoxWithConstraints(modifier = modifier) {
-        val itemHeight = maxHeight / 3
-        val verticalPadding = (maxHeight - itemHeight) / 2
+        // Half a viewport at each end, so the first and last paragraph can still reach
+        // the middle. Paragraphs size themselves, so nothing here may assume a height.
+        val edgePadding = maxHeight / 2
+
+        // Playback owns the wheel whenever a finger does not.
+        //
+        // Driven by the sentence rather than the paragraph. Moving only at paragraph
+        // boundaries meant the wheel stood still for half a minute and then jumped a
+        // whole item — the one motion a wheel never makes. Now it holds the paragraph
+        // centred while most of it is being read and then eases into the next, so by
+        // the time the paragraph changes the wheel has already gone most of the way.
+        // Only for playback. A finger's landing place is settled by the snap above,
+        // which arrives at the same position by a nicer road; running this as well would
+        // be a second opinion delivered a moment too late.
+        LaunchedEffect(chunk, withinChunk, dragging) {
+            if (dragging || listState.isScrollInProgress) return@LaunchedEffect
+            val drift = ((withinChunk - HOLD) / (1f - HOLD)).coerceIn(0f, 1f)
+            // Twice: a paragraph that was off screen cannot be measured, so the first
+            // pass brings it into view on an estimate and the second centres it on its
+            // real height. When the estimate was already right the second move is zero.
+            var applied = -1
+            repeat(2) {
+                val info = listState.layoutInfo
+                // Where the eye looks, in the same coordinates the items report. With
+                // half a viewport of padding at each end this is zero rather than the
+                // middle of the screen — which is the whole reason the offset below is
+                // not simply half the viewport.
+                val middle = (info.viewportStartOffset + info.viewportEndOffset) / 2
+                val height = info.visibleItemsInfo.firstOrNull { it.index == chunk }?.size
+                    ?: ((info.viewportEndOffset - info.viewportStartOffset) / 3)
+                if (height == applied) return@repeat
+                applied = height
+                // A scroll offset of zero puts the paragraph's *top* on that middle, so
+                // it still has to come up by half its own height to sit centred on it.
+                val centring = height / 2 - middle
+                listState.animateScrollToItem(chunk, centring + (drift * height).roundToInt())
+            }
+        }
 
         Box(Modifier.fillMaxSize()) {
             LazyColumn(
                 state = listState,
                 flingBehavior = snapBehavior,
-                contentPadding = PaddingValues(vertical = verticalPadding),
+                contentPadding = PaddingValues(vertical = edgePadding),
                 modifier = Modifier.fillMaxSize().nestedScroll(touch)
             ) {
                 items(chunkCount, key = { it }) { index ->
                     val isCentre = index == centre
-                    val size = if (isCentre) fontSize else fontSize * 0.85f
                     val body = chunkText(index)
 
                     Box(
                         modifier = Modifier
-                            .height(itemHeight)
+                            // Sized by its text, not by a third of the screen. A fixed
+                            // box had to be wrong for every paragraph that was not
+                            // exactly that long: the default settings put nine lines in
+                            // room for eight and ellipsised the sentence being read,
+                            // while a short paragraph floated in two thirds of nothing.
                             .fillMaxWidth()
+                            .padding(vertical = GAP)
                             // Tapping does nothing on purpose; only the long press acts.
                             .combinedClickable(
                                 indication = null,
@@ -172,15 +219,33 @@ fun ChunkWheel(
                                 // allocates nothing and triggers no recomposition.
                                 val info = listState.layoutInfo
                                 val item = info.visibleItemsInfo.firstOrNull { it.index == index }
+                                // Measured against a fixed share of the screen rather
+                                // than against each paragraph's own height — otherwise a
+                                // short paragraph would fade out after travelling far
+                                // less distance than a long one, and the wheel would
+                                // dim unevenly as the lengths varied.
+                                val viewport =
+                                    (info.viewportEndOffset - info.viewportStartOffset).toFloat()
                                 val distance = if (item == null) 1f else {
                                     val middle =
                                         (info.viewportStartOffset + info.viewportEndOffset) / 2f
-                                    abs(item.offset + item.size / 2f - middle) / item.size
+                                    abs(item.offset + item.size / 2f - middle) / (viewport / 3f)
                                 }
-                                val scale = (1.05f - distance * 0.15f).coerceIn(0.75f, 1.05f)
+                                // Eased, not linear. A straight ramp spends its whole
+                                // range in the middle ground, so the centre paragraph
+                                // never looks decisively brighter than the ones either
+                                // side of it. Squaring holds full emphasis around the
+                                // centre and drops it away quickly past that, which is
+                                // what makes one paragraph read as *the* paragraph.
+                                val fade = (distance * distance).coerceAtMost(1f)
+                                val scale = 1.04f - fade * 0.14f
                                 scaleX = scale
                                 scaleY = scale
-                                alpha = (1f - distance * 0.55f).coerceAtLeast(0f)
+                                // Floored rather than fading to nothing: this is a page,
+                                // not a lyric sheet. The eye reads ahead and glances
+                                // back, and a neighbour dimmed past legibility takes
+                                // that away to buy an effect.
+                                alpha = (1f - fade * 0.62f).coerceIn(0.30f, 1f)
                             },
                         contentAlignment = Alignment.Center
                     ) {
@@ -199,9 +264,15 @@ fun ChunkWheel(
                                     append(body.substring(to))
                                 }
                             },
+                            // One size for every paragraph. Setting the centre one
+                            // larger would change how tall it measures, so a paragraph
+                            // would grow and shrink as it passed through the middle and
+                            // shove everything below it about. The emphasis comes from
+                            // the scale in the draw layer, which changes nothing about
+                            // layout.
                             style = MaterialTheme.typography.bodyLarge.copy(
-                                fontSize = size,
-                                lineHeight = size * LINE_HEIGHT
+                                fontSize = fontSize,
+                                lineHeight = fontSize * LINE_HEIGHT
                             ),
                             color = if (isCentre) onSurface else dim,
                             // One alignment for every line in the column. Centring
@@ -211,8 +282,9 @@ fun ChunkWheel(
                             // focal paragraph stands out by being larger and brighter,
                             // which is where that feeling comes from anyway.
                             textAlign = TextAlign.Start,
-                            maxLines = if (isCentre) 10 else 3,
-                            overflow = TextOverflow.Ellipsis,
+                            // No cap. A reader is entitled to the whole paragraph, and
+                            // a different cap either side of the middle would resize the
+                            // paragraph the moment it became the one being read.
                             modifier = Modifier.padding(horizontal = 32.dp)
                         )
                     }
@@ -223,10 +295,13 @@ fun ChunkWheel(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(
+                        // A hint of vignette, not a curtain. The falloff above now
+                        // does the separating; leaving the old stops on top of it would
+                        // veil the neighbours twice over.
                         Brush.verticalGradient(
                             0.00f to surface,
-                            0.20f to Color.Transparent,
-                            0.80f to Color.Transparent,
+                            0.13f to Color.Transparent,
+                            0.87f to Color.Transparent,
                             1.00f to surface
                         )
                     )
@@ -234,6 +309,25 @@ fun ChunkWheel(
         }
     }
 }
+
+/**
+ * Air between paragraphs, replacing the empty half of a fixed box.
+ *
+ * Enough that two paragraphs never read as one, small enough that a short paragraph is
+ * not marooned. It is the only vertical spacing left, and it is the same whatever the
+ * paragraph turns out to be.
+ */
+private val GAP = 30.dp
+
+/**
+ * How much of a paragraph is read before the wheel starts moving on.
+ *
+ * Below this the paragraph sits centred, which is what the reader is looking at; above
+ * it the wheel eases toward the next one. Too low and the text drifts while you are
+ * still reading it; too high and there is not enough of the paragraph left to spread
+ * the movement over, and the jump comes back.
+ */
+private const val HOLD = 0.55f
 
 /** Fixed rather than adjustable: one slider fewer, and 1.6 reads well at every size. */
 private const val LINE_HEIGHT = 1.6f

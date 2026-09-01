@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
@@ -29,7 +28,10 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
+import com.example.readio.ui.common.SectionLabel
+import com.example.readio.ui.common.BackButton
 import com.example.readio.ui.common.FeedbackTone
 import com.example.readio.ui.common.FeedbackOverlay
 import com.example.readio.ui.common.Feedback
@@ -109,11 +111,7 @@ fun ReaderScreen(
                         }
                     }
                 },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
-                    }
-                },
+                navigationIcon = { BackButton(onBack) },
                 actions = {
                     IconButton(onClick = { sheet = Sheet.Chapters }) {
                         Icon(Icons.AutoMirrored.Filled.List, contentDescription = "章节")
@@ -137,9 +135,16 @@ fun ReaderScreen(
                     chunkCount = chapter.grouping.chunkCount,
                     chunkText = { chapter.grouping.chunkText(it) },
                     chunk = state.chunk,
-                    spoken = if (state.reader.playing) {
-                        SpokenSentence(state.chunk, chapter.grouping.highlightRange(state.reader.sentence))
-                    } else null,
+                    withinChunk = state.withinChunk,
+                    // Shown whenever a finger is not on the wheel, not only while
+                    // playing. Pausing to look at something is exactly when you need
+                    // to see where the voice stopped; the mark going out at that
+                    // moment is how you lose your place. It does go during a drag,
+                    // where it would point at a sentence that is no longer under it.
+                    spoken = if (state.reader.scrubbing) null else SpokenSentence(
+                        state.chunk,
+                        chapter.grouping.highlightRange(state.reader.sentence),
+                    ),
                     onTouchDown = viewModel::onTouchDown,
                     onScrolledTo = viewModel::onScrolledToChunk,
                     onTouchUp = viewModel::onTouchUp,
@@ -382,10 +387,16 @@ private fun PlaybackSheet(viewModel: ReaderViewModel, onDismiss: () -> Unit) {
                             if (active) MaterialTheme.colorScheme.onSecondaryContainer
                             else MaterialTheme.colorScheme.onSurface,
                     ),
-                    modifier = Modifier.selectable(selected = active) {
-                        viewModel.setSleepTimer(option)
-                        onDismiss()
-                    },
+                    // Same treatment as the voice rows: inset and rounded, so the
+                    // mark on a chosen option is a tint on that row rather than a band
+                    // laid across the sheet.
+                    modifier = Modifier
+                        .padding(horizontal = 12.dp, vertical = 2.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .selectable(selected = active) {
+                            viewModel.setSleepTimer(option)
+                            onDismiss()
+                        },
                 )
             }
         }
