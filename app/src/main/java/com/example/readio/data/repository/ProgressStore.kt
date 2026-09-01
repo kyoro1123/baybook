@@ -2,7 +2,6 @@ package com.example.readio.data.repository
 
 import com.example.readio.data.db.dao.BookDao
 import com.example.readio.data.db.dao.ReadingProgressDao
-import com.example.readio.data.db.entity.toDomain
 import com.example.readio.data.db.entity.toEntity
 import com.example.readio.domain.model.ReadingPosition
 import javax.inject.Inject
@@ -17,11 +16,12 @@ class ProgressStore @Inject constructor(
     suspend fun positionIn(bookId: String, chapterId: String): Int =
         dao.get(bookId, chapterId)?.sentenceIndex ?: 0
 
-    /** Where opening the book should land: the last chapter, at its own position. */
-    suspend fun resumePoint(bookId: String): ReadingPosition? {
-        val chapterId = bookDao.getById(bookId)?.lastChapterId ?: return null
-        return dao.get(bookId, chapterId)?.toDomain() ?: ReadingPosition(bookId, chapterId, 0)
-    }
+    /**
+     * Which chapter opening the book should land in. Where inside it is a separate
+     * question, asked by [positionIn] once the chapter is actually loaded — the two are
+     * stored separately because they are true of different things.
+     */
+    suspend fun resumeChapter(bookId: String): String? = bookDao.getById(bookId)?.lastChapterId
 
     /** How far into each chapter the reader got, for the chapter list. */
     suspend fun sentencesReadPerChapter(bookId: String): Map<String, Int> =

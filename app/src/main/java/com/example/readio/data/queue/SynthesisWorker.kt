@@ -226,11 +226,17 @@ class SynthesisWorker @AssistedInject constructor(
             )
         }
 
-        /** Opening the app should not mean waiting up to half an hour for news. */
+        /**
+         * Act on something the reader just did, rather than waiting for the next window.
+         *
+         * KEEP, not REPLACE: a run already in flight may be halfway through downloading
+         * a chapter, and replacing it would cancel that download to ask a question it
+         * was already going to answer. Whoever is polling comes back in a moment anyway.
+         */
         fun checkNow(context: Context) {
             WorkManager.getInstance(context).enqueueUniqueWork(
                 IMMEDIATE,
-                ExistingWorkPolicy.REPLACE,
+                ExistingWorkPolicy.KEEP,
                 OneTimeWorkRequestBuilder<SynthesisWorker>()
                     .setConstraints(networkRequired)
                     .build(),

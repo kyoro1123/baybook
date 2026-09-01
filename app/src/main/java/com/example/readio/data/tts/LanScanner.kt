@@ -24,9 +24,9 @@ import javax.inject.Singleton
  * simply never answers — with nothing to show for it but a spinner. Two hundred and
  * fifty-four probes are inelegant and they always work.
  *
- * The probe is `/health`, which is unauthenticated because a container healthcheck
- * needs it to be, and which names the service so that whatever else happens to answer
- * on this port is not mistaken for it.
+ * The probe is `/discover`, which is unauthenticated of necessity — it is how a phone
+ * holding no token finds the server that would give it one — and which names the
+ * service so that whatever else happens to answer on this port is not mistaken for it.
  */
 @Singleton
 class LanScanner @Inject constructor(
@@ -68,7 +68,7 @@ class LanScanner @Inject constructor(
         address is Inet4Address && !address.isLoopbackAddress && prefixLength >= 16
 
     private fun answers(host: String, port: Int): Boolean = runCatching {
-        probe.newCall(Request.Builder().url("http://$host:$port/health").get().build())
+        probe.newCall(Request.Builder().url("http://$host:$port/discover").get().build())
             .execute()
             .use { it.isSuccessful && it.body?.string()?.contains(SERVICE_NAME) == true }
     }.getOrDefault(false)

@@ -11,7 +11,16 @@ import androidx.room.Entity
  * it on, because doing that over HTTP at the moment of the tap would lose it whenever
  * the server is out of reach.
  */
-enum class JobPhase { QUEUED, SUBMITTED, CANCELLING, READY, FAILED }
+/**
+ * There is no phase for "done". A finished chapter is its audio on disk, and the row
+ * is deleted the moment that audio lands — so the queue only ever holds work that is
+ * still owed, and a chapter's readiness has one answer rather than two that can drift.
+ */
+enum class JobPhase { QUEUED, SUBMITTED, CANCELLING, FAILED }
+
+/** Still owed work. A failed row is a record of what happened, not a claim on the queue. */
+val SynthesisJobEntity.isOutstanding: Boolean
+    get() = phase != JobPhase.FAILED.name
 
 /**
  * The queue's durable state.

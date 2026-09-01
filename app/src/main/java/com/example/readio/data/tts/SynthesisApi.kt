@@ -129,6 +129,22 @@ class SynthesisApi @Inject constructor(
         }
     }
 
+    /**
+     * Ask the chosen server to put a pairing code on its own terminal.
+     *
+     * Nothing comes back. The code travels to the screen sitting next to the server,
+     * which is the one place someone else on this network cannot read it from.
+     */
+    suspend fun announcePairing(baseUrl: String) {
+        withContext(Dispatchers.IO) {
+            val request = Request.Builder()
+                .url("${baseUrl.trimEnd('/')}/pair/announce")
+                .post(EMPTY_BODY)
+                .build()
+            call(request) { }
+        }
+    }
+
     /** Six digits from the server's terminal, in exchange for the token it will not print. */
     suspend fun pair(baseUrl: String, code: String): String = withContext(Dispatchers.IO) {
         val body = json.encodeToString(PairRequest.serializer(), PairRequest(code))
@@ -204,6 +220,7 @@ class SynthesisApi @Inject constructor(
 
     private companion object {
         val JSON_TYPE = "application/json; charset=utf-8".toMediaType()
+        val EMPTY_BODY = ByteArray(0).toRequestBody()
         val AUDIO_TYPE = "audio/wav".toMediaType()
         val VOICE_LIST = ListSerializer(VoiceDto.serializer())
     }

@@ -4,6 +4,7 @@ import com.example.readio.data.audio.cache.AudioCache
 import com.example.readio.data.db.dao.SynthesisJobDao
 import com.example.readio.data.db.entity.JobPhase
 import com.example.readio.data.db.entity.SynthesisJobEntity
+import com.example.readio.data.db.entity.isOutstanding
 import com.example.readio.data.tts.JobId
 import com.example.readio.domain.error.ErrorCode
 import com.example.readio.domain.model.CachePlan
@@ -99,7 +100,11 @@ class SynthesisQueue @Inject constructor(
             // chapters that will actually be submitted are parsed for their text.
             if (chapter.sentenceCount == 0) continue
             if (cache.isReady(voice.audioKey, chapter.id)) continue
-            if (dao.forChapter(chapter.id, voice.audioKey.value) != null) continue
+            // A row that is still owed work is left alone; one that failed is not. The
+            // reader asking again is the retry — there is nowhere else in the app to ask
+            // for one, and a chapter that can never be tried twice is a chapter lost to
+            // a moment of bad wifi.
+            if (dao.forChapter(chapter.id, voice.audioKey.value)?.isOutstanding == true) continue
 
             val sentences = epubRepository.chapterSentences(book.id, chapter.id)
             if (sentences.isEmpty()) continue
@@ -140,7 +145,7 @@ class SynthesisQueue @Inject constructor(
                 val chapter = book.chapters[index]
                 if (chapter.sentenceCount == 0) continue
                 if (cache.isReady(voice.audioKey, chapter.id)) continue
-                if (dao.forChapter(chapter.id, voice.audioKey.value) != null) continue
+                if (dao.forChapter(chapter.id, voice.audioKey.value)?.isOutstanding == true) continue
                 chapters++
                 sentences += chapter.sentenceCount
             }
@@ -169,13 +174,22 @@ class SynthesisQueue @Inject constructor(
 
     suspend fun cancelVoice(voice: VoiceSpec) = dao.deleteForVoice(voice.audioKey.value)
 
+    /**
+     * Forgetting every chapter the queue was still working on.
+     *
+     * Paired with wiping the audio, because the two together are what "cached" means.
+     * Leaving the rows would make the emptied cache un-refillable: a chapter with a row
+     * is a chapter the queue believes is already spoken for, so the reader would press
+     * the button and be told it is already in hand, about audio that is no longer there.
+     */
+    suspend fun cancelEverything() = dao.deleteAll()
+
 
     private fun SynthesisJobEntity.toState(): ChapterCacheState = when (phase) {
         JobPhase.QUEUED.name -> ChapterCacheState.Queued
         // Already gone as far as the reader is concerned; the row is only owed a message.
         JobPhase.CANCELLING.name -> ChapterCacheState.Absent
         JobPhase.SUBMITTED.name -> ChapterCacheState.Working(submittedAt ?: updatedAt)
-        JobPhase.READY.name -> ChapterCacheState.Ready
         else -> ChapterCacheState.Failed(errorCode?.let(::ErrorCode))
     }
 }

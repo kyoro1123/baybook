@@ -33,4 +33,7 @@ interface SynthesisJobDao {
 
     @Query("DELETE FROM synthesis_jobs WHERE audioKey = :audioKey")
     suspend fun deleteForVoice(audioKey: String)
+
+    @Query("DELETE FROM synthesis_jobs")
+    suspend fun deleteAll()
 }

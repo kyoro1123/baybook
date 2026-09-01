@@ -11,15 +11,6 @@ package com.example.readio.domain.error
 @JvmInline
 value class ErrorCode(val value: String)
 
-/** Every error offers a next step. "None" has to be chosen deliberately. */
-sealed interface Action {
-    data object Retry : Action
-    data object OpenSettings : Action
-    data object OpenVoices : Action
-    data object OpenStorage : Action
-    data object None : Action
-}
-
 /**
  * Carries [detail] for the log and nothing else for the screen — the message shown to
  * the reader is looked up from [code] at the UI layer.

@@ -87,6 +87,10 @@ class AudioCache @Inject constructor(
         File(root, audioKey.value.safe()).deleteRecursively()
     }
 
+    /** Every voice's copy of one chapter, weighed rather than removed. */
+    fun chapterSizeEverywhere(chapterId: String): Long =
+        root.listFiles().orEmpty().sumOf { voice -> File(voice, chapterId.safe()).sizeOnDisk() }
+
     /** Every voice's copy of one chapter — used when a book is deleted. */
     fun clearChapterEverywhere(chapterId: String) {
         root.listFiles()?.forEach { voice -> File(voice, chapterId.safe()).deleteRecursively() }

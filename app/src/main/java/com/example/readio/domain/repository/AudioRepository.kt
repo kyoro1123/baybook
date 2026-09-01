@@ -39,6 +39,9 @@ interface AudioRepository {
     /** True when this chapter can be played right now in this voice. */
     suspend fun isPlayable(chapterId: String, voice: VoiceSpec): Boolean
 
+    /** Every voice's copy of one chapter, which is what deleting a book takes with it. */
+    suspend fun chapterAudioSize(chapterId: String): Long
+
     suspend fun clearChapterAudio(chapterId: String)
 
     suspend fun clearVoiceAudio(voice: VoiceSpec)

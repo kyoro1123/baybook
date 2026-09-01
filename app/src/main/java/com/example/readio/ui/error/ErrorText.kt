@@ -1,43 +1,43 @@
 package com.example.readio.ui.error
 
-import com.example.readio.domain.error.Action
 import com.example.readio.domain.error.Codes
 import com.example.readio.domain.error.ErrorCode
 import com.example.readio.domain.error.ReadioException
-
-data class UserFacingError(val message: String, val action: Action)
 
 /**
  * The single place where an error code becomes something a person reads. Keeping the
  * table here means the layers that raise errors never have to think about wording, and
  * the wording never has to travel over the wire.
+ *
+ * Each line says what the reader can do about it, because a message that only names a
+ * failure leaves them nowhere to go.
  */
-fun ErrorCode.describe(): UserFacingError = when (this) {
-    Codes.NET_UNREACHABLE -> UserFacingError("连不上朗读服务器", Action.OpenSettings)
-    Codes.NET_TIMEOUT -> UserFacingError("服务器响应超时", Action.Retry)
-    Codes.NET_AUTH -> UserFacingError("API Token 不正确", Action.OpenSettings)
+fun ErrorCode.describe(): String = when (this) {
+    Codes.NET_UNREACHABLE -> "连不上朗读服务器，去设置检查地址"
+    Codes.NET_TIMEOUT -> "服务器响应超时，稍后重试"
+    Codes.NET_AUTH -> "API Token 不正确，去设置检查"
 
-    Codes.SRV_VOICE_MISSING -> UserFacingError("这个音色在服务器上已不存在", Action.OpenVoices)
-    Codes.SRV_JOB_MISSING -> UserFacingError("服务器上的任务已丢失，正在重新排队", Action.None)
-    Codes.SRV_INTERNAL -> UserFacingError("服务器合成时出错", Action.Retry)
-    Codes.SRV_BUSY -> UserFacingError("服务器正忙，任务已排队", Action.None)
+    Codes.SRV_VOICE_MISSING -> "这个音色在服务器上已不存在，请重新选择"
+    Codes.SRV_JOB_MISSING -> "服务器上的任务已丢失，正在重新排队"
+    Codes.SRV_INTERNAL -> "服务器合成时出错，可以重试"
+    Codes.SRV_BUSY -> "服务器正忙，任务已排队"
 
-    Codes.TTS_EMPTY_TEXT -> UserFacingError("这一章没有可朗读的正文", Action.None)
-    Codes.TTS_CHAPTER_TOO_LARGE -> UserFacingError("这一章太长，服务器无法合成", Action.None)
+    Codes.TTS_EMPTY_TEXT -> "这一章没有可朗读的正文"
+    Codes.TTS_CHAPTER_TOO_LARGE -> "这一章太长，服务器无法合成"
 
-    Codes.EPUB_DRM -> UserFacingError("这本书有版权保护，无法导入", Action.None)
-    Codes.EPUB_MALFORMED -> UserFacingError("这个文件不是有效的 EPUB", Action.None)
+    Codes.EPUB_DRM -> "这本书有版权保护，无法导入"
+    Codes.EPUB_MALFORMED -> "这个文件不是有效的 EPUB"
 
     Codes.TRN_MODEL_MISSING ->
-        UserFacingError("首次翻译需联网下载语言包（约 15 MB）", Action.Retry)
+        "首次翻译需联网下载语言包（约 15 MB），联网后重试"
     Codes.TRN_CREDENTIALS ->
-        UserFacingError("在线翻译凭据无效，已改用设备内翻译", Action.OpenSettings)
+        "在线翻译凭据无效，已改用设备内翻译，去设置检查凭据"
 
-    Codes.DSK_FULL -> UserFacingError("存储空间不足", Action.OpenStorage)
+    Codes.DSK_FULL -> "存储空间不足，去设置清理缓存"
 
-    else -> UserFacingError("出了点问题", Action.Retry)
+    else -> "出了点问题，可以重试"
 }
 
 /** Anything that is not a [ReadioException] still has to produce a next step. */
-fun Throwable.describe(): UserFacingError =
+fun Throwable.describe(): String =
     (this as? ReadioException)?.code?.describe() ?: Codes.UNKNOWN.describe()

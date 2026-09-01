@@ -40,7 +40,7 @@ class SynthesisNotifier @Inject constructor(
         notify(
             id = chapterId.hashCode(),
             title = chapterTitle.ifBlank { "合成失败" },
-            body = code.describe().message,
+            body = code.describe(),
         )
     }
 

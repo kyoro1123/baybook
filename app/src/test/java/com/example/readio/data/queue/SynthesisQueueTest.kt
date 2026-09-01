@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -81,6 +82,40 @@ class SynthesisQueueTest {
         val addedAgain = queue.enqueueNext(book, fromIndex = 0, count = 2)
         assertEquals(0, addedAgain)
         assertEquals(2, dao.rows.size)
+    }
+
+    @Test
+    fun `a chapter that failed can be asked for again`() = runBlocking {
+        // The only retry the app has. A failed row used to look exactly like work in
+        // progress, so one bad moment of wifi put a chapter permanently out of reach —
+        // the button would report it as already in hand and queue nothing.
+        queue.enqueueNext(book, fromIndex = 0, count = 1)
+        dao.upsert(dao.rows.single().copy(phase = JobPhase.FAILED.name, errorCode = "SRV_INTERNAL"))
+
+        assertEquals(1, queue.enqueueNext(book, fromIndex = 0, count = 1))
+        assertEquals(JobPhase.QUEUED.name, dao.rows.single().phase)
+        assertNull(dao.rows.single().errorCode)
+    }
+
+    @Test
+    fun `a failed chapter is counted in what the button would fetch`() = runBlocking {
+        // The estimate has to agree with what pressing it does, or the reader is told
+        // nothing will happen and then something does.
+        queue.enqueueNext(book, fromIndex = 0, count = 1)
+        dao.upsert(dao.rows.single().copy(phase = JobPhase.FAILED.name))
+
+        assertEquals(1, queue.plan(book, fromIndex = 0, count = 1, freeBytes = Long.MAX_VALUE).chapters)
+    }
+
+    @Test
+    fun `clearing everything leaves no chapter spoken for`() = runBlocking {
+        // Wiping the audio without wiping the table would leave the cache empty and
+        // unrefillable: every chapter still has a row claiming it is taken care of.
+        queue.enqueueNext(book, fromIndex = 0, count = 3)
+        queue.cancelEverything()
+
+        assertEquals(0, dao.rows.size)
+        assertEquals(3, queue.enqueueNext(book, fromIndex = 0, count = 3))
     }
 
     @Test
@@ -231,6 +266,10 @@ class SynthesisQueueTest {
             rows.removeAll { it.bookId == bookId }; publish()
         }
 
+        override suspend fun deleteAll() {
+            rows.clear(); publish()
+        }
+
         override suspend fun deleteForVoice(audioKey: String) {
             rows.removeAll { it.audioKey == audioKey }; publish()
         }
@@ -241,7 +280,7 @@ class SynthesisQueueTest {
         override fun observeBook(bookId: String): Flow<EpubBook?> = MutableStateFlow(null)
         override suspend fun importBook(sourceUri: Uri): EpubBook = error("not used")
         override suspend fun deleteBook(bookId: String) = Unit
-        override suspend fun recoverOrphanedBooks() = Unit
+        override suspend fun refreshLibrary() = Unit
         override suspend fun booksUsingVoice(voiceId: String): List<EpubBook> = emptyList()
         override suspend fun setVoice(bookId: String, voiceId: String) = Unit
         override suspend fun setLanguage(bookId: String, language: Language) = Unit
