@@ -40,6 +40,10 @@ object Codes {
 
     val TRN_MODEL_MISSING = ErrorCode("TRN_MODEL_MISSING")
     val TRN_CREDENTIALS = ErrorCode("TRN_CREDENTIALS")
+    /** The online account ran out of balance — the key is right, the wallet is empty. */
+    val TRN_QUOTA = ErrorCode("TRN_QUOTA")
+    /** The request is malformed for this provider: a wrong model name or base URL. */
+    val TRN_CONFIG = ErrorCode("TRN_CONFIG")
 
     val DSK_FULL = ErrorCode("DSK_FULL")
 

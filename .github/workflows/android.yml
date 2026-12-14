@@ -1,0 +1,85 @@
+name: Android
+
+# Every push is built, tested and linted; the APKs and the screenshot renders are kept
+# as artifacts. A tag like v2.1.0 additionally publishes a signed release that the phone
+# picks up through Obtainium.
+on:
+  push:
+    branches: ["**"]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: write
+    env:
+      # The signing key lives in repository secrets, never in the tree. Without them
+      # (a fork, say) builds fall back to the runner's debug key and still pass.
+      READIO_KEYSTORE_PASSWORD: ${{ secrets.READIO_KEYSTORE_PASSWORD }}
+      READIO_KEY_ALIAS: readio
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The version code counts commits, so the whole history is needed.
+          fetch-depth: 0
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Restore signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.READIO_KEYSTORE_B64 }}
+        if: env.KEYSTORE_B64 != ''
+        run: |
+          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/readio.jks"
+          echo "READIO_KEYSTORE=$RUNNER_TEMP/readio.jks" >> "$GITHUB_ENV"
+
+      - name: Test, lint, build
+        run: ./gradlew testDebugUnitTest lintDebug assembleDebug --stacktrace
+
+      - name: Upload APKs
+        uses: actions/upload-artifact@v4
+        with:
+          name: readio-debug-${{ github.sha }}
+          path: app/build/outputs/apk/debug/*.apk
+          retention-days: 14
+
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots-${{ github.sha }}
+          path: app/build/screenshots/
+          retention-days: 14
+          if-no-files-found: ignore
+
+      - name: Upload reports on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reports-${{ github.sha }}
+          path: |
+            app/build/reports/
+            app/build/test-results/
+          retention-days: 7
+
+      - name: Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ./gradlew assembleRelease --stacktrace
+          gh release create "$GITHUB_REF_NAME" app/build/outputs/apk/release/*.apk \
+            --title "$GITHUB_REF_NAME" --generate-notes

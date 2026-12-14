@@ -3,37 +3,38 @@ package com.example.readio.ui.library
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-
 import com.example.readio.domain.repository.EpubRepository
-
+import com.example.readio.ui.error.describe
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
+import com.example.readio.domain.model.EpubBook
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 @HiltViewModel
 class LibraryViewModel @Inject constructor(
     private val epubRepository: EpubRepository,
-
 ) : ViewModel() {
 
-    val books = epubRepository.observeBooks()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
-
-    init {
-        // A schema rebuild drops the library rows but leaves the EPUB files; bring them back.
-        viewModelScope.launch { runCatching { epubRepository.refreshLibrary() } }
-    }
+    /** Null until the first read from the database, so the empty state never flashes. */
+    val books: StateFlow<List<EpubBook>?> = epubRepository.observeBooks()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     private val _importing = MutableStateFlow(false)
     val importing = _importing.asStateFlow()
 
     private val _error = MutableStateFlow<String?>(null)
     val error = _error.asStateFlow()
+
+    init {
+        // A schema rebuild drops the library rows but leaves the EPUB files; bring them back.
+        viewModelScope.launch { runCatching { epubRepository.refreshLibrary() } }
+    }
 
     fun import(uri: Uri) {
         viewModelScope.launch {
@@ -43,7 +44,9 @@ class LibraryViewModel @Inject constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _error.value = e.message ?: "导入失败"
+                // Through the code table, never the exception text: "EPUB_DRM: 4f1c….epub"
+                // is a log line, not something to put in front of a reader.
+                _error.value = e.describe()
             } finally {
                 _importing.value = false
             }

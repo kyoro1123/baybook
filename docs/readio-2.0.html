@@ -199,7 +199,7 @@ td code { white-space:normal; }
         <tr><td class="id">D10</td><td>字号、每段字数、主题可调，调整时阅读位置精确不动</td></tr>
         <tr><td class="id">D11</td><td>语速、睡眠定时</td></tr>
         <tr><td class="id">D12</td><td>后台播放、锁屏与通知栏控制，元数据带封面</td></tr>
-        <tr><td class="id">D13</td><td>主题两档：日间（羊皮纸）/ 夜间（Nord）。不跟随系统——日落时把纸抽走不是体贴。行距固定</td></tr>
+        <tr><td class="id">D13</td><td>单一主题：黑色磨砂玻璃，苹果设计语言（iOS 深色系统色、浮动玻璃按钮、分组列表）。阅读页环境光取自封面主色。行距固定</td></tr>
       </tbody>
     </table>
   </div>
@@ -209,8 +209,8 @@ td code { white-space:normal; }
     <table>
       <tbody>
         <tr><td class="id">E1</td><td>方向由书的语言推出，中英互译</td></tr>
-        <tr><td class="id">E2</td><td>引擎由用户选择：在线（更准，需联网）/ 设备内（离线，不外传）</td></tr>
-        <tr><td class="id">E3</td><td>在线失败静默回落设备内</td></tr>
+        <tr><td class="id">E2</td><td>引擎由用户选择：在线大模型（OpenAI 兼容协议：DeepSeek / 硅基流动 / 通义千问 / 自定义，需 API Key）/ 设备内（离线，不外传）</td></tr>
+        <tr><td class="id">E3</td><td>在线失败静默回落设备内；Key 无效、余额不足、模型名错误则自动改用设备内并提示一次。同一段落会话内缓存</td></tr>
         <tr><td class="id">E4</td><td>译文显示在所属段落下方，不用浮层遮挡</td></tr>
       </tbody>
     </table>
@@ -324,7 +324,7 @@ td code { white-space:normal; }
         <tr><td>朗读服务器</td><td>地址 · Token，失焦即提交</td></tr>
         <tr><td>音色管理</td><td>列表 · 删除 · <code>＋</code> 添加音色（全屏对话框：命名 → 选语言 → 选录音 → 逐字转写）</td></tr>
         <tr><td>翻译</td><td>在线 / 设备内 · 选在线时展开凭据</td></tr>
-        <tr><td>外观</td><td>主题两档。字号与每段字数在阅读器里调，那是它们生效的地方</td></tr>
+        <tr><td>关于</td><td>版本号（含 commit）。字号与每段字数在阅读器里调，那是它们生效的地方；主题只有一套，无需设置</td></tr>
         <tr><td>存储</td><td>清除所有音频缓存。按书清理在书籍详情里，那一层才知道「这本书」是什么</td></tr>
       </tbody>
     </table>

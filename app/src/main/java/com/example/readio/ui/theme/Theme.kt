@@ -1,85 +1,94 @@
 package com.example.readio.ui.theme
 
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
-import com.example.readio.domain.model.ReadingTheme
 
 /**
- * Two grounds, each borrowed from something that already knows how to hold text for
- * hours.
+ * One look: black glass.
  *
- * Day is parchment, measured against the one everybody has already read a book on:
- * Kindle's sepia is #FBF0D9 paper with #5F4B32 ink, about 7:1. The first attempt here
- * paired a darker ground with near-black ink and came out at 12:1 — the force of black
- * on white, which is exactly the glare a sepia mode exists to avoid. Lightening the
- * paper and warming the ink to brown lands at 8:1: still clear of AA, and no longer
- * shouting.
+ * The values are Apple's dark-mode system colours, used as a vocabulary rather than
+ * imitated by eye — label, secondary label, separator, grouped background — because that
+ * palette has already solved the problems a reading app has at night: text that is
+ * bright without glaring, hierarchy without hue, and a single accent that means "you can
+ * press this" and nothing else.
  *
- * Night is Nord. Its polar-night greys are blue-cold rather than neutral, which reads
- * as dimmed rather than as switched off, and the snow-storm greys it uses for text stop
- * short of white so nothing glares in a dark room.
- *
- * One hue carries the accent across both: parchment gets iron-gall ink that has
- * oxidised towards blue, night gets Nord's frost. The same colour at two lightnesses,
- * so the app does not change its personality when the sun goes down — only its light.
+ * Panes are not grey boxes on black. They are frosted: whatever scrolls beneath them is
+ * blurred and darkened, so a bar or a card reads as a layer above the page without a
+ * border having to say so. See [com.example.readio.ui.design.GlassStyle].
  */
-private val Parchment = lightColorScheme(
-    primary = Color(0xFF3A6670),
-    onPrimary = Color(0xFFFAF4E6),
-    primaryContainer = Color(0xFFDDE7E7),
-    onPrimaryContainer = Color(0xFF20404A),
-    secondary = Color(0xFF7C7160),
-    // 1.13:1 against the page — a tint you notice only next to an untinted row, which
-    // is all a selected row has to be.
-    secondaryContainer = Color(0xFFEFE6D2),
-    onSecondaryContainer = Color(0xFF4A4034),
-    background = Color(0xFFFAF4E6),
-    // Brown, not black. 8:1 against the page: clear of AA with room to spare, and close
-    // to the 7:1 that a sepia mode has always settled on.
-    onBackground = Color(0xFF544938),
-    surface = Color(0xFFFAF4E6),
-    onSurface = Color(0xFF544938),
-    surfaceVariant = Color(0xFFF2EAD8),
-    onSurfaceVariant = Color(0xFF726757),
-    outline = Color(0xFFB8AE99),
-    outlineVariant = Color(0xFFE0D6C2),
-    // Rubrication: the one colour a scribe reached for on parchment, and still the one
-    // that reads as "stop" without shouting.
-    error = Color(0xFF96473A),
-    onError = Color(0xFFFAF4E6),
-)
+object Palette {
+    val Background = Color(0xFF000000)
 
-private val Nord = darkColorScheme(
-    primary = Color(0xFF88C0D0),
-    onPrimary = Color(0xFF2E3440),
-    primaryContainer = Color(0xFF3B4C57),
-    onPrimaryContainer = Color(0xFFD8DEE9),
-    secondary = Color(0xFF81A1C1),
-    secondaryContainer = Color(0xFF3B4252),
-    onSecondaryContainer = Color(0xFFE5E9F0),
-    background = Color(0xFF2E3440),
-    onBackground = Color(0xFFECEFF4),
-    surface = Color(0xFF2E3440),
-    onSurface = Color(0xFFECEFF4),
-    surfaceVariant = Color(0xFF3B4252),
-    onSurfaceVariant = Color(0xFF97A1B2),
-    outline = Color(0xFF4C566A),
-    outlineVariant = Color(0xFF3B4252),
-    error = Color(0xFFBF616A),
-    onError = Color(0xFF2E3440),
+    /** Grouped content on black: rows in settings, the book detail card. */
+    val Elevated = Color(0xFF1C1C1E)
+    val ElevatedHigh = Color(0xFF2C2C2E)
+    val ElevatedHighest = Color(0xFF3A3A3C)
+
+    val Label = Color(0xFFFFFFFF)
+    val SecondaryLabel = Color(0x99EBEBF5)
+    val TertiaryLabel = Color(0x4DEBEBF5)
+    val QuaternaryLabel = Color(0x2EEBEBF5)
+
+    val Separator = Color(0x99545458)
+    /** Fills for controls sitting on glass: a segmented track, a stepper's buttons. */
+    val Fill = Color(0x5C787880)
+    val SecondaryFill = Color(0x52787880)
+    val TertiaryFill = Color(0x3D767680)
+
+    /** The one accent. Interactive things only — never decoration. */
+    val Accent = Color(0xFF0A84FF)
+    val Destructive = Color(0xFFFF453A)
+    val Positive = Color(0xFF30D158)
+    val Caution = Color(0xFFFF9F0A)
+
+    /** Glass tint: what the blur is darkened toward. */
+    val GlassTint = Color(0x8C161618)
+    /** Where blur is unavailable (Android 11 and below), a near-opaque pane instead. */
+    val GlassFallback = Color(0xF21C1C1E)
+    /** The hairline that catches light along a pane's edge. */
+    val GlassEdge = Color(0x24FFFFFF)
+}
+
+private val GlassScheme = darkColorScheme(
+    primary = Palette.Accent,
+    onPrimary = Color.White,
+    primaryContainer = Color(0xFF0B3A6B),
+    onPrimaryContainer = Color(0xFFD6E8FF),
+    secondary = Palette.SecondaryLabel,
+    onSecondary = Color.Black,
+    secondaryContainer = Palette.ElevatedHigh,
+    onSecondaryContainer = Palette.Label,
+    tertiary = Palette.Caution,
+    background = Palette.Background,
+    onBackground = Palette.Label,
+    surface = Palette.Elevated,
+    onSurface = Palette.Label,
+    surfaceVariant = Palette.ElevatedHigh,
+    onSurfaceVariant = Palette.SecondaryLabel,
+    surfaceContainerLowest = Palette.Background,
+    surfaceContainerLow = Color(0xFF111113),
+    surfaceContainer = Palette.Elevated,
+    surfaceContainerHigh = Palette.ElevatedHigh,
+    surfaceContainerHighest = Palette.ElevatedHighest,
+    inverseSurface = Palette.Label,
+    inverseOnSurface = Palette.Background,
+    outline = Palette.Separator,
+    outlineVariant = Color(0xFF38383A),
+    error = Palette.Destructive,
+    onError = Color.White,
+    scrim = Color.Black,
 )
 
 @Composable
-fun ReadioTheme(
-    readingTheme: ReadingTheme = ReadingTheme.DAY,
-    content: @Composable () -> Unit,
-) {
-    MaterialTheme(
-        colorScheme = if (readingTheme == ReadingTheme.NIGHT) Nord else Parchment,
-        typography = Typography,
-        content = content,
-    )
+fun ReadioTheme(content: @Composable () -> Unit) {
+    MaterialTheme(colorScheme = GlassScheme, typography = Typography) {
+        // Text outside a Material Surface takes LocalContentColor, which defaults to
+        // black. Nothing in this app sits on a Surface — it sits on glass — so the
+        // default is set here, once, rather than on every Text.
+        CompositionLocalProvider(LocalContentColor provides Palette.Label, content = content)
+    }
 }

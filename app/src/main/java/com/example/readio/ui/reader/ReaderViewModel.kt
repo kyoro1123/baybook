@@ -34,7 +34,8 @@ import com.example.readio.domain.reader.on
 import com.example.readio.domain.repository.AudioRepository
 import com.example.readio.domain.repository.ChapterAudioState
 import com.example.readio.domain.repository.EpubRepository
-import com.example.readio.domain.translation.TranslationEngine
+import com.example.readio.domain.translation.TranslationSource
+import com.example.readio.domain.translation.Translator
 import com.example.readio.ui.error.describe
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -83,10 +84,15 @@ data class TranslationState(
     val loading: Boolean = true,
     /** What went wrong, in words the reader can act on. Null while loading or on success. */
     val failure: String? = null,
+    /** Which engine answered, for the caption under the translation. */
+    val engine: TranslationSource? = null,
+    /** Online had to be switched off on the way; said once, under the translation. */
+    val notice: String? = null,
 )
 
 data class ReaderUiState(
     val bookTitle: String = "",
+    val coverPath: String? = null,
     val chapterTitle: String = "",
     val chapter: Chapter? = null,
     val reader: ReaderState = ReaderState(),
@@ -158,7 +164,7 @@ class ReaderViewModel @Inject constructor(
     private val progress: ProgressStore,
     private val settings: SettingsStore,
     private val audioRepository: AudioRepository,
-    private val translationEngine: TranslationEngine,
+    private val translator: Translator,
     private val queue: SynthesisQueue,
 ) : ViewModel() {
 
@@ -240,8 +246,13 @@ class ReaderViewModel @Inject constructor(
                 val previous = book
                 book = loaded
                 voice = loaded.voice
-                _uiState.update { it.copy(bookTitle = loaded.title) }
+                _uiState.update { it.copy(bookTitle = loaded.title, coverPath = loaded.coverImagePath) }
                 when {
+                    // Import refuses an empty spine, but a book indexed before that rule
+                    // could still have none; it gets a sentence instead of a crash.
+                    previous == null && loaded.chapters.isEmpty() -> _uiState.update {
+                        it.copy(isLoading = false, error = "这本书没有可以朗读的章节")
+                    }
                     previous == null -> loadChapter(openingChapter(loaded))
                     // A different voice is different audio; the chapter has to be reloaded
                     // for it, and whatever was playing belonged to the old one.
@@ -274,8 +285,11 @@ class ReaderViewModel @Inject constructor(
         }
     }
 
-    private suspend fun openingChapter(book: EpubBook): String =
-        startChapterId ?: progress.resumeChapter(bookId) ?: book.chapters.first().id
+    /** The saved chapter, if it still exists — a reindex may have renamed it away. */
+    private suspend fun openingChapter(book: EpubBook): String {
+        val wanted = startChapterId ?: progress.resumeChapter(bookId)
+        return book.chapters.firstOrNull { it.id == wanted }?.id ?: book.chapters.first().id
+    }
 
     // ── Events in ─────────────────────────────────────────────────────────────
 
@@ -531,7 +545,7 @@ class ReaderViewModel @Inject constructor(
                     else -> awaitCache(chapterId, at)
                 }
             }
-            .onFailure { e -> _uiState.update { it.copy(error = e.message, isLoading = false) } }
+            .onFailure { e -> _uiState.update { it.copy(error = e.describe(), isLoading = false) } }
     }
 
     /**
@@ -591,16 +605,18 @@ class ReaderViewModel @Inject constructor(
         _uiState.update { it.copy(translation = TranslationState(source = text)) }
         translateJob = viewModelScope.launch {
             val from = book?.language ?: return@launch
-            val outcome = runCatching { translationEngine.translate(text, from, from.translateTo) }
-            val translated = outcome.getOrNull()
+            val outcome = runCatching { translator.translate(text, from, from.translateTo) }
+            val result = outcome.getOrNull()
             _uiState.update { state ->
                 // A newer long press may have landed while this one was in flight.
                 if (state.translation?.source != text) return@update state
                 state.copy(
                     translation = state.translation.copy(
-                        translated = translated,
+                        translated = result?.text,
                         loading = false,
-                        failure = if (translated != null) null
+                        engine = result?.source,
+                        notice = result?.notice?.describe(),
+                        failure = if (result != null) null
                         else outcome.exceptionOrNull()?.describe() ?: "这一段没有翻译结果",
                     )
                 )

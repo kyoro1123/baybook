@@ -11,6 +11,8 @@ import com.example.readio.data.db.entity.ChapterIndexEntity
 import com.example.readio.data.db.toDomain
 import com.example.readio.data.db.entity.toDomain
 import com.example.readio.data.epub.EpubParser
+import com.example.readio.domain.error.Codes
+import com.example.readio.domain.error.ReadioException
 import com.example.readio.domain.model.Chapter
 import com.example.readio.domain.model.EpubBook
 import com.example.readio.domain.model.Language
@@ -54,11 +56,25 @@ class EpubRepositoryImpl @Inject constructor(
         val bookId = UUID.randomUUID().toString()
         val destFile = epubFileFor(bookId)
 
-        context.contentResolver.openInputStream(sourceUri)
-            ?.use { input -> destFile.outputStream().use { input.copyTo(it) } }
-            ?: error("无法读取所选文件")
+        try {
+            context.contentResolver.openInputStream(sourceUri)
+                ?.use { input -> destFile.outputStream().use { input.copyTo(it) } }
+                ?: throw ReadioException(Codes.EPUB_MALFORMED, "cannot open $sourceUri")
+            register(bookId, destFile)
+        } catch (e: Exception) {
+            // Nothing of a failed import may stay behind. A copied file with no row is
+            // picked up by refreshLibrary on every launch and fails there again, forever;
+            // a row with no chapters opens to a reader with nothing to show.
+            discard(bookId)
+            throw e
+        }
+    }
 
-        register(bookId, destFile)
+    private suspend fun discard(bookId: String) {
+        runCatching { bookDao.deleteById(bookId) }
+        epubFileFor(bookId).delete()
+        File(context.filesDir, "covers").listFiles { f -> f.nameWithoutExtension == bookId }
+            ?.forEach { it.delete() }
     }
 
     /**
@@ -74,7 +90,12 @@ class EpubRepositoryImpl @Inject constructor(
         val known = bookDao.allIds().toSet()
         File(context.filesDir, "epubs").listFiles { f -> f.extension == "epub" }
             ?.filter { it.nameWithoutExtension !in known }
-            ?.forEach { file -> runCatching { register(file.nameWithoutExtension, file) } }
+            ?.forEach { file ->
+                // A file that cannot be registered now never will be — it is protected
+                // or broken — so it goes, rather than being retried on every launch.
+                runCatching { register(file.nameWithoutExtension, file) }
+                    .onFailure { discard(file.nameWithoutExtension) }
+            }
         bookDao.indexedBefore(TextPipeline.VERSION)
             .forEach { book -> runCatching { reindex(book) } }
         Unit
@@ -118,6 +139,7 @@ class EpubRepositoryImpl @Inject constructor(
 
     private suspend fun register(bookId: String, file: File): EpubBook {
         val metadata = epubParser.parseBookMetadata(file)
+        if (metadata.chapters.isEmpty()) throw ReadioException(Codes.EPUB_MALFORMED, "empty spine")
         val now = System.currentTimeMillis()
         // Metadata is often wrong, but as an initial value the user can change it beats
         // the device locale — an English book on a Chinese phone would start out mute.

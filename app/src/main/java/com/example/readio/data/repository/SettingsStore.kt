@@ -6,10 +6,10 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.example.readio.domain.model.ReadingPreferences
-import com.example.readio.domain.model.ReadingTheme
 import com.example.readio.domain.model.ServerConfig
 import com.example.readio.domain.model.TranslationConfig
 import com.example.readio.domain.model.TranslationMode
+import com.example.readio.domain.model.TranslationProvider
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
@@ -43,13 +43,14 @@ class SettingsStore @Inject constructor(
     }
 
     suspend fun setTranslationMode(mode: TranslationMode) = put(K.TRANSLATE_MODE, mode.name)
-    suspend fun setTranslationCredentials(appId: String, key: String) {
-        dataStore.edit { it[K.TRANSLATE_APP_ID] = appId; it[K.TRANSLATE_ACCESS_KEY] = key }
-    }
+    suspend fun setTranslationProvider(provider: TranslationProvider) =
+        put(K.TRANSLATE_PROVIDER, provider.name)
+    suspend fun setTranslationKey(key: String) = put(K.TRANSLATE_KEY, key.trim())
+    suspend fun setTranslationModel(model: String) = put(K.TRANSLATE_MODEL, model.trim())
+    suspend fun setTranslationBaseUrl(url: String) = put(K.TRANSLATE_BASE_URL, url.trim().trimEnd('/'))
 
     suspend fun setChunkSize(size: Int) = put(K.CHUNK_SIZE, size)
     suspend fun setFontSize(size: Int) = put(K.FONT_SIZE, size)
-    suspend fun setTheme(theme: ReadingTheme) = put(K.THEME, theme.name)
     /** Stored in permille so the whole store needs only two key types. */
     suspend fun setSpeechRate(rate: Float) = put(K.SPEECH_RATE_PERMILLE, (rate * 1000).toInt())
 
@@ -63,18 +64,20 @@ class SettingsStore @Inject constructor(
     )
 
     private fun Preferences.reading() = ReadingPreferences(
-        chunkSize = this[K.CHUNK_SIZE] ?: 150,
-        fontSize = this[K.FONT_SIZE] ?: 16,
-        readingTheme = this[K.THEME]?.let { runCatching { ReadingTheme.valueOf(it) }.getOrNull() }
-            ?: ReadingTheme.DAY,
+        chunkSize = this[K.CHUNK_SIZE] ?: ReadingPreferences().chunkSize,
+        fontSize = this[K.FONT_SIZE] ?: ReadingPreferences().fontSize,
     )
 
     private fun Preferences.translation() = TranslationConfig(
-        mode = this[K.TRANSLATE_MODE]?.let { runCatching { TranslationMode.valueOf(it) }.getOrNull() }
-            ?: TranslationMode.ON_DEVICE,
-        appId = this[K.TRANSLATE_APP_ID] ?: "",
-        accessKey = this[K.TRANSLATE_ACCESS_KEY] ?: "",
+        mode = enumOrNull<TranslationMode>(this[K.TRANSLATE_MODE]) ?: TranslationMode.ON_DEVICE,
+        provider = enumOrNull<TranslationProvider>(this[K.TRANSLATE_PROVIDER]) ?: TranslationProvider.DEEPSEEK,
+        apiKey = this[K.TRANSLATE_KEY] ?: "",
+        model = this[K.TRANSLATE_MODEL] ?: "",
+        customBaseUrl = this[K.TRANSLATE_BASE_URL] ?: "",
     )
+
+    private inline fun <reified E : Enum<E>> enumOrNull(name: String?): E? =
+        name?.let { runCatching { enumValueOf<E>(it) }.getOrNull() }
 
     private object K {
         val SERVER_URL = stringPreferencesKey("server_url")
@@ -82,9 +85,10 @@ class SettingsStore @Inject constructor(
         val SPEECH_RATE_PERMILLE = intPreferencesKey("speech_rate_permille")
         val CHUNK_SIZE = intPreferencesKey("chunk_size")
         val FONT_SIZE = intPreferencesKey("font_size")
-        val THEME = stringPreferencesKey("reading_theme")
         val TRANSLATE_MODE = stringPreferencesKey("translate_mode")
-        val TRANSLATE_APP_ID = stringPreferencesKey("translate_app_id")
-        val TRANSLATE_ACCESS_KEY = stringPreferencesKey("translate_access_key")
+        val TRANSLATE_PROVIDER = stringPreferencesKey("translate_provider")
+        val TRANSLATE_KEY = stringPreferencesKey("translate_api_key")
+        val TRANSLATE_MODEL = stringPreferencesKey("translate_model")
+        val TRANSLATE_BASE_URL = stringPreferencesKey("translate_base_url")
     }
 }

@@ -31,10 +31,13 @@ import javax.inject.Singleton
 @Singleton
 class LanScanner @Inject constructor(
     @param:ApplicationContext private val context: Context,
+    http: OkHttpClient,
 ) {
-    private val probe = OkHttpClient.Builder()
+    /** The app's client with probe-length timeouts: same pool and dispatcher, no second stack. */
+    private val probe = http.newBuilder()
         .connectTimeout(PROBE_TIMEOUT_MS, TimeUnit.MILLISECONDS)
         .readTimeout(PROBE_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+        .retryOnConnectionFailure(false)
         .build()
 
     /** Every address on this subnet that answers as a reading server. */

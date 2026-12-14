@@ -1,36 +1,60 @@
 package com.example.readio.domain.model
 
-/** Two settings, not four: this is a listening app, not a long-form reading app. */
 /**
- * Two, and chosen rather than inherited.
+ * Display-only. Never affects audio.
  *
- * Following the system sounds obliging and behaves badly here: a phone that flips to
- * dark at sunset would swap the page out from under someone mid-chapter. Reading light
- * is a decision a reader makes about the room they are in, so it is theirs to make.
+ * There is no theme here any more: the app has one look, dark glass, chosen so that the
+ * page is equally comfortable at noon and in a dark bedroom — which is when an
+ * audiobook is most often opened.
  */
-enum class ReadingTheme(val label: String) {
-    DAY("日间"),
-    NIGHT("夜间"),
-}
-
-/** Display-only. Never affects audio. */
 data class ReadingPreferences(
     val chunkSize: Int = 150,
-    val fontSize: Int = 16,
-    val readingTheme: ReadingTheme = ReadingTheme.DAY,
+    val fontSize: Int = 17,
 )
 
 /** How translation is performed. The user chooses; this is a privacy tradeoff. */
 enum class TranslationMode(val label: String) {
-    ON_DEVICE("设备内翻译"),
-    ONLINE("在线翻译"),
+    ON_DEVICE("设备内"),
+    ONLINE("在线大模型"),
+}
+
+/**
+ * Services that speak the OpenAI chat-completions protocol, preset so that choosing one
+ * is a tap rather than two URLs to copy off a web page.
+ *
+ * Every one of them is the same wire format, which is the whole reason the app supports
+ * "any" of them: a new provider is a new row here, not a new engine. [CUSTOM] is the
+ * escape hatch for a self-hosted or less common endpoint.
+ */
+enum class TranslationProvider(
+    val label: String,
+    val baseUrl: String,
+    val defaultModel: String,
+    /** Where to get a key, shown beside the field. */
+    val console: String,
+) {
+    DEEPSEEK("DeepSeek", "https://api.deepseek.com", "deepseek-chat", "platform.deepseek.com"),
+    SILICONFLOW("硅基流动", "https://api.siliconflow.cn/v1", "deepseek-ai/DeepSeek-V3", "cloud.siliconflow.cn"),
+    DASHSCOPE("通义千问", "https://dashscope.aliyuncs.com/compatible-mode/v1", "qwen-plus", "bailian.console.aliyun.com"),
+    CUSTOM("自定义", "", "", "");
 }
 
 data class TranslationConfig(
     val mode: TranslationMode = TranslationMode.ON_DEVICE,
-    val appId: String = "",
-    val accessKey: String = "",
+    val provider: TranslationProvider = TranslationProvider.DEEPSEEK,
+    val apiKey: String = "",
+    /** Blank means the provider's default. */
+    val model: String = "",
+    /** Only read for [TranslationProvider.CUSTOM]. */
+    val customBaseUrl: String = "",
 ) {
+    val baseUrl: String
+        get() = if (provider == TranslationProvider.CUSTOM) customBaseUrl.trim() else provider.baseUrl
+
+    val effectiveModel: String
+        get() = model.trim().ifEmpty { provider.defaultModel }
+
     val canUseOnline: Boolean
-        get() = mode == TranslationMode.ONLINE && appId.isNotBlank() && accessKey.isNotBlank()
+        get() = mode == TranslationMode.ONLINE &&
+            apiKey.isNotBlank() && baseUrl.isNotBlank() && effectiveModel.isNotBlank()
 }

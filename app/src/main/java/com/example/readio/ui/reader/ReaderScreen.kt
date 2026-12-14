@@ -1,65 +1,92 @@
 package com.example.readio.ui.reader
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.*
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.List
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.MoreHoriz
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Remove
-import androidx.compose.material.icons.filled.SkipNext
-import androidx.compose.material.icons.filled.SkipPrevious
-import androidx.compose.material.icons.filled.TextFields
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.ui.graphics.Color
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.*
-import com.example.readio.ui.common.SectionLabel
-import com.example.readio.ui.common.BackButton
-import com.example.readio.ui.common.FeedbackTone
-import com.example.readio.ui.common.FeedbackOverlay
-import com.example.readio.ui.common.Feedback
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.automirrored.rounded.FormatListBulleted
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.readio.domain.translation.TranslationSource
+import com.example.readio.ui.design.BackButton
+import com.example.readio.ui.design.Feedback
+import com.example.readio.ui.design.FeedbackOverlay
+import com.example.readio.ui.design.FeedbackTone
+import com.example.readio.ui.design.GlassIconButton
+import com.example.readio.ui.design.GlassSheet
+import com.example.readio.ui.design.GlassTextButton
+import com.example.readio.ui.design.GlassTopBar
+import com.example.readio.ui.design.GlassScaffold
+import com.example.readio.ui.design.ListRow
+import com.example.readio.ui.design.LocalHazeState
+import com.example.readio.ui.design.RowDivider
+import com.example.readio.ui.design.Section
+import com.example.readio.ui.design.SegmentedControl
+import com.example.readio.ui.design.Stepper
+import com.example.readio.ui.design.glass
+import com.example.readio.ui.design.pressable
+import com.example.readio.ui.design.rememberCoverTint
+import com.example.readio.ui.theme.Palette
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ReaderScreen(
     onBack: () -> Unit,
+    onBookDetails: (String) -> Unit,
     viewModel: ReaderViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val prefs by viewModel.readingPrefs.collectAsStateWithLifecycle()
     val chapters by viewModel.chapters.collectAsStateWithLifecycle()
+    val rate by viewModel.speechRate.collectAsStateWithLifecycle()
     var sheet by remember { mutableStateOf<Sheet?>(null) }
 
     // One channel. An error and a notice are the same thing to a reader — a sentence
     // that appears, is read, and goes away — so they arrive the same way and only the
-    // colour distinguishes the rare one worth alarm.
+    // dot distinguishes the rare one worth alarm.
     val feedback = state.error?.let { Feedback(it, FeedbackTone.Alarm) }
         ?: state.notice?.let { Feedback(it) }
 
@@ -72,7 +99,11 @@ fun ReaderScreen(
             onDismiss = { sheet = null },
         )
 
-        Sheet.Playback -> PlaybackSheet(viewModel, onDismiss = { sheet = null })
+        Sheet.Playback -> PlaybackSheet(
+            viewModel = viewModel,
+            onBookDetails = { sheet = null; onBookDetails(viewModel.bookId) },
+            onDismiss = { sheet = null },
+        )
 
         Sheet.Chapters -> ChapterSheet(
             chapters = chapters,
@@ -90,47 +121,116 @@ fun ReaderScreen(
         null -> Unit
     }
 
-    Scaffold(
+    ReaderContent(
+        state = state,
+        feedback = feedback,
+        fontSize = prefs.fontSize,
+        rate = rate,
+        onBack = onBack,
+        onChapters = { sheet = Sheet.Chapters },
+        onTypography = { sheet = Sheet.Typography },
+        onPlayback = { sheet = Sheet.Playback },
+        onPrevious = viewModel::onPrevious,
+        onPlayPause = viewModel::onPlayPause,
+        onNext = viewModel::onNext,
+        onTouchDown = viewModel::onTouchDown,
+        onScrolledToChunk = viewModel::onScrolledToChunk,
+        onTouchUp = viewModel::onTouchUp,
+        onLongPressChunk = viewModel::onLongPressChunk,
+        onDismissTranslation = viewModel::dismissTranslation,
+        onDismissFeedback = {
+            viewModel.dismissError()
+            viewModel.dismissNotice()
+        },
+    )
+}
 
+/** The reading screen as a function of its state, so it can be rendered without a device. */
+@Composable
+fun ReaderContent(
+    state: ReaderUiState,
+    feedback: Feedback?,
+    fontSize: Int,
+    rate: Float,
+    onBack: () -> Unit,
+    onChapters: () -> Unit,
+    onTypography: () -> Unit,
+    onPlayback: () -> Unit,
+    onPrevious: () -> Unit,
+    onPlayPause: () -> Unit,
+    onNext: () -> Unit,
+    onTouchDown: () -> Unit,
+    onScrolledToChunk: (Int) -> Unit,
+    onTouchUp: () -> Unit,
+    onLongPressChunk: (Int) -> Unit,
+    onDismissTranslation: () -> Unit,
+    onDismissFeedback: () -> Unit,
+) {
+    GlassScaffold(
+        ambient = rememberCoverTint(state.bookTitle, state.coverPath),
         topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text(state.bookTitle, style = MaterialTheme.typography.titleSmall)
-                        if (state.chapterTitle.isNotEmpty()) {
-                            Text(
-                                // "第三章 · 12/87" — position in the unit the whole app
-                                // counts in, which is also the one the wheel moves in.
-                                listOfNotNull(state.chapterTitle, state.positionLabel.ifEmpty { null })
-                                    .joinToString(" · "),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-                },
-                navigationIcon = { BackButton(onBack) },
+            GlassTopBar(
+                title = state.bookTitle,
+                // "第三章 · 剩余 12 分钟": where, and whether there is time to finish.
+                subtitle = listOf(state.chapterTitle, state.positionLabel)
+                    .filter { it.isNotEmpty() }
+                    .joinToString(" · "),
+                navigation = { BackButton(onBack) },
                 actions = {
-                    IconButton(onClick = { sheet = Sheet.Chapters }) {
-                        Icon(Icons.AutoMirrored.Filled.List, contentDescription = "章节")
-                    }
-                }
+                    GlassIconButton(
+                        Icons.AutoMirrored.Rounded.FormatListBulleted, "章节",
+                        onClick = onChapters,
+                    )
+                },
             )
         },
         bottomBar = {
-            PlayerBar(
-                state = state,
-                viewModel = viewModel,
-                onSheet = { sheet = it },
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 12.dp)
+                    .padding(bottom = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                AnimatedVisibility(
+                    visible = state.translation != null,
+                    enter = fadeIn() + expandVertically(expandFrom = Alignment.Bottom),
+                    exit = fadeOut() + shrinkVertically(shrinkTowards = Alignment.Bottom),
+                ) {
+                    state.translation?.let { TranslationCard(it, onDismissTranslation) }
+                }
+                PlayerCard(
+                    state = state,
+                    rate = rate,
+                    onTypography = onTypography,
+                    onPrevious = onPrevious,
+                    onPlayPause = onPlayPause,
+                    onNext = onNext,
+                    onPlayback = onPlayback,
+                    onCache = onChapters,
+                )
+            }
+        },
+        overlay = {
+            FeedbackOverlay(
+                feedback,
+                onDismiss = onDismissFeedback,
+                bottomOffset = 190.dp,
             )
-        }
-    ) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding)) {
+        },
+    ) { _ ->
+        // The page runs under both bars on purpose: they are glass, and glass over
+        // nothing is just grey. The wheel's centre is the screen's centre either way.
+        Box(Modifier.fillMaxSize()) {
             val chapter = state.chapter
             when {
-                state.isLoading -> CircularProgressIndicator(Modifier.align(Alignment.Center))
+                state.isLoading -> CircularProgressIndicator(
+                    Modifier.align(Alignment.Center).size(28.dp),
+                    color = Palette.SecondaryLabel,
+                    strokeWidth = 2.5.dp,
+                )
+
                 chapter != null -> ChunkWheel(
                     chunkCount = chapter.grouping.chunkCount,
                     chunkText = { chapter.grouping.chunkText(it) },
@@ -138,35 +238,20 @@ fun ReaderScreen(
                     withinChunk = state.withinChunk,
                     // Shown whenever a finger is not on the wheel, not only while
                     // playing. Pausing to look at something is exactly when you need
-                    // to see where the voice stopped; the mark going out at that
-                    // moment is how you lose your place. It does go during a drag,
-                    // where it would point at a sentence that is no longer under it.
+                    // to see where the voice stopped. It does go during a drag, where
+                    // it would point at a sentence that is no longer under it.
                     spoken = if (state.reader.scrubbing) null else SpokenSentence(
                         state.chunk,
                         chapter.grouping.highlightRange(state.reader.sentence),
                     ),
-                    onTouchDown = viewModel::onTouchDown,
-                    onScrolledTo = viewModel::onScrolledToChunk,
-                    onTouchUp = viewModel::onTouchUp,
-                    onLongPress = viewModel::onLongPressChunk,
-                    fontSize = prefs.fontSize.sp,
-                    modifier = Modifier.fillMaxSize()
+                    onTouchDown = onTouchDown,
+                    onScrolledTo = onScrolledToChunk,
+                    onTouchUp = onTouchUp,
+                    onLongPress = onLongPressChunk,
+                    fontSize = fontSize.sp,
+                    modifier = Modifier.fillMaxSize(),
                 )
             }
-
-            AnimatedVisibility(
-                visible = state.translation != null,
-                enter = slideInVertically { it } + fadeIn(),
-                exit = slideOutVertically { it } + fadeOut(),
-                modifier = Modifier.align(Alignment.BottomCenter)
-            ) {
-                state.translation?.let { TranslationCard(it, viewModel::dismissTranslation) }
-            }
-
-            FeedbackOverlay(feedback, onDismiss = {
-                viewModel.dismissError()
-                viewModel.dismissNotice()
-            })
         }
     }
 }
@@ -174,162 +259,195 @@ fun ReaderScreen(
 /** What the player can open over itself. One at a time, never one over another. */
 private enum class Sheet { Typography, Playback, Chapters }
 
+// ── Player ────────────────────────────────────────────────────────────────────
+
 /**
- * The translation, attached under the paragraph it belongs to rather than floating
- * over the page.
- *
- * The wheel centres the paragraph being read, so the third of the screen below it is
- * where this lands — beneath its own text, covering only the next paragraph, which is
- * dimmed anyway. No shadow and no elevation: it is part of the page, not a layer on it.
+ * Five controls on one floating pane. The play button keeps its shape in every state —
+ * when a chapter is not cached it is simply disabled, and the line above it says what to
+ * do instead. A control that changes meaning is a control the reader has to relearn.
  */
 @Composable
-private fun TranslationCard(state: TranslationState, onDismiss: () -> Unit) {
+private fun PlayerCard(
+    state: ReaderUiState,
+    rate: Float,
+    onTypography: () -> Unit,
+    onPrevious: () -> Unit,
+    onPlayPause: () -> Unit,
+    onNext: () -> Unit,
+    onPlayback: () -> Unit,
+    onCache: () -> Unit,
+) {
     Column(
-        modifier = Modifier
+        Modifier
             .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.background)
-            .clickable(
-                indication = null,
-                interactionSource = remember { MutableInteractionSource() },
-                onClick = onDismiss,
-            )
-            .padding(horizontal = 32.dp)
-            .padding(top = 14.dp, bottom = 22.dp),
+            .glass(LocalHazeState.current, RoundedCornerShape(30.dp))
+            .padding(horizontal = 18.dp)
+            .padding(top = 16.dp, bottom = 14.dp),
     ) {
-        // A rule, not a container. A filled panel with its own edge announces a second
-        // surface arriving over the page; a hairline is how a book has always marked a
-        // gloss — the same paper, a line, and smaller type.
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-
-        Box(
-            Modifier
-                .heightIn(max = 190.dp)
-                .verticalScroll(rememberScrollState())
-                .padding(top = 12.dp),
-        ) {
-            when {
-                // No spinner and no "翻译中…". The paragraph it belongs to is directly
-                // above and unchanged; a placeholder here would be a second thing to
-                // read while waiting to read the first.
-                state.loading -> Text(
-                    "…",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+        if (state.needsCaching) {
+            // The progress line's place, taken by the way out. Said here rather than
+            // in a banner of its own, so the pane never changes height when the
+            // download lands.
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .height(18.dp)
+                    .pressable(label = "缓存这一章", onClick = onCache),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    "尚未缓存 · ",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Palette.SecondaryLabel,
                 )
-
-                state.failure != null -> Text(
-                    state.failure,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.error,
-                )
-
-                // Set in the muted ink a marginal note is written in, so the eye knows
-                // at a glance which of the two blocks is the book.
-                else -> Text(
-                    state.translated.orEmpty(),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Text("去缓存", style = MaterialTheme.typography.labelMedium, color = Palette.Accent)
+            }
+        } else {
+            Box(Modifier.fillMaxWidth().height(18.dp), contentAlignment = Alignment.Center) {
+                ProgressRule(state.progress)
             }
         }
-    }
-}
 
-/**
- * Five controls in one row. The play button keeps its shape in every state — when a
- * chapter is not cached it is simply disabled, and the line above says what to do
- * instead. A control that changes meaning is a control the reader has to learn.
- */
-@Composable
-private fun PlayerBar(
-    state: ReaderUiState,
-    viewModel: ReaderViewModel,
-    onSheet: (Sheet) -> Unit,
-) {
-    // No bar. A filled container with its own edge cuts the page in two and announces
-    // that the controls are a different thing from the book — but they are the same
-    // thing, and the page should read as one surface with a few marks near the bottom.
-    // What separates them is space, which costs nothing and never looks like a seam.
-    Column(
-        modifier = Modifier
-            .background(MaterialTheme.colorScheme.background)
-            .navigationBarsPadding()
-            .padding(top = 4.dp, bottom = 6.dp),
-    ) {
-        ProgressRule(state.progress)
+        Spacer(Modifier.height(10.dp))
 
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp),
+            Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            PlainIcon(Icons.Default.TextFields, "排版") { onSheet(Sheet.Typography) }
-            PlainIcon(Icons.Default.SkipPrevious, "本章开头或上一章", viewModel::onPrevious)
-
-            // The one filled shape on the page, and the only one that needs to be found
-            // without looking. Everything either side of it is an outline.
-            FilledIconButton(
-                onClick = viewModel::onPlayPause,
+            GlassTextButton("Aa", "排版", onTypography, floating = false)
+            PlainControl(Icons.Rounded.SkipPrevious, "本章开头或上一章", onPrevious)
+            PlayButton(
+                playing = state.reader.playing,
+                busy = state.synthesising,
                 enabled = !state.needsCaching,
-                modifier = Modifier.size(58.dp),
-            ) {
-                Icon(
-                    imageVector = if (state.reader.playing) Icons.Default.Pause else Icons.Default.PlayArrow,
-                    contentDescription = if (state.reader.playing) "暂停" else "播放",
-                    modifier = Modifier.size(26.dp),
-                )
-            }
-
-            PlainIcon(Icons.Default.SkipNext, "下一章", viewModel::onNext)
-            PlainIcon(Icons.Default.MoreHoriz, "语速与定时") { onSheet(Sheet.Playback) }
+                onClick = onPlayPause,
+            )
+            PlainControl(Icons.Rounded.SkipNext, "下一章", onNext)
+            GlassTextButton(rateLabel(rate), "语速与定时", onPlayback, floating = false)
         }
     }
 }
 
-/** Quiet by default: these are found by position, not by contrast. */
+/** The one solid shape on the screen, and the only control found without looking. */
 @Composable
-private fun PlainIcon(icon: ImageVector, label: String, onClick: () -> Unit) {
-    IconButton(onClick = onClick) {
-        Icon(icon, contentDescription = label, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+private fun PlayButton(playing: Boolean, busy: Boolean, enabled: Boolean, onClick: () -> Unit) {
+    val scale by animateFloatAsState(if (enabled) 1f else 0.92f, label = "play")
+    Box(
+        Modifier
+            .size(64.dp * scale)
+            .clip(CircleShape)
+            .background(if (enabled) Palette.Label else Palette.TertiaryFill)
+            .pressable(enabled = enabled, label = if (playing) "暂停" else "播放", onClick = onClick)
+            .semantics { contentDescription = if (playing) "暂停" else "播放" },
+        contentAlignment = Alignment.Center,
+    ) {
+        if (busy && playing) {
+            CircularProgressIndicator(Modifier.size(26.dp), color = Color.Black, strokeWidth = 2.5.dp)
+        } else {
+            Icon(
+                if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                contentDescription = null,
+                tint = if (enabled) Color.Black else Palette.TertiaryLabel,
+                modifier = Modifier.size(34.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun PlainControl(icon: ImageVector, label: String, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .size(48.dp)
+            .pressable(label = label, onClick = onClick)
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, null, tint = Palette.Label, modifier = Modifier.size(32.dp))
     }
 }
 
 /**
- * How far through the chapter, drawn as a rule in the margin rather than a bar across
- * the screen.
- *
- * Edge to edge and two pixels of accent colour is a progress bar from a download
- * manager: it draws the eye to a number nobody is waiting on. Inset, hairline, and in
- * the colour of a ruled line, it reads as part of the page — there when looked for,
- * invisible when not. Still read-only: the wheel is the one way to move, so a
+ * How far through the chapter. Read-only: the wheel is the one way to move, so a
  * draggable bar would be a second writer for the same position.
  */
 @Composable
 private fun ProgressRule(progress: Float) {
     Box(
-        modifier = Modifier
+        Modifier
             .fillMaxWidth()
-            .padding(horizontal = 28.dp, vertical = 8.dp)
-            .height(2.dp)
+            .height(4.dp)
             .clip(CircleShape)
-            .background(MaterialTheme.colorScheme.outlineVariant),
+            .background(Palette.TertiaryFill),
     ) {
         Box(
             Modifier
                 .fillMaxHeight()
                 .fillMaxWidth(progress.coerceIn(0f, 1f))
                 .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.primary),
+                .background(Palette.Label.copy(alpha = 0.85f)),
         )
     }
 }
 
+private fun rateLabel(rate: Float): String {
+    val text = if (rate % 1f == 0f) rate.toInt().toString() else rate.toString().trimEnd('0')
+    return "$text×"
+}
+
+// ── Translation ───────────────────────────────────────────────────────────────
+
+/**
+ * The translation, rising above the player while the paragraph it belongs to stays in
+ * the middle of the screen. Tap to put it away.
+ */
+@Composable
+private fun TranslationCard(state: TranslationState, onDismiss: () -> Unit) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .glass(LocalHazeState.current, RoundedCornerShape(24.dp))
+            .pressable(label = "收起译文", onClick = onDismiss)
+            .padding(horizontal = 20.dp, vertical = 16.dp),
+    ) {
+        Box(Modifier.heightIn(max = 200.dp).verticalScroll(rememberScrollState())) {
+            when {
+                // The paragraph is still on screen above; a placeholder would be a
+                // second thing to read while waiting to read the first.
+                state.loading -> Text("…", style = MaterialTheme.typography.bodyMedium, color = Palette.SecondaryLabel)
+                state.failure != null -> Text(
+                    state.failure,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = Palette.Destructive,
+                )
+                else -> Text(state.translated.orEmpty(), style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+        val caption = when {
+            state.notice != null -> state.notice
+            state.engine == TranslationSource.ONLINE -> "在线翻译"
+            state.engine == TranslationSource.ON_DEVICE -> "设备内翻译"
+            else -> null
+        }
+        if (caption != null) {
+            Text(
+                caption,
+                style = MaterialTheme.typography.labelMedium,
+                color = if (state.notice != null) Palette.Caution else Palette.TertiaryLabel,
+                modifier = Modifier.padding(top = 10.dp),
+            )
+        }
+    }
+}
+
+// ── Sheets ────────────────────────────────────────────────────────────────────
+
 /**
  * Type is display only. Changing it regroups the text in memory and moves nothing:
- * the position is a sentence, and a sentence does not care how it is laid out. This
- * is the setting that used to drift the audio out from under the text.
+ * the position is a sentence, and a sentence does not care how it is laid out.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun TypographySheet(
     fontSize: Int,
@@ -338,118 +456,90 @@ private fun TypographySheet(
     onChunkSize: (Int) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 32.dp)) {
-            Stepper("字号", "$fontSize", fontSize > MIN_FONT, fontSize < MAX_FONT) {
-                onFontSize(fontSize + it)
-            }
-            Stepper("每段字数", "约 $chunkSize", chunkSize > MIN_CHUNK, chunkSize < MAX_CHUNK) {
-                onChunkSize(chunkSize + it * CHUNK_STEP)
-            }
+    GlassSheet(onDismiss = onDismiss, title = "排版") {
+        Section(Modifier.padding(bottom = 28.dp)) {
+            ListRow(
+                title = "字号",
+                value = "$fontSize",
+                trailing = {
+                    Stepper(
+                        onDecrease = { onFontSize(fontSize - 1) },
+                        onIncrease = { onFontSize(fontSize + 1) },
+                        canDecrease = fontSize > MIN_FONT,
+                        canIncrease = fontSize < MAX_FONT,
+                    )
+                },
+            )
+            RowDivider()
+            ListRow(
+                title = "每段字数",
+                value = "约 $chunkSize",
+                trailing = {
+                    Stepper(
+                        onDecrease = { onChunkSize(chunkSize - CHUNK_STEP) },
+                        onIncrease = { onChunkSize(chunkSize + CHUNK_STEP) },
+                        canDecrease = chunkSize > MIN_CHUNK,
+                        canIncrease = chunkSize < MAX_CHUNK,
+                    )
+                },
+            )
         }
     }
 }
 
 /** Speed and the sleep timer: the two things you reach for without looking up. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun PlaybackSheet(viewModel: ReaderViewModel, onDismiss: () -> Unit) {
+private fun PlaybackSheet(viewModel: ReaderViewModel, onBookDetails: () -> Unit, onDismiss: () -> Unit) {
     val rate by viewModel.speechRate.collectAsStateWithLifecycle()
     val sleep by viewModel.sleep.collectAsStateWithLifecycle()
 
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(Modifier.padding(bottom = 32.dp)) {
-            Label("语速", start = 20.dp)
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
-                RATES.forEachIndexed { index, value ->
-                    SegmentedButton(
-                        // No tick: it would slide in beside "1.5×" and push it sideways
-                        // every time the speed changed.
-                        icon = {},
-                        // Stored in permille, so compare there rather than on floats.
-                        selected = (rate * 1000).toInt() == (value * 1000).toInt(),
-                        onClick = { viewModel.setSpeechRate(value) },
-                        shape = SegmentedButtonDefaults.itemShape(index, RATES.size),
-                    ) { Text("$value×") }
-                }
-            }
+    GlassSheet(onDismiss = onDismiss, title = "播放") {
+        Text(
+            "语速",
+            style = MaterialTheme.typography.bodySmall,
+            color = Palette.SecondaryLabel,
+            modifier = Modifier.padding(start = 36.dp, top = 6.dp, bottom = 8.dp),
+        )
+        SegmentedControl(
+            options = RATES.map(::rateLabel),
+            // Stored in permille, so compare there rather than on floats.
+            selected = RATES.indexOfFirst { (it * 1000).toInt() == (rate * 1000).toInt() },
+            onSelect = { viewModel.setSpeechRate(RATES[it]) },
+            modifier = Modifier.padding(horizontal = 20.dp),
+        )
 
-            Label("定时停止", start = 20.dp, top = 24.dp)
-            SleepOption.entries.forEach { option ->
-                val active = sleep == option
-                ListItem(
-                    headlineContent = { Text(option.label) },
-                    colors = ListItemDefaults.colors(
-                        containerColor =
-                            if (active) MaterialTheme.colorScheme.secondaryContainer
-                            else Color.Transparent,
-                        headlineColor =
-                            if (active) MaterialTheme.colorScheme.onSecondaryContainer
-                            else MaterialTheme.colorScheme.onSurface,
-                    ),
-                    // Same treatment as the voice rows: inset and rounded, so the
-                    // mark on a chosen option is a tint on that row rather than a band
-                    // laid across the sheet.
-                    modifier = Modifier
-                        .padding(horizontal = 12.dp, vertical = 2.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .selectable(selected = active) {
-                            viewModel.setSleepTimer(option)
-                            onDismiss()
-                        },
+        Section(header = "定时停止") {
+            SleepOption.entries.forEachIndexed { index, option ->
+                if (index > 0) RowDivider()
+                ListRow(
+                    title = option.label,
+                    trailing = {
+                        // A tick means "chosen", and is used for nothing else.
+                        if (sleep == option) {
+                            Icon(Icons.Rounded.Check, "已选", tint = Palette.Accent, modifier = Modifier.size(20.dp))
+                        }
+                    },
+                    onClick = {
+                        viewModel.setSleepTimer(option)
+                        onDismiss()
+                    },
                 )
             }
         }
-    }
-}
 
-@Composable
-private fun Label(text: String, start: Dp = 0.dp, top: Dp = 8.dp) {
-    Text(
-        text,
-        style = MaterialTheme.typography.labelLarge,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(start = start, top = top, bottom = 8.dp),
-    )
-}
-
-/** A number the reader can nudge. Fine tuning by numbers beats a slider they cannot hit. */
-@Composable
-private fun Stepper(
-    label: String,
-    value: String,
-    canDecrease: Boolean,
-    canIncrease: Boolean,
-    onStep: (Int) -> Unit,
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-        IconButton(onClick = { onStep(-1) }, enabled = canDecrease) {
-            Icon(Icons.Default.Remove, contentDescription = "减小")
-        }
-        Text(
-            value,
-            style = MaterialTheme.typography.titleMedium,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.widthIn(min = 64.dp),
-        )
-        IconButton(onClick = { onStep(1) }, enabled = canIncrease) {
-            Icon(Icons.Default.Add, contentDescription = "增大")
+        Section(Modifier.padding(bottom = 28.dp)) {
+            ListRow(title = "书籍详情", subtitle = "语言 · 音色 · 存储", chevron = true, onClick = onBookDetails)
         }
     }
 }
 
 /**
- * Four, at the intervals a listener actually reaches for. Five buttons in a row on a
- * phone are each too narrow to hit, and nobody has ever wanted the difference between
- * 1.0 and 1.25 badly enough to aim for it.
+ * Four, at the intervals a listener actually reaches for. Five segments on a phone are
+ * each too narrow to hit.
  */
-private val RATES = listOf(0.5f, 1f, 1.5f, 2f)
-private const val MIN_FONT = 12
-private const val MAX_FONT = 24
+private val RATES = listOf(0.75f, 1f, 1.5f, 2f)
+private const val MIN_FONT = 13
+private const val MAX_FONT = 28
 private const val MIN_CHUNK = 50
 private const val MAX_CHUNK = 300
 private const val CHUNK_STEP = 10

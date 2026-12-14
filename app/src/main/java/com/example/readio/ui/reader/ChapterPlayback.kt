@@ -106,7 +106,10 @@ class ChapterPlayback private constructor(
         }
 
         override fun onPlayerError(error: PlaybackException) {
-            emit(PlaybackEvent.Failed(error.message.orEmpty()))
+            // ExoPlayer's text is for the log ("Source error: …"); the reader gets the
+            // one thing they can do about a file that will not play.
+            android.util.Log.w("ChapterPlayback", "player error ${error.errorCodeName}", error)
+            emit(PlaybackEvent.Failed("这一章的音频无法播放，可以清除后重新缓存"))
         }
     }
 
@@ -275,6 +278,7 @@ class ChapterPlayback private constructor(
          * Null when the media session cannot be reached, so that the caller holds either
          * a working player or nothing — never an object that is unsafe to use.
          */
+        @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
         suspend fun connect(
             context: Context,
             audio: AudioRepository,

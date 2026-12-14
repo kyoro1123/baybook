@@ -33,6 +33,7 @@ import com.example.readio.domain.repository.EpubRepository
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import java.io.File
+import java.io.IOException
 import java.util.concurrent.TimeUnit
 
 private const val TAG = "SynthesisWorker"
@@ -82,6 +83,11 @@ class SynthesisWorker @AssistedInject constructor(
                 Log.w(TAG, "queue step failed", e)
                 Result.retry()
             }
+        } catch (e: IOException) {
+            // The connection dropped mid-download. The row is still SUBMITTED and the
+            // partial file was never published, so the next window simply asks again.
+            Log.i(TAG, "connection lost mid-transfer, will try again later", e)
+            Result.success()
         } finally {
             syncSchedule()
         }

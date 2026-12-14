@@ -34,6 +34,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.draw.drawWithContent
+import com.example.readio.ui.theme.Palette
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -141,10 +145,8 @@ fun ChunkWheel(
         }
     }
 
-    val surface = MaterialTheme.colorScheme.surface
-    val onSurface = MaterialTheme.colorScheme.onSurface
-    val dim = MaterialTheme.colorScheme.onSurfaceVariant
-    val accent = MaterialTheme.colorScheme.primary
+    val bright = Palette.Label
+    val dim = Palette.SecondaryLabel
 
     BoxWithConstraints(modifier = modifier) {
         // Half a viewport at each end, so the first and last paragraph can still reach
@@ -191,7 +193,18 @@ fun ChunkWheel(
                 state = listState,
                 flingBehavior = snapBehavior,
                 contentPadding = PaddingValues(vertical = edgePadding),
-                modifier = Modifier.fillMaxSize().nestedScroll(touch)
+                modifier = Modifier
+                    .fillMaxSize()
+                    .nestedScroll(touch)
+                    // Text dissolves toward the edges instead of being painted over. A
+                    // gradient of the background colour only works on a flat background;
+                    // over the ambient light it showed as a dark band. This is an alpha
+                    // mask, so whatever is behind the page shows through untouched.
+                    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                    .drawWithContent {
+                        drawContent()
+                        drawRect(EdgeMask, blendMode = BlendMode.DstIn)
+                    }
             ) {
                 items(chunkCount, key = { it }) { index ->
                     val isCentre = index == centre
@@ -255,13 +268,22 @@ fun ChunkWheel(
                                 if (lit == null) {
                                     append(body)
                                 } else {
+                                    // As lyrics are lit: the line being sung at full
+                                    // white and weight, the rest of the verse stepped
+                                    // back. Brightness and weight do it, so the accent
+                                    // colour stays reserved for things that can be
+                                    // pressed.
                                     val from = lit.range.first.coerceIn(0, body.length)
                                     val to = (lit.range.last + 1).coerceIn(from, body.length)
-                                    append(body.substring(0, from))
-                                    withStyle(SpanStyle(color = accent, fontWeight = FontWeight.SemiBold)) {
+                                    withStyle(SpanStyle(color = bright.copy(alpha = 0.5f))) {
+                                        append(body.substring(0, from))
+                                    }
+                                    withStyle(SpanStyle(color = bright, fontWeight = FontWeight.SemiBold)) {
                                         append(body.substring(from, to))
                                     }
-                                    append(body.substring(to))
+                                    withStyle(SpanStyle(color = bright.copy(alpha = 0.5f))) {
+                                        append(body.substring(to))
+                                    }
                                 }
                             },
                             // One size for every paragraph. Setting the centre one
@@ -274,7 +296,7 @@ fun ChunkWheel(
                                 fontSize = fontSize,
                                 lineHeight = fontSize * LINE_HEIGHT
                             ),
-                            color = if (isCentre) onSurface else dim,
+                            color = if (isCentre) bright else dim,
                             // One alignment for every line in the column. Centring
                             // reads well for a lyric, which is one line long; a
                             // paragraph centred gives the eye a different starting
@@ -291,21 +313,6 @@ fun ChunkWheel(
                 }
             }
 
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        // A hint of vignette, not a curtain. The falloff above now
-                        // does the separating; leaving the old stops on top of it would
-                        // veil the neighbours twice over.
-                        Brush.verticalGradient(
-                            0.00f to surface,
-                            0.13f to Color.Transparent,
-                            0.87f to Color.Transparent,
-                            1.00f to surface
-                        )
-                    )
-            )
         }
     }
 }
@@ -320,6 +327,17 @@ fun ChunkWheel(
 private val GAP = 30.dp
 
 /**
+ * Opaque through the middle, clear at the edges. The top fade is longer because the
+ * glass bar sits there and text should be gone before it reaches the buttons.
+ */
+private val EdgeMask = Brush.verticalGradient(
+    0.00f to Color.Transparent,
+    0.16f to Color.Black,
+    0.80f to Color.Black,
+    1.00f to Color.Transparent,
+)
+
+/**
  * How much of a paragraph is read before the wheel starts moving on.
  *
  * Below this the paragraph sits centred, which is what the reader is looking at; above
@@ -332,7 +350,11 @@ private const val HOLD = 0.55f
 /** Fixed rather than adjustable: one slider fewer, and 1.6 reads well at every size. */
 private const val LINE_HEIGHT = 1.6f
 
-/** SEGMENT_TICK is the picker detent; CLOCK_TICK is its pre-Q equivalent. */
+/**
+ * SEGMENT_TICK is the picker detent, but it only exists from Android 14. The check used
+ * to read Q, which handed Android 10–13 a constant they do not know — and the wheel
+ * turned without a single click on those phones. CLOCK_TICK is the detent they have.
+ */
 private val TICK: Int
-    get() = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
+    get() = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
         HapticFeedbackConstants.SEGMENT_TICK else HapticFeedbackConstants.CLOCK_TICK

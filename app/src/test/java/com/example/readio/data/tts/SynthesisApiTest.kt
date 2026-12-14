@@ -219,6 +219,31 @@ class SynthesisApiTest {
         assertEquals("/v1/jobs/abc123", request.path)
     }
 
+    @Test
+    fun `an uploaded recording is described as what it is`() = runBlocking {
+        server.enqueue(json("""{"voice_id":"v1","display_name":"沈老师"}"""))
+        api.uploadVoice(
+            config, "沈老师", "zh", "你好", byteArrayOf(1, 2, 3),
+            fileName = "sample.m4a", mimeType = "audio/mp4",
+        )
+        val body = server.takeRequest().body.readUtf8()
+        assertTrue(body.contains("filename=\"sample.m4a\""))
+        assertTrue(body.contains("Content-Type: audio/mp4"))
+    }
+
+    @Test
+    fun `a download cut off halfway leaves nothing under the real name`() = runBlocking {
+        server.enqueue(
+            MockResponse()
+                .setBody(Buffer().write(ByteArray(64 * 1024)))
+                .setSocketPolicy(SocketPolicy.DISCONNECT_DURING_RESPONSE_BODY)
+        )
+        val destination = File.createTempFile("cut", ".opus").also { it.delete() }
+        runCatching { api.downloadAudio(config, "abc123", destination) }
+        assertFalse(destination.exists())
+        assertFalse(File(destination.parentFile, "${destination.name}.part").exists())
+    }
+
     private fun json(body: String) = MockResponse()
         .setHeader("Content-Type", "application/json")
         .setBody(body)

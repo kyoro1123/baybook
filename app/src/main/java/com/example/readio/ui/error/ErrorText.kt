@@ -31,7 +31,11 @@ fun ErrorCode.describe(): String = when (this) {
     Codes.TRN_MODEL_MISSING ->
         "首次翻译需联网下载语言包（约 15 MB），联网后重试"
     Codes.TRN_CREDENTIALS ->
-        "在线翻译凭据无效，已改用设备内翻译，去设置检查凭据"
+        "在线翻译的 API Key 无效，已改用设备内翻译"
+    Codes.TRN_QUOTA ->
+        "在线翻译账户余额不足，已改用设备内翻译"
+    Codes.TRN_CONFIG ->
+        "在线翻译的模型名或地址不对，已改用设备内翻译"
 
     Codes.DSK_FULL -> "存储空间不足，去设置清理缓存"
 

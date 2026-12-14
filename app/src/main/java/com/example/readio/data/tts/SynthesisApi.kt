@@ -75,10 +75,9 @@ class SynthesisApi @Inject constructor(
     suspend fun downloadAudio(server: ServerConfig, jobId: String, destination: File) {
         withContext(Dispatchers.IO) {
             call(server.request("v1/jobs/$jobId/audio").get().build()) { response ->
-                destination.parentFile?.mkdirs()
                 val stream = response.body?.byteStream()
                     ?: throw ReadioException(Codes.SRV_INTERNAL, "empty audio body")
-                stream.use { input -> destination.outputStream().use { input.copyTo(it) } }
+                stream.use { it.writeAtomically(destination) }
             }
         }
     }
@@ -97,13 +96,16 @@ class SynthesisApi @Inject constructor(
         referenceLanguage: String,
         transcript: String,
         audio: ByteArray,
+        /** The recording's real name and type: the server decodes by them. */
+        fileName: String = "reference.wav",
+        mimeType: String = "audio/wav",
     ): ClonedVoice = withContext(Dispatchers.IO) {
         val body = MultipartBody.Builder()
             .setType(MultipartBody.FORM)
             .addFormDataPart("display_name", displayName)
             .addFormDataPart("reference_language", referenceLanguage)
             .addFormDataPart("transcript", transcript)
-            .addFormDataPart("audio", "reference.wav", audio.toRequestBody(AUDIO_TYPE))
+            .addFormDataPart("audio", fileName, audio.toRequestBody(mimeType.toMediaType()))
             .build()
         call(server.request("v1/voices").post(body).build()) { response ->
             val dto = json.decodeFromString(VoiceDto.serializer(), response.text())
@@ -121,10 +123,9 @@ class SynthesisApi @Inject constructor(
     suspend fun voiceAudio(server: ServerConfig, voiceId: String, destination: File) {
         withContext(Dispatchers.IO) {
             call(server.request("v1/voices/$voiceId/audio").get().build()) { response ->
-                destination.parentFile?.mkdirs()
                 val stream = response.body?.byteStream()
                     ?: throw ReadioException(Codes.SRV_VOICE_MISSING, "empty preview body")
-                stream.use { input -> destination.outputStream().use { input.copyTo(it) } }
+                stream.use { it.writeAtomically(destination) }
             }
         }
     }
@@ -221,8 +222,25 @@ class SynthesisApi @Inject constructor(
     private companion object {
         val JSON_TYPE = "application/json; charset=utf-8".toMediaType()
         val EMPTY_BODY = ByteArray(0).toRequestBody()
-        val AUDIO_TYPE = "audio/wav".toMediaType()
         val VOICE_LIST = ListSerializer(VoiceDto.serializer())
+    }
+}
+
+/**
+ * Streamed to a sibling file and renamed into place, so [destination] either holds the
+ * whole download or does not exist. A connection dropped halfway through a chapter used
+ * to leave a truncated file under the real name; the manifest gate kept it from playing,
+ * but it sat there, full-size and useless, until something happened to overwrite it.
+ */
+private fun java.io.InputStream.writeAtomically(destination: File) {
+    destination.parentFile?.mkdirs()
+    val part = File(destination.parentFile, "${destination.name}.part")
+    try {
+        part.outputStream().use { copyTo(it) }
+        if (destination.exists()) destination.delete()
+        if (!part.renameTo(destination)) throw IOException("could not move ${part.name} into place")
+    } finally {
+        part.delete()
     }
 }
 
