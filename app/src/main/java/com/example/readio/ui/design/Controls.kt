@@ -76,7 +76,8 @@ import com.example.readio.ui.theme.Palette
 /**
  * The top bar: a floating capsule of smoked glass under the status bar — a [panel], the
  * same as the reader's player, so a screen has one kind of floating thing rather than a band
- * at the top and an island at the bottom. Buttons sit in it, not floating on their own.
+ * at the top and an island at the bottom. Without a title there is nothing for a long
+ * capsule to hold, so the back button and the actions each float as a small panel.
  *
  * [onTitleClick] makes the title a control — in the reader it is the way to the chapter
  * list, since "where am I" and "go somewhere else" are the same question.
@@ -93,16 +94,13 @@ fun GlassTopBar(
     onTitleClick: (() -> Unit)? = null,
     quiet: Boolean = false,
     onWake: () -> Unit = {},
-    actions: @Composable RowScope.() -> Unit = {},
+    actions: (@Composable RowScope.() -> Unit)? = null,
 ) {
     val presence by animateFloatAsState(
         targetValue = if (quiet) 0f else 1f,
         animationSpec = tween(if (quiet) 600 else 200),
         label = "bar",
     )
-    // A bar with nothing but actions — the library's — hugs them in the corner rather than
-    // stretching an empty capsule across the screen.
-    val compact = title.isEmpty() && navigation == null
     Box(
         Modifier
             .fillMaxWidth()
@@ -110,19 +108,44 @@ fun GlassTopBar(
             .padding(horizontal = PanelInset)
             .padding(top = 4.dp, bottom = 4.dp),
     ) {
-        Box(
-            Modifier
-                .align(Alignment.CenterEnd)
-                .then(if (compact) Modifier else Modifier.fillMaxWidth())
-                .height(56.dp),
-        ) {
-            Box(
-                Modifier
-                    .matchParentSize()
-                    .graphicsLayer { alpha = presence }
-                    .panel(LocalHazeState.current),
-            )
-            BarContent(title, subtitle, navigation, onTitleClick, presence, compact, actions)
+        if (title.isEmpty()) {
+            // No title, nothing for a long capsule to hold: each control floats as its own
+            // small panel — the back button a circle in one corner, actions a capsule in
+            // the other. A full-width bar around one button looked like a strip of
+            // button that mostly did nothing when pressed.
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                if (navigation != null) {
+                    Box(
+                        Modifier
+                            .size(SmallPanel)
+                            .graphicsLayer { alpha = presence }
+                            .panel(LocalHazeState.current, CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) { navigation() }
+                }
+                Spacer(Modifier.weight(1f))
+                if (actions != null) {
+                    Row(
+                        Modifier
+                            .height(SmallPanel)
+                            .graphicsLayer { alpha = presence }
+                            .panel(LocalHazeState.current, CircleShape)
+                            .padding(horizontal = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        content = actions,
+                    )
+                }
+            }
+        } else {
+            Box(Modifier.fillMaxWidth().height(56.dp)) {
+                Box(
+                    Modifier
+                        .matchParentSize()
+                        .graphicsLayer { alpha = presence }
+                        .panel(LocalHazeState.current),
+                )
+                BarContent(title, subtitle, navigation, onTitleClick, presence, actions)
+            }
         }
         if (quiet) {
             Box(
@@ -134,6 +157,9 @@ fun GlassTopBar(
     }
 }
 
+/** A standalone control's panel: just larger than its 44dp button, so the whole disc is the button. */
+private val SmallPanel = 48.dp
+
 @Composable
 private fun BarContent(
     title: String,
@@ -141,17 +167,8 @@ private fun BarContent(
     navigation: (@Composable () -> Unit)?,
     onTitleClick: (() -> Unit)?,
     presence: Float,
-    compact: Boolean,
-    actions: @Composable RowScope.() -> Unit,
+    actions: (@Composable RowScope.() -> Unit)?,
 ) {
-    if (compact) {
-        Row(
-            Modifier.fillMaxHeight().padding(horizontal = 4.dp).graphicsLayer { alpha = presence },
-            verticalAlignment = Alignment.CenterVertically,
-            content = actions,
-        )
-        return
-    }
     Box(Modifier.fillMaxSize().padding(horizontal = 4.dp)) {
         Box(Modifier.align(Alignment.CenterStart).graphicsLayer { alpha = presence }) {
             navigation?.invoke()
@@ -203,8 +220,7 @@ private fun BarContent(
         Row(
             modifier = Modifier.align(Alignment.CenterEnd).graphicsLayer { alpha = presence },
             verticalAlignment = Alignment.CenterVertically,
-            content = actions,
-        )
+        ) { actions?.invoke(this) }
     }
 }
 
