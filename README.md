@@ -39,7 +39,7 @@ Drop in an EPUB and hit play. Baybook turns the text into speech right there on 
 
 <img src="docs/images/voices_en.png" alt="Speed, voice and sleep timer" />
 
-- Five Chinese voices, including Beijing and Sichuan accents, plus British and American English.
+- Four Chinese voices, including Beijing and Sichuan accents, plus an American English one.
 - Each book keeps its own narrator, and you can preview a voice before you pick it.
 - Speed it up to 2× without raising the pitch, or set a sleep timer that stops at the end of the chapter.
 

@@ -27,11 +27,19 @@ enum class Speaker(
     SOHEE("sohee", null);
 
     companion object {
-        /** The voices recorded in this language. */
-        fun forLanguage(language: Language): List<Speaker> = entries.filter { it.native == language }
+        /**
+         * Not offered for now: listening on the phone, these two sometimes slip into a
+         * strange, unnatural delivery mid-sentence that the same line in another voice
+         * does not. They stay in the enum so the engine's probe and old ids still parse;
+         * a book that had one falls back to its language's default through [resolve].
+         */
+        private val WITHHELD = setOf(SERENA, RYAN)
 
-        /** Vivian, not Serena: on rare characters Serena more often loses her way. */
-        fun default(language: Language): Speaker = if (language == Language.ZH) VIVIAN else RYAN
+        /** The voices recorded in this language that the app offers. */
+        fun forLanguage(language: Language): List<Speaker> =
+            entries.filter { it.native == language && it !in WITHHELD }
+
+        fun default(language: Language): Speaker = if (language == Language.ZH) VIVIAN else AIDEN
 
         /**
          * What a book's stored voice means now. A blank, an unknown name (a cloned voice
