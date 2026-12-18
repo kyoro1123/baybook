@@ -1,6 +1,5 @@
 package com.example.readio.ui.design
 
-import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -28,8 +27,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.core.graphics.get
-import androidx.core.graphics.scale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.concurrent.ConcurrentHashMap
@@ -81,28 +78,12 @@ fun CoverArt(
     }
 }
 
-/**
- * The colour of a cover, for the light in the room around it. Null until decoded, or
- * when there is no cover — the caller falls back to the default light.
- */
-@Composable
-fun rememberCoverTint(title: String, path: String?): Color? {
-    // A book with no artwork is lit by the colour its generated cover uses, so the
-    // shelf and the reader agree about what colour this book is.
-    val initial = CoverCache.peekTint(path) ?: if (path == null) generatedColours(title).first else null
-    val tint by produceState(initial, path, title) {
-        if (path != null) CoverCache.load(path)?.tint?.let { value = it }
-    }
-    return tint
-}
-
 private object CoverCache {
-    class Entry(val image: ImageBitmap, val tint: Color)
+    class Entry(val image: ImageBitmap)
 
     private val entries = ConcurrentHashMap<String, Entry>()
 
     fun peek(path: String?): ImageBitmap? = path?.let { entries[it]?.image }
-    fun peekTint(path: String?): Color? = path?.let { entries[it]?.tint }
 
     /**
      * Decoded once, downsampled to what a cover is ever drawn at. A full-resolution
@@ -116,30 +97,17 @@ private object CoverCache {
             while (bounds.outWidth / (sample * 2) >= TARGET_WIDTH) sample *= 2
             val bitmap = BitmapFactory.decodeFile(path, BitmapFactory.Options().apply { inSampleSize = sample })
                 ?: return@runCatching null
-            Entry(bitmap.asImageBitmap(), dominant(bitmap)).also { entries[path] = it }
+            Entry(bitmap.asImageBitmap()).also { entries[path] = it }
         }.getOrNull()
-    }
-
-    /**
-     * The average colour, then pushed toward something that glows: averages of real
-     * covers are mostly mud, and a muddy light makes the whole screen look dirty.
-     */
-    private fun dominant(bitmap: Bitmap): Color {
-        val one = bitmap.scale(1, 1)[0, 0]
-        val hsv = FloatArray(3)
-        android.graphics.Color.colorToHSV(one, hsv)
-        hsv[1] = (hsv[1] * 1.6f).coerceIn(0.35f, 0.85f)
-        hsv[2] = hsv[2].coerceIn(0.55f, 0.9f)
-        return Color(android.graphics.Color.HSVToColor(hsv))
     }
 
     const val TARGET_WIDTH = 360
 }
 
-/** Two stops of one hue, picked by the title so a book keeps its colour. */
+/** Two stops of one muted hue, picked by the title so a book keeps its colour. Muted so a shelf of them does not out-shout the black around it. */
 private fun generatedColours(title: String): Pair<Color, Color> {
     val hue = ((title.hashCode().toLong() and 0xFFFFFFFFL) % 360L).toFloat()
-    val top = Color(android.graphics.Color.HSVToColor(floatArrayOf(hue, 0.55f, 0.62f)))
-    val bottom = Color(android.graphics.Color.HSVToColor(floatArrayOf((hue + 24f) % 360f, 0.7f, 0.32f)))
+    val top = Color(android.graphics.Color.HSVToColor(floatArrayOf(hue, 0.32f, 0.42f)))
+    val bottom = Color(android.graphics.Color.HSVToColor(floatArrayOf((hue + 24f) % 360f, 0.38f, 0.20f)))
     return top to bottom
 }

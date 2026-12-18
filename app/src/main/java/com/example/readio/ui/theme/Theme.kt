@@ -8,56 +8,61 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
 /**
- * One look: black glass.
+ * One look: smoked black glass.
  *
- * The values are Apple's dark-mode system colours, used as a vocabulary rather than
- * imitated by eye — label, secondary label, separator, grouped background — because that
- * palette has already solved the problems a reading app has at night: text that is
- * bright without glaring, hierarchy without hue, and a single accent that means "you can
- * press this" and nothing else.
+ * Chosen for reading at night rather than for show:
+ *  - True black ground. On OLED it is off, so the page has no glow of its own.
+ *  - Warm off-white text, not pure white. Pure white on pure black halates — strokes
+ *    bloom and swim after a few minutes — and a slight warmth is easier late at night.
+ *  - Hierarchy by opacity of that one text colour, never by hue.
+ *  - One warm amber accent, for things that can be pressed and nothing else. Blue is the
+ *    harshest light to read by in the dark; amber sits with the text instead of over it.
  *
- * Panes are not grey boxes on black. They are frosted: whatever scrolls beneath them is
- * blurred and darkened, so a bar or a card reads as a layer above the page without a
- * border having to say so. See [com.example.readio.ui.design.GlassStyle].
+ * Glass is neutral and dark — a blur pulled most of the way to black — with no coloured
+ * light behind it and no highlights on its edges. See [com.example.readio.ui.design.GlassStyle].
  */
 object Palette {
     val Background = Color(0xFF000000)
 
-    /** Grouped content on black: rows in settings, the book detail card. */
-    val Elevated = Color(0xFF1C1C1E)
-    val ElevatedHigh = Color(0xFF2C2C2E)
-    val ElevatedHighest = Color(0xFF3A3A3C)
+    /** Solid surfaces on black: grouped rows, cards that scroll with the content. */
+    val Elevated = Color(0xFF141415)
+    val ElevatedHigh = Color(0xFF1E1E20)
+    val ElevatedHighest = Color(0xFF2A2A2C)
 
-    val Label = Color(0xFFFFFFFF)
-    val SecondaryLabel = Color(0x99EBEBF5)
-    val TertiaryLabel = Color(0x4DEBEBF5)
-    val QuaternaryLabel = Color(0x2EEBEBF5)
+    val Label = Color(0xFFEBE8E3)
+    val SecondaryLabel = Color(0x9EEBE8E3)
+    val TertiaryLabel = Color(0x5CEBE8E3)
+    val QuaternaryLabel = Color(0x2EEBE8E3)
 
-    val Separator = Color(0x99545458)
-    /** Fills for controls sitting on glass: a segmented track, a stepper's buttons. */
-    val Fill = Color(0x5C787880)
-    val SecondaryFill = Color(0x52787880)
-    val TertiaryFill = Color(0x3D767680)
+    val Separator = Color(0x1FFFFFFF)
+    /** Fills for controls: a segmented track, a stepper, a filled round button. */
+    val Fill = Color(0x38FFFFFF)
+    val SecondaryFill = Color(0x1FFFFFFF)
+    val TertiaryFill = Color(0x14FFFFFF)
 
     /** The one accent. Interactive things only — never decoration. */
-    val Accent = Color(0xFF0A84FF)
-    val Destructive = Color(0xFFFF453A)
-    val Positive = Color(0xFF30D158)
-    val Caution = Color(0xFFFF9F0A)
+    val Accent = Color(0xFFE5A55D)
+    /** Text and glyphs on a filled accent: amber is light, so it carries dark type. */
+    val OnAccent = Color(0xFF1A1206)
+    val Destructive = Color(0xFFFF6961)
+    val Positive = Color(0xFF4CD07D)
+    val Caution = Color(0xFFFFD25F)
 
-    /** Glass tint: what the blur is darkened toward. */
-    val GlassTint = Color(0x8C161618)
+    /** Glass tint: what the blur is pulled toward. Neutral, and most of the way to black. */
+    val GlassTint = Color(0xB8000000)
     /** Where blur is unavailable (Android 11 and below), a near-opaque pane instead. */
-    val GlassFallback = Color(0xF21C1C1E)
-    /** The hairline that catches light along a pane's edge. */
-    val GlassEdge = Color(0x24FFFFFF)
+    val GlassFallback = Color(0xF20E0E0F)
+    /** The one hairline glass gets, on the edge that meets the content. */
+    val GlassEdge = Color(0x14FFFFFF)
+    /** Laid over a control while a finger is on it. */
+    val PressHighlight = Color(0x1FFFFFFF)
 }
 
 private val GlassScheme = darkColorScheme(
     primary = Palette.Accent,
-    onPrimary = Color.White,
-    primaryContainer = Color(0xFF0B3A6B),
-    onPrimaryContainer = Color(0xFFD6E8FF),
+    onPrimary = Palette.OnAccent,
+    primaryContainer = Color(0xFF3A2A16),
+    onPrimaryContainer = Color(0xFFF6DDBC),
     secondary = Palette.SecondaryLabel,
     onSecondary = Color.Black,
     secondaryContainer = Palette.ElevatedHigh,
@@ -79,7 +84,7 @@ private val GlassScheme = darkColorScheme(
     outline = Palette.Separator,
     outlineVariant = Color(0xFF38383A),
     error = Palette.Destructive,
-    onError = Color.White,
+    onError = Color.Black,
     scrim = Color.Black,
 )
 

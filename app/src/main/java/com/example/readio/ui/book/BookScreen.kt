@@ -47,7 +47,6 @@ import com.example.readio.ui.design.ListRow
 import com.example.readio.ui.design.RowDivider
 import com.example.readio.ui.design.Section
 import com.example.readio.ui.design.SegmentedControl
-import com.example.readio.ui.design.rememberCoverTint
 import com.example.readio.ui.theme.Palette
 
 /**
@@ -115,10 +114,9 @@ fun BookScreen(
     }
 
     GlassScaffold(
-        ambient = rememberCoverTint(book?.title.orEmpty(), book?.coverImagePath),
         topBar = { GlassTopBar(navigation = { BackButton(onBack) }) },
-        overlay = {
-            FeedbackOverlay(state.notice?.let { Feedback(it) }, onDismiss = viewModel::dismissNotice, bottomOffset = 24.dp)
+        overlay = { padding ->
+            FeedbackOverlay(state.notice?.let { Feedback(it) }, onDismiss = viewModel::dismissNotice, padding = padding)
         },
     ) { padding ->
         if (book == null) return@GlassScaffold
@@ -251,7 +249,7 @@ private fun VoiceRow(
                     previewing -> CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Palette.Accent)
                     else -> GlassIconButton(
                         Icons.Rounded.PlayArrow, "试听 $name", onPreview,
-                        size = 32.dp, tint = Palette.Accent, floating = false,
+                        size = 32.dp, tint = Palette.Accent, filled = true,
                     )
                 }
             }

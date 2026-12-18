@@ -1,10 +1,9 @@
 package com.example.readio.ui.design
 
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.foundation.Canvas
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -24,18 +23,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.example.readio.ui.theme.Palette
 import dev.chrisbanes.haze.HazeDefaults
-import dev.chrisbanes.haze.HazeProgressive
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.HazeStyle
 import dev.chrisbanes.haze.HazeTint
@@ -56,73 +53,76 @@ val LocalHazeState = staticCompositionLocalOf<HazeState?> { null }
  */
 val LocalBlurEnabled = staticCompositionLocalOf { true }
 
+/**
+ * Smoked glass: one material, used for everything that sits over the page.
+ *
+ * Deliberately plain. The blur is pulled most of the way to black and given a trace of
+ * grain, so the text sliding underneath reads as shadow rather than as colour. No edge
+ * highlights, no tinted light behind it — glass that tries to catch the light is a
+ * different look, and a busier one than a reading app wants.
+ */
 object GlassStyle {
-    /** Panes that float over content: the player, toasts, round buttons. */
-    val Pane = HazeStyle(
+    val Smoke = HazeStyle(
         backgroundColor = Palette.Background,
         tints = listOf(HazeTint(Palette.GlassTint)),
-        blurRadius = 28.dp,
-        noiseFactor = 0.05f,
+        blurRadius = 24.dp,
+        noiseFactor = 0.04f,
         fallbackTint = HazeTint(Palette.GlassFallback),
     )
-
-    /** The band under a top bar: blur that fades out downward, darker at the very top. */
-    val Band = HazeStyle(
-        backgroundColor = Palette.Background,
-        tints = listOf(HazeTint(Color(0x99000000))),
-        blurRadius = 22.dp,
-        noiseFactor = 0f,
-        fallbackTint = HazeTint(Color(0xE6000000)),
-    )
-
-    /** Light catching the top edge of a pane, falling off toward the bottom. */
-    val Edge = Brush.verticalGradient(listOf(Color(0x38FFFFFF), Palette.GlassEdge, Color(0x0AFFFFFF)))
 }
 
 /**
  * Real frosted glass: blurs whatever [state] captures behind this node.
  *
- * Only for things that float over content. A card that scrolls with the content has
- * nothing interesting behind it but the ambient gradient, which blurring does not
- * change — that is what [card] is for, at a fraction of the cost.
+ * Only for things that sit over content — the bars, the translation, a notice. A card
+ * that scrolls with the content has nothing behind it but black, which blurring does
+ * not change; that is what [card] is for, at a fraction of the cost.
  */
-fun Modifier.glass(state: HazeState?, shape: Shape, edge: Boolean = true): Modifier =
-    clip(shape)
-        .then(
-            if (state != null) Modifier.hazeEffect(state, GlassStyle.Pane)
-            else Modifier.background(Palette.GlassFallback)
-        )
-        .then(if (edge) Modifier.border(0.5.dp, GlassStyle.Edge, shape) else Modifier)
+fun Modifier.glass(state: HazeState?, shape: Shape): Modifier =
+    clip(shape).then(
+        if (state != null) Modifier.hazeEffect(state, GlassStyle.Smoke)
+        else Modifier.background(Palette.GlassFallback)
+    )
 
-/** A pane within the content: translucent, edged, and free to draw. */
-fun Modifier.card(shape: Shape, fill: Color = CardFill): Modifier =
-    clip(shape)
-        .background(fill)
-        .border(0.5.dp, GlassStyle.Edge, shape)
+/** A bar's glass: edge to edge, unclipped, with no corners to round. */
+fun Modifier.barGlass(state: HazeState?): Modifier =
+    if (state != null) hazeEffect(state, GlassStyle.Smoke) else background(Palette.GlassFallback)
 
-val CardFill = Color(0xB81C1C1E)
+/** A hairline along the top or bottom edge, where a bar meets the page. */
+fun Modifier.edgeLine(top: Boolean): Modifier = drawWithContent {
+    drawContent()
+    val y = if (top) 0f else size.height - 1f
+    drawLine(Palette.GlassEdge, Offset(0f, y), Offset(size.width, y), strokeWidth = 1f)
+}
+
+/** A solid surface within the content. */
+fun Modifier.card(shape: Shape, fill: Color = Palette.Elevated): Modifier =
+    clip(shape).background(fill)
 
 /**
- * Press feedback the way iOS gives it: the control dims and gives a little, rather than
- * sending a ripple across itself. Ripples announce a surface; these are objects.
+ * Press feedback: a light wash over the control the instant a finger lands, fading as
+ * it lifts. Nothing moves and nothing bounces — a control that shrinks and springs back
+ * feels like it is resisting the finger.
+ *
+ * Draws within whatever clip comes before it, so put this after `clip(shape)`.
  */
 fun Modifier.pressable(
     enabled: Boolean = true,
     role: Role? = Role.Button,
     label: String? = null,
+    highlight: Color = Palette.PressHighlight,
     onClick: () -> Unit,
 ): Modifier = composed {
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.94f else 1f,
-        animationSpec = spring(dampingRatio = 0.55f, stiffness = 700f),
+    val wash by animateFloatAsState(
+        targetValue = if (pressed) 1f else 0f,
+        animationSpec = if (pressed) snap() else tween(PRESS_FADE_MS),
         label = "press",
     )
-    graphicsLayer {
-        scaleX = scale
-        scaleY = scale
-        alpha = if (pressed) 0.75f else 1f
+    drawWithContent {
+        drawContent()
+        if (wash > 0f) drawRect(highlight.copy(alpha = highlight.alpha * wash))
     }.clickable(
         interactionSource = source,
         indication = null,
@@ -133,60 +133,22 @@ fun Modifier.pressable(
     )
 }
 
-/**
- * The light in the room.
- *
- * Pure black is right for text and wrong for glass: there is nothing behind a pane to
- * frost, so it reads as a grey box. Two soft pools of colour give the blur something to
- * work with. In the reader they take the hue of the book's cover, so each book has its
- * own light without anything on the page competing with the words.
- */
-@Composable
-fun Ambient(tint: Color?, modifier: Modifier = Modifier) {
-    val primary = tint ?: DefaultAmbient
-    val secondary = remember(primary) { primary.rotateHue(38f) }
-    Canvas(modifier.fillMaxSize()) {
-        drawRect(Palette.Background)
-        drawRect(
-            Brush.radialGradient(
-                colors = listOf(primary.copy(alpha = 0.42f), Color.Transparent),
-                center = Offset(size.width * 0.12f, size.height * 0.02f),
-                radius = size.maxDimension * 0.62f,
-            )
-        )
-        drawRect(
-            Brush.radialGradient(
-                colors = listOf(secondary.copy(alpha = 0.26f), Color.Transparent),
-                center = Offset(size.width * 0.95f, size.height * 0.98f),
-                radius = size.maxDimension * 0.55f,
-            )
-        )
-    }
-}
-
-private val DefaultAmbient = Color(0xFF2D3F8F)
-
-private fun Color.rotateHue(degrees: Float): Color {
-    val hsv = FloatArray(3)
-    android.graphics.Color.RGBToHSV((red * 255).toInt(), (green * 255).toInt(), (blue * 255).toInt(), hsv)
-    hsv[0] = (hsv[0] + degrees) % 360f
-    return Color(android.graphics.Color.HSVToColor(hsv))
-}
+private const val PRESS_FADE_MS = 180
 
 /**
- * A screen: ambient light, content that the glass can see, and bars floating over it.
+ * A screen: black ground, content that the glass can see, and bars over it.
  *
  * The content gets padding equal to the measured bars, so the first row starts below
  * the top bar and the last can scroll clear of the bottom one — but it still runs
- * underneath both, which is what lets them be glass.
+ * underneath both, which is what lets them be glass. [overlay] gets the same padding,
+ * so a notice can sit just above the bottom bar on every screen.
  */
 @Composable
 fun GlassScaffold(
     modifier: Modifier = Modifier,
-    ambient: Color? = null,
     topBar: @Composable () -> Unit = {},
     bottomBar: @Composable () -> Unit = {},
-    overlay: @Composable BoxScope.() -> Unit = {},
+    overlay: @Composable BoxScope.(PaddingValues) -> Unit = {},
     content: @Composable (PaddingValues) -> Unit,
 ) {
     val haze = rememberHazeState(blurEnabled = LocalBlurEnabled.current && HazeDefaults.blurEnabled())
@@ -198,7 +160,6 @@ fun GlassScaffold(
     CompositionLocalProvider(LocalHazeState provides haze) {
         Box(modifier.fillMaxSize().background(Palette.Background)) {
             Box(Modifier.fillMaxSize().hazeSource(haze)) {
-                Ambient(ambient)
                 content(padding)
             }
             Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().onSizeChanged { top = it.height }) {
@@ -207,21 +168,7 @@ fun GlassScaffold(
             Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().onSizeChanged { bottom = it.height }) {
                 bottomBar()
             }
-            overlay()
+            overlay(padding)
         }
     }
 }
-
-/** The fading blur band behind a top bar. */
-fun Modifier.topBand(state: HazeState?): Modifier =
-    if (state == null) background(Brush.verticalGradient(listOf(Color(0xF2000000), Color.Transparent)))
-    else hazeEffect(state, GlassStyle.Band) {
-        progressive = HazeProgressive.verticalGradient(startIntensity = 1f, endIntensity = 0f)
-    }
-
-/** The same, rising from the bottom edge. */
-fun Modifier.bottomBand(state: HazeState?): Modifier =
-    if (state == null) background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xF2000000))))
-    else hazeEffect(state, GlassStyle.Band) {
-        progressive = HazeProgressive.verticalGradient(startIntensity = 0f, endIntensity = 1f)
-    }

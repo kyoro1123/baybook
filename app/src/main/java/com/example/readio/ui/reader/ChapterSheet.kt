@@ -1,12 +1,15 @@
 package com.example.readio.ui.reader
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -14,7 +17,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Autorenew
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.GraphicEq
@@ -30,8 +32,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -43,7 +48,8 @@ import com.example.readio.ui.design.GlassSheet
 import com.example.readio.ui.design.PillButton
 import com.example.readio.ui.design.RowDivider
 import com.example.readio.ui.design.Stepper
-import com.example.readio.ui.design.card
+import com.example.readio.ui.design.ButtonKind
+import com.example.readio.ui.design.edgeLine
 import com.example.readio.ui.design.pressable
 import com.example.readio.ui.error.describe
 import com.example.readio.ui.theme.Palette
@@ -112,76 +118,77 @@ fun ChapterSheet(
         if (index > 2) listState.scrollToItem(index - 2)
     }
 
-    GlassSheet(onDismiss = onDismiss, title = "章节", skipPartiallyExpanded = false) {
-        if (cacheCeiling > 0) {
-            CacheControl(cacheCount, cacheCeiling, cacheMegabytes, onCacheCount, onCache)
-        }
-
-        LazyColumn(
-            state = listState,
-            modifier = Modifier
-                .fillMaxHeight()
-                .padding(horizontal = 16.dp)
-                .padding(top = 12.dp),
-        ) {
-            itemsIndexed(chapters, key = { _, row -> row.id }) { index, row ->
-                if (index > 0) RowDivider(inset = 52.dp)
-                ChapterRowItem(
-                    row = row,
-                    current = row.id == currentId,
-                    onClick = { onOpen(row.id); onDismiss() },
-                    onCancel = {
-                        if (row.cache is ChapterCacheState.Working) pendingCancel = row
-                        else onCancel(row.id)
-                    },
-                )
+    // The list is what the sheet is for, so it comes first and takes the height;
+    // caching is a smaller, occasional decision and sits in one row at the foot.
+    GlassSheet(onDismiss = onDismiss, title = "章节") {
+        Column(Modifier.fillMaxHeight(SHEET_HEIGHT)) {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+            ) {
+                itemsIndexed(chapters, key = { _, row -> row.id }) { index, row ->
+                    if (index > 0) RowDivider(inset = 20.dp)
+                    ChapterRowItem(
+                        row = row,
+                        current = row.id == currentId,
+                        onClick = { onOpen(row.id); onDismiss() },
+                        onCancel = {
+                            if (row.cache is ChapterCacheState.Working) pendingCancel = row
+                            else onCancel(row.id)
+                        },
+                    )
+                }
+            }
+            if (cacheCeiling > 0) {
+                CacheBar(cacheCount, cacheCeiling, cacheMegabytes, onCacheCount, onCache)
             }
         }
     }
 }
 
 /**
- * A number, a price, and a button.
+ * A number, a price, and a button, in one row.
  *
- * The size is on the button rather than in a message after it: spending two hundred
- * megabytes is a decision, and a decision needs its cost before the fact. It counts only
- * what would actually be fetched, so chapters already cached or queued cost nothing.
+ * The size is said before the tap rather than after it: spending two hundred megabytes
+ * is a decision, and a decision needs its cost up front. It counts only what would
+ * actually be fetched, so chapters already cached or queued cost nothing.
  */
 @Composable
-private fun CacheControl(
+private fun CacheBar(
     count: Int,
     ceiling: Int,
     megabytes: Long,
     onCount: (Int) -> Unit,
     onCache: () -> Unit,
 ) {
-    Column(
+    Row(
         Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp)
-            .card(RoundedCornerShape(18.dp))
-            .padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+            .edgeLine(top = true)
+            .padding(start = 20.dp, end = 16.dp, top = 12.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("缓存接下来 $count 章", style = MaterialTheme.typography.titleMedium)
-                Text(
-                    if (megabytes > 0) "约 $megabytes MB · 完成后会通知你" else "这些章节都已缓存或在队列中",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Palette.SecondaryLabel,
-                )
-            }
-            Stepper(
-                onDecrease = { onCount(count - 1) },
-                onIncrease = { onCount(count + 1) },
-                canDecrease = count > 1,
-                canIncrease = count < ceiling,
+        Column(Modifier.weight(1f)) {
+            Text("缓存后续 $count 章", style = MaterialTheme.typography.bodyLarge)
+            Text(
+                if (megabytes > 0) "约 $megabytes MB" else "都已缓存或在队列中",
+                style = MaterialTheme.typography.bodySmall,
+                color = Palette.SecondaryLabel,
             )
         }
-        PillButton("开始缓存", onCache, modifier = Modifier.fillMaxWidth(), enabled = megabytes > 0)
+        Stepper(
+            onDecrease = { onCount(count - 1) },
+            onIncrease = { onCount(count + 1) },
+            canDecrease = count > 1,
+            canIncrease = count < ceiling,
+        )
+        PillButton("缓存", onCache, kind = ButtonKind.Tinted, enabled = megabytes > 0)
     }
 }
+
+/** Tall enough for a dozen chapters; short enough that the page still shows above it. */
+private const val SHEET_HEIGHT = 0.78f
 
 @Composable
 private fun ChapterRowItem(
@@ -195,20 +202,21 @@ private fun ChapterRowItem(
             .fillMaxWidth()
             .heightIn(min = 56.dp)
             .then(if (row.isEmpty) Modifier else Modifier.pressable(onClick = onClick))
-            .padding(vertical = 8.dp),
+            .semantics { if (current) stateDescription = "正在听" }
+            .padding(end = 8.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // The chapter being read is marked, not merely bolder: in a list of fifty,
-        // weight alone does not carry.
-        Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
-            if (current) {
-                Icon(
-                    Icons.AutoMirrored.Rounded.VolumeUp, "正在听",
-                    tint = Palette.Accent, modifier = Modifier.size(20.dp),
-                )
-            }
-        }
-        Column(Modifier.weight(1f).padding(start = 12.dp)) {
+        // weight alone does not carry. A bar at the edge marks it without adding a
+        // column of icons every other row leaves empty.
+        Box(
+            Modifier
+                .width(3.dp)
+                .height(24.dp)
+                .clip(RoundedCornerShape(topEnd = 2.dp, bottomEnd = 2.dp))
+                .background(if (current) Palette.Accent else Color.Transparent),
+        )
+        Column(Modifier.weight(1f).padding(start = 17.dp)) {
             Text(
                 row.title,
                 style = MaterialTheme.typography.bodyLarge.copy(

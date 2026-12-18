@@ -133,8 +133,8 @@ fun SettingsScreen(
 
     GlassScaffold(
         topBar = { GlassTopBar(navigation = { BackButton(onBack) }) },
-        overlay = {
-            FeedbackOverlay(notice?.let { Feedback(it) }, onDismiss = viewModel::dismissNotice, bottomOffset = 24.dp)
+        overlay = { padding ->
+            FeedbackOverlay(notice?.let { Feedback(it) }, onDismiss = viewModel::dismissNotice, padding = padding)
         },
     ) { padding ->
         LazyColumn(
@@ -207,7 +207,7 @@ fun SettingsScreen(
                                 GlassIconButton(
                                     Icons.Rounded.DeleteOutline, "删除音色 ${voice.displayName}",
                                     onClick = { confirmDeleteVoice = voice.id },
-                                    size = 32.dp, tint = Palette.Destructive, floating = false,
+                                    size = 40.dp, iconSize = 22.dp, tint = Palette.SecondaryLabel,
                                 )
                             },
                         )

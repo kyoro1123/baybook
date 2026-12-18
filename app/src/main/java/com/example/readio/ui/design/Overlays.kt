@@ -1,9 +1,9 @@
 package com.example.readio.ui.design
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
 import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -61,7 +62,7 @@ fun GlassSheet(
         containerColor = SheetFill,
         contentColor = Palette.Label,
         scrimColor = Color(0x8C000000),
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
         tonalElevation = 0.dp,
         dragHandle = {
             Box(
@@ -85,7 +86,7 @@ fun GlassSheet(
     }
 }
 
-private val SheetFill = Color(0xF5161618)
+private val SheetFill = Color(0xF7141415)
 
 // ── Alerts ────────────────────────────────────────────────────────────────────
 
@@ -115,7 +116,7 @@ fun GlassAlert(
         Column(
             Modifier
                 .widthIn(min = 270.dp, max = 320.dp)
-                .clip(RoundedCornerShape(16.dp))
+                .clip(RoundedCornerShape(14.dp))
                 .background(AlertFill),
         ) {
             Column(
@@ -136,15 +137,15 @@ fun GlassAlert(
             }
             Hairline()
             if (actions.size == 2) {
-                Row(Modifier.fillMaxWidth().height(46.dp)) {
+                Row(Modifier.fillMaxWidth().height(48.dp)) {
                     AlertButton(actions[0], Modifier.weight(1f))
-                    Box(Modifier.width(0.5.dp).height(46.dp).background(Palette.Separator))
+                    Box(Modifier.width(0.5.dp).height(48.dp).background(Palette.Separator))
                     AlertButton(actions[1], Modifier.weight(1f))
                 }
             } else {
                 actions.forEachIndexed { index, action ->
                     if (index > 0) Hairline()
-                    AlertButton(action, Modifier.fillMaxWidth().height(46.dp))
+                    AlertButton(action, Modifier.fillMaxWidth().height(48.dp))
                 }
             }
         }
@@ -176,7 +177,7 @@ private fun Hairline() {
     Box(Modifier.fillMaxWidth().height(0.5.dp).background(Palette.Separator))
 }
 
-private val AlertFill = Color(0xF22A2A2C)
+private val AlertFill = Color(0xF71E1E20)
 
 // ── Feedback ──────────────────────────────────────────────────────────────────
 
@@ -196,16 +197,19 @@ enum class FeedbackTone { Neutral, Alarm }
 data class Feedback(val message: String, val tone: FeedbackTone = FeedbackTone.Neutral)
 
 /**
- * Place inside a [Box] that fills the screen, as the last child. The caller owns the
+ * Place in a [GlassScaffold]'s overlay, passing the padding it hands over: the notice
+ * then sits just above the bottom bar on a screen that has one, and just above the
+ * system bar on one that does not — the same place, everywhere. The caller owns the
  * state and clears it through [onDismiss]; passing null simply lets it fade away.
  */
 @Composable
 fun BoxScope.FeedbackOverlay(
     feedback: Feedback?,
     onDismiss: () -> Unit,
+    padding: PaddingValues,
     modifier: Modifier = Modifier,
-    bottomOffset: androidx.compose.ui.unit.Dp = 120.dp,
 ) {
+    val bottomBar = padding.calculateBottomPadding()
     // Keyed on the message so a second one arriving during the first restarts the clock.
     LaunchedEffect(feedback?.message) {
         if (feedback != null) {
@@ -216,17 +220,17 @@ fun BoxScope.FeedbackOverlay(
 
     AnimatedVisibility(
         visible = feedback != null,
-        enter = fadeIn() + slideInVertically { it / 2 } + scaleIn(initialScale = 0.92f),
-        exit = fadeOut(),
+        enter = fadeIn(tween(200)) + slideInVertically(tween(200)) { it / 3 },
+        exit = fadeOut(tween(200)),
         modifier = modifier
             .align(Alignment.BottomCenter)
-            .navigationBarsPadding()
-            .padding(bottom = bottomOffset, start = 24.dp, end = 24.dp),
+            .then(if (bottomBar > 0.dp) Modifier.padding(bottom = bottomBar) else Modifier.navigationBarsPadding())
+            .padding(bottom = 12.dp, start = 16.dp, end = 16.dp),
     ) {
         Row(
             Modifier
                 .widthIn(max = 360.dp)
-                .glass(LocalHazeState.current, CircleShape)
+                .glass(LocalHazeState.current, RoundedCornerShape(12.dp))
                 .heightIn(min = 44.dp)
                 .padding(horizontal = 20.dp, vertical = 11.dp),
             verticalAlignment = Alignment.CenterVertically,

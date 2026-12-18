@@ -1,8 +1,10 @@
 package com.example.readio.ui.design
 
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -20,15 +22,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBackIos
+import androidx.compose.material.icons.rounded.ArrowBackIosNew
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
@@ -47,6 +51,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
@@ -67,53 +72,107 @@ import com.example.readio.ui.theme.Palette
 // ── Bars ──────────────────────────────────────────────────────────────────────
 
 /**
- * A top bar in the current style: no slab across the screen, just round glass buttons
- * floating at the corners over a blur that fades out downward, with the title between.
+ * The top bar: one band of smoked glass from edge to edge, under the status bar, with
+ * a hairline where it meets the page. Buttons sit in it rather than floating as objects
+ * of their own.
+ *
+ * [onTitleClick] makes the title a control — in the reader it is the way to the chapter
+ * list, since "where am I" and "go somewhere else" are the same question.
+ *
+ * [quiet] lets the bar step back while the reader is listening: the glass and buttons
+ * fade, the title dims, and the first touch anywhere on it ([onWake]) brings it back
+ * rather than landing on a button nobody could see.
  */
 @Composable
 fun GlassTopBar(
     title: String = "",
     subtitle: String? = null,
     navigation: (@Composable () -> Unit)? = null,
+    onTitleClick: (() -> Unit)? = null,
+    quiet: Boolean = false,
+    onWake: () -> Unit = {},
     actions: @Composable RowScope.() -> Unit = {},
 ) {
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .topBand(LocalHazeState.current)
-            .statusBarsPadding()
-            .padding(horizontal = 12.dp)
-            .padding(top = 6.dp, bottom = 14.dp),
-    ) {
-        Box(Modifier.align(Alignment.CenterStart)) { navigation?.invoke() }
-        Column(
-            modifier = Modifier.align(Alignment.Center).padding(horizontal = 64.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            if (title.isNotEmpty()) {
-                Text(
-                    title,
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            if (!subtitle.isNullOrEmpty()) {
-                Text(
-                    subtitle,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = Palette.SecondaryLabel,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-        Row(
-            modifier = Modifier.align(Alignment.CenterEnd),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            content = actions,
+    val presence by animateFloatAsState(
+        targetValue = if (quiet) 0f else 1f,
+        animationSpec = tween(if (quiet) 600 else 200),
+        label = "bar",
+    )
+    Box(Modifier.fillMaxWidth()) {
+        Box(
+            Modifier
+                .matchParentSize()
+                .graphicsLayer { alpha = presence }
+                .barGlass(LocalHazeState.current)
+                .edgeLine(top = false),
         )
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .statusBarsPadding()
+                .height(56.dp)
+                .padding(horizontal = 4.dp),
+        ) {
+            Box(Modifier.align(Alignment.CenterStart).graphicsLayer { alpha = presence }) {
+                navigation?.invoke()
+            }
+            Column(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .padding(horizontal = 56.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .then(
+                        if (onTitleClick != null) Modifier.pressable(label = "章节", onClick = onTitleClick)
+                        else Modifier
+                    )
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                if (title.isNotEmpty()) {
+                    Text(
+                        title,
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.graphicsLayer { alpha = 0.5f + 0.5f * presence },
+                    )
+                }
+                if (!subtitle.isNullOrEmpty()) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.graphicsLayer { alpha = presence },
+                    ) {
+                        Text(
+                            subtitle,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = Palette.SecondaryLabel,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        if (onTitleClick != null) {
+                            Icon(
+                                Icons.Rounded.KeyboardArrowDown, null,
+                                tint = Palette.SecondaryLabel,
+                                modifier = Modifier.padding(start = 2.dp).size(16.dp),
+                            )
+                        }
+                    }
+                }
+            }
+            Row(
+                modifier = Modifier.align(Alignment.CenterEnd).graphicsLayer { alpha = presence },
+                verticalAlignment = Alignment.CenterVertically,
+                content = actions,
+            )
+        }
+        if (quiet) {
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .clickable(interactionSource = null, indication = null, onClickLabel = "显示工具栏", onClick = onWake),
+            )
+        }
     }
 }
 
@@ -127,14 +186,19 @@ fun LargeTitle(text: String, modifier: Modifier = Modifier, inset: Dp = 20.dp) {
     )
 }
 
+/**
+ * Back. ArrowBackIosNew rather than ArrowBackIos: the older glyph sits off-centre in its
+ * own box and needed a hand-tuned nudge, which drifted as soon as the rounded variant
+ * was swapped in. This one is centred as drawn, so the button needs no correction.
+ */
 @Composable
 fun BackButton(onClick: () -> Unit) {
-    GlassIconButton(Icons.AutoMirrored.Rounded.ArrowBackIos, "返回", onClick, iconOffset = 3.dp)
+    GlassIconButton(Icons.Rounded.ArrowBackIosNew, "返回", onClick, iconSize = 20.dp)
 }
 
 /**
- * A round glass button. Blurs what is behind it when it floats over content; inside a
- * card, pass `floating = false` for a filled circle instead.
+ * A round icon button. Bare by default — a glyph in a bar, with a circle of light only
+ * while pressed. [filled] gives it a quiet disc, for buttons that sit inside a card.
  */
 @Composable
 fun GlassIconButton(
@@ -145,17 +209,14 @@ fun GlassIconButton(
     enabled: Boolean = true,
     size: Dp = 44.dp,
     tint: Color = Palette.Label,
-    floating: Boolean = true,
-    /** Optical correction for glyphs whose weight is off-centre, like a back chevron. */
-    iconOffset: Dp = 0.dp,
+    filled: Boolean = false,
+    iconSize: Dp = if (filled) size * 0.56f else 24.dp,
 ) {
     Box(
         modifier = modifier
             .size(size)
-            .then(
-                if (floating) Modifier.glass(LocalHazeState.current, CircleShape)
-                else Modifier.clip(CircleShape).background(Palette.TertiaryFill)
-            )
+            .clip(CircleShape)
+            .then(if (filled) Modifier.background(Palette.TertiaryFill) else Modifier)
             .pressable(enabled = enabled, label = contentDescription, onClick = onClick)
             .semantics { this.contentDescription = contentDescription },
         contentAlignment = Alignment.Center,
@@ -164,30 +225,27 @@ fun GlassIconButton(
             icon,
             contentDescription = null,
             tint = if (enabled) tint else Palette.TertiaryLabel,
-            modifier = Modifier.size(size * 0.46f).offset(x = iconOffset),
+            modifier = Modifier.size(iconSize),
         )
     }
 }
 
-/** A glass capsule holding a short label instead of a glyph — "Aa", "1.5×". */
+/** A short label in place of a glyph — "Aa", "1.5×" — bare, like the icon buttons. */
 @Composable
 fun GlassTextButton(
     text: String,
     contentDescription: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    floating: Boolean = true,
 ) {
     Box(
         modifier = modifier
             .height(44.dp)
-            .then(
-                if (floating) Modifier.glass(LocalHazeState.current, CircleShape)
-                else Modifier.clip(CircleShape).background(Palette.TertiaryFill)
-            )
+            .widthIn(min = 52.dp)
+            .clip(RoundedCornerShape(12.dp))
             .pressable(label = contentDescription, onClick = onClick)
             .semantics { this.contentDescription = contentDescription }
-            .padding(horizontal = 14.dp),
+            .padding(horizontal = 12.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(text, style = MaterialTheme.typography.titleSmall, maxLines = 1)
@@ -214,18 +272,18 @@ fun PillButton(
 ) {
     val container = when (kind) {
         ButtonKind.Filled -> if (enabled) color else Palette.TertiaryFill
-        ButtonKind.Tinted -> color.copy(alpha = if (enabled) 0.18f else 0.08f)
+        ButtonKind.Tinted -> color.copy(alpha = if (enabled) 0.16f else 0.08f)
         ButtonKind.Plain -> Color.Transparent
     }
     val content = when {
         !enabled -> Palette.TertiaryLabel
-        kind == ButtonKind.Filled -> Color.White
+        kind == ButtonKind.Filled -> if (color == Palette.Accent) Palette.OnAccent else Color.White
         else -> color
     }
     Box(
         modifier = modifier
-            .heightIn(min = 50.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .heightIn(min = 48.dp)
+            .clip(RoundedCornerShape(12.dp))
             .background(container)
             .pressable(enabled = enabled && !loading, onClick = onClick)
             .padding(horizontal = 20.dp, vertical = 12.dp),
@@ -263,7 +321,7 @@ fun SegmentedControl(
         val width = maxWidth / options.size
         val offset by animateDpAsState(
             targetValue = width * selected.coerceIn(0, options.lastIndex),
-            animationSpec = spring(dampingRatio = 0.8f, stiffness = 500f),
+            animationSpec = tween(200),
             label = "thumb",
         )
         if (selected in options.indices) {
@@ -273,7 +331,7 @@ fun SegmentedControl(
                     .width(width)
                     .fillMaxHeight()
                     .clip(RoundedCornerShape(8.dp))
-                    .background(Color(0xFF636366)),
+                    .background(Palette.Fill),
             )
         }
         Row(Modifier.fillMaxWidth().fillMaxHeight()) {
@@ -363,7 +421,7 @@ fun Section(
         } else {
             Spacer(Modifier.height(20.dp))
         }
-        Column(Modifier.fillMaxWidth().card(RoundedCornerShape(14.dp)), content = content)
+        Column(Modifier.fillMaxWidth().card(RoundedCornerShape(12.dp)), content = content)
         if (footer != null) {
             Text(
                 footer,
@@ -497,9 +555,9 @@ fun FieldRow(
                 if (revealed) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
                 if (revealed) "隐藏" else "显示",
                 onClick = { revealed = !revealed },
-                size = 32.dp,
+                size = 40.dp,
+                iconSize = 20.dp,
                 tint = Palette.SecondaryLabel,
-                floating = false,
             )
         }
     }

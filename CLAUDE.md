@@ -16,12 +16,13 @@
 
 ## 环境（Windows，无 Android Studio）
 
-- JDK 21：`C:\Program Files\Microsoft\jdk-21.0.13.103-hotspot`（`JAVA_HOME`）
-- Android SDK（命令行版）：`C:\Android\sdk`（`ANDROID_HOME`），adb 在 `platform-tools`
-- 签名：`C:\Android\keys\readio.jks`，路径与密码在 `local.properties`（debug/release 同一把钥匙，CI 用 secrets）
-- 国内网络：Google/Maven Central 直连不通。`~/.gradle/init.d/cn-mirrors.init.gradle.kts` 把依赖指向阿里云镜像（仅本机）；Robolectric 运行时下载走 `local.properties` 的 `ROBOLECTRIC_REPO`。
-- GitHub：本机 Clash 是 TUN 模式，GitHub 时通时断；git/gh 失败先重试。gh 在 `C:\Program Files\GitHub CLI\gh.exe`。
-- 若 shell 里没有 `JAVA_HOME`/`ANDROID_HOME`，命令前先 `export JAVA_HOME="C:/Program Files/Microsoft/jdk-21.0.13.103-hotspot" ANDROID_HOME="C:/Android/sdk"`。
+工具全部用 Scoop 装在用户目录，版本已 `scoop hold` 锁定；清单在 `~/scoopfile.json`（换机 `scoop import`）。
+
+- JDK 21：Scoop `java/temurin21-jdk`（`JAVA_HOME` = `~\scoop\apps\temurin21-jdk\current`）
+- Android SDK（命令行版，无 Android Studio）：Scoop `main/android-clt`（`ANDROID_HOME` = `~\scoop\apps\android-clt\current`），adb、sdkmanager 已在 PATH
+- 签名：`~\.android\readio.jks`，备份在 `OneDrive\Backups\readio\`；路径与密码在 `local.properties`（路径里的 `:` 要写成 `\:`，否则 lint 报错）。debug/release 同一把钥匙，CI 用 secrets `READIO_KEYSTORE_B64` / `READIO_KEYSTORE_PASSWORD`
+- GitHub：gh 已登录；网络偶尔连不上 GitHub 附件存储（下载 Actions artifact 会超时），失败先重试。
+- 若 shell 里没有 `JAVA_HOME`/`ANDROID_HOME`（刚装完、终端没重开），从用户环境变量读：PowerShell 里 `$env:JAVA_HOME = [Environment]::GetEnvironmentVariable("JAVA_HOME","User")`，`ANDROID_HOME`、`Path` 同理。
 
 ## 命令
 
@@ -55,9 +56,13 @@ adb exec-out screencap -p > shot.png      # 看手机当前屏幕
 - 翻译：`SmartTranslator` 路由在线（`LlmTranslationEngine`，OpenAI 兼容协议：DeepSeek/硅基流动/通义/自定义）与设备内（ML Kit），失败回落、会话缓存。
 - 错误：抛 `ReadioException(code, detail)`；用户看到的文案只来自 `ui/error/ErrorText.kt`，从不显示异常原文。
 
-## 视觉（单一主题：黑色磨砂玻璃，苹果设计语言）
+## 视觉（单一主题：黑色烟熏磨砂玻璃）
 
-- 颜色只用 `ui/theme/Palette`（iOS 深色系统色）；强调色 `Palette.Accent` 只给可点的东西。
-- 组件在 `ui/design/`：`GlassScaffold`（环境光 + 浮动栏）、`GlassTopBar`、`GlassIconButton`、`Section`/`ListRow`/`RowDivider`（分组列表）、`SegmentedControl`、`Stepper`、`PillButton`、`GlassSheet`、`GlassAlert`、`FeedbackOverlay`、`CoverArt`。不要直接用 Material 的 Scaffold/TopAppBar/AlertDialog/Card。
-- 真模糊（Haze `glass()`）只用于浮在内容上的东西；随内容滚动的卡片用 `card()`（半透明填充），省 GPU。
-- 选中用对勾，状态用形状区分（不只靠颜色），点击反馈用 `pressable()`（缩放+变暗，无水波纹）。
+用户要的是**安静的黑色半透磨砂玻璃**，不是 Liquid Glass。不要加：彩色环境光、封面取色、玻璃边缘高光、悬浮的圆形玻璃按钮/胶囊、按下缩放回弹。功能保持克制，不加用户没要的个性化选项。
+
+- 颜色只用 `ui/theme/Palette`：纯黑底、暖米白正文（不用纯白，防光晕）、层级靠同一文字色的透明度；唯一强调色是暖琥珀 `Palette.Accent`，只给可点的东西，实心琥珀按钮上的字用 `Palette.OnAccent`。
+- 组件在 `ui/design/`：`GlassScaffold`（纯黑底 + 贴边栏，`overlay` 拿到栏高）、`GlassTopBar`（贴边通栏，可选 `onTitleClick`、`quiet` 自动淡出）、`GlassIconButton`（默认无底，`filled` 为卡片内的浅底圆）、`Section`/`ListRow`/`RowDivider`、`SegmentedControl`、`Stepper`、`PillButton`、`GlassSheet`、`GlassAlert`、`FeedbackOverlay`、`CoverArt`。不要直接用 Material 的 Scaffold/TopAppBar/AlertDialog/Card。
+- 真模糊（`glass()` / `barGlass()`，同一种中性黑烟熏）只用于压在内容上的东西：顶栏、播放栏、译文卡、提示条；随内容滚动的卡片用 `card()`（纯色），省 GPU。
+- 圆角只用 12（卡片、按钮、提示条）/ 14–16（对话框、译文卡）/ 20（面板顶部）/ 全圆（播放键、图标按钮）。动效 ~200ms 缓出，不用弹簧。
+- 选中用对勾，状态用形状区分（不只靠颜色），点击反馈用 `pressable()`：按下瞬间一层浅色高光、抬起淡出，不缩放；放在 `clip(shape)` 之后。
+- 应用图标：比格贴纸（`res/mipmap-*`，暖白底 `#FBF6EE`），固定不换；感叹号是图标的一部分，不要去掉。

@@ -21,7 +21,6 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Add
@@ -53,9 +52,7 @@ import com.example.readio.ui.design.GlassIconButton
 import com.example.readio.ui.design.GlassScaffold
 import com.example.readio.ui.design.GlassTopBar
 import com.example.readio.ui.design.LargeTitle
-import com.example.readio.ui.design.LocalHazeState
 import com.example.readio.ui.design.PillButton
-import com.example.readio.ui.design.glass
 import com.example.readio.ui.design.pressable
 import com.example.readio.ui.theme.Palette
 
@@ -115,11 +112,11 @@ fun LibraryContent(
                 },
             )
         },
-        overlay = {
+        overlay = { padding ->
             FeedbackOverlay(
                 error?.let { Feedback(it, FeedbackTone.Alarm) },
                 onDismiss = onDismissError,
-                bottomOffset = 24.dp,
+                padding = padding,
             )
         },
     ) { padding ->
@@ -160,7 +157,7 @@ private fun ImportButton(importing: Boolean, onClick: () -> Unit) {
         GlassIconButton(Icons.Rounded.Add, "导入书籍", onClick)
     } else {
         Box(
-            Modifier.size(44.dp).glass(LocalHazeState.current, CircleShape)
+            Modifier.size(44.dp)
                 .semantics { contentDescription = "正在导入" },
             contentAlignment = Alignment.Center,
         ) {

@@ -251,7 +251,9 @@ fun ChunkWheel(
                                 // centre and drops it away quickly past that, which is
                                 // what makes one paragraph read as *the* paragraph.
                                 val fade = (distance * distance).coerceAtMost(1f)
-                                val scale = 1.04f - fade * 0.14f
+                                // A trace of scale, not a swell: a paragraph that grows as it nears the middle
+                                // makes the page breathe under the eye. Brightness does the emphasis.
+                                val scale = 1f - fade * 0.04f
                                 scaleX = scale
                                 scaleY = scale
                                 // Floored rather than fading to nothing: this is a page,
