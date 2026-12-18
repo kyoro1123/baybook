@@ -71,6 +71,15 @@ object GlassStyle {
         noiseFactor = 0.04f,
         fallbackTint = HazeTint(Palette.GlassFallback),
     )
+
+    /** The translation's glass: [Smoke] warmed with the accent, and thicker. Only there. */
+    val Amber = HazeStyle(
+        backgroundColor = Palette.Background,
+        tints = listOf(HazeTint(Palette.AmberGlassTint)),
+        blurRadius = 10.dp,
+        noiseFactor = 0.04f,
+        fallbackTint = HazeTint(Palette.AmberGlassFallback),
+    )
 }
 
 /**
@@ -80,10 +89,10 @@ object GlassStyle {
  * that scrolls with the content has nothing behind it but black, which blurring does
  * not change; that is what [card] is for, at a fraction of the cost.
  */
-fun Modifier.glass(state: HazeState?, shape: Shape): Modifier =
+fun Modifier.glass(state: HazeState?, shape: Shape, style: HazeStyle = GlassStyle.Smoke): Modifier =
     clip(shape).then(
-        if (state != null) Modifier.hazeEffect(state, GlassStyle.Smoke)
-        else Modifier.background(Palette.GlassFallback)
+        if (state != null) Modifier.hazeEffect(state, style)
+        else Modifier.background(style.fallbackTint.color)
     )
 
 /**
@@ -99,8 +108,12 @@ val PanelShape = RoundedCornerShape(28.dp)
 val PanelInset = 12.dp
 
 /** A floating panel of smoked glass; see [PanelShape]. */
-fun Modifier.panel(state: HazeState?, shape: Shape = PanelShape): Modifier =
-    glass(state, shape).border(1.dp, Palette.GlassEdge, shape)
+fun Modifier.panel(
+    state: HazeState?,
+    shape: Shape = PanelShape,
+    style: HazeStyle = GlassStyle.Smoke,
+    edge: Color = Palette.GlassEdge,
+): Modifier = glass(state, shape, style).border(1.dp, edge, shape)
 
 /** A hairline along the top or bottom edge, where a bar meets the page. */
 fun Modifier.edgeLine(top: Boolean): Modifier = drawWithContent {

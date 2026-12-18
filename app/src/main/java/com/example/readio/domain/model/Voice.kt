@@ -5,9 +5,11 @@ package com.example.readio.domain.model
  * nothing is downloaded per voice: choosing one is choosing a row in the model.
  *
  * [id] is the model's own speaker name and is what a book stores. [native] is the
- * language the voice was recorded in and [accent] what the reader hears in it; every
- * voice can read every language, with its own accent when it is not its native one.
- * The two dialect voices speak their dialect when reading Chinese.
+ * language the voice was recorded in and [accent] what the reader hears in it. A book
+ * is offered only the voices recorded in its language: any voice can read any language,
+ * but with an accent nobody picks on purpose. The Japanese and Korean voices are kept
+ * for the books in those languages Readio does not read yet. The two dialect voices
+ * speak their dialect when reading Chinese.
  */
 enum class Speaker(
     val id: String,
@@ -28,19 +30,19 @@ enum class Speaker(
     SOHEE("sohee", "Sohee", null, "韩语", "温暖的女声");
 
     companion object {
-        /** The voices recorded in this language first, then everyone else, who read it with an accent. */
-        fun forLanguage(language: Language): List<Speaker> =
-            entries.filter { it.native == language } + entries.filter { it.native != language }
+        /** The voices recorded in this language. */
+        fun forLanguage(language: Language): List<Speaker> = entries.filter { it.native == language }
 
         /** Vivian, not Serena: on rare characters Serena more often loses her way. */
         fun default(language: Language): Speaker = if (language == Language.ZH) VIVIAN else RYAN
 
         /**
-         * What a book's stored voice means now. A blank or an unknown name (a cloned voice
-         * from before 3.0) falls back to the language's default rather than failing.
+         * What a book's stored voice means now. A blank, an unknown name (a cloned voice
+         * from before 3.0) or a voice of the other language — the book's language was
+         * changed — falls back to the language's default rather than failing.
          */
         fun resolve(id: String, language: Language): Speaker =
-            entries.firstOrNull { it.id == id } ?: default(language)
+            forLanguage(language).firstOrNull { it.id == id } ?: default(language)
     }
 }
 

@@ -53,7 +53,7 @@ adb exec-out screencap -p > shot.png      # 看手机当前屏幕
 ## 架构要点
 
 - 能在 JVM 上验证的逻辑就写成纯函数：`domain/text`（分句/分组）、`domain/reader/ReaderMachine`（阅读器状态机）、`data/epub/EpubPaths`。改它们先改测试。
-- 阅读页交互：点一句从那句读起；没有上一章/下一章按钮（换章走标题下拉的章节列表）；每章各记进度，书库显示整本书百分比（按句数算）。分段目标约 100 字、按原书段落走（`ChapterText.group`），不是设置项。音色、语速、定时都在播放栏右侧的「朗读」面板；语言、删除在书库的「⋯」（阅读页不再有书籍详情入口）。进度条可拖：滚轮和进度条是同一个位置的两个把手，同一条规则——手指按下时声音暂停，松手从新位置继续（原来在读就接着读），见 `ReaderMachine`。播放时顶栏收成只含书名的胶囊。译文卡在顶栏下方：「译」按钮显示/收起当前段，来回切换始终是同一段，用户自己移动位置才收起并换段；朗读前进不收起。锁屏/耳机的上一首/下一首跳段。音色是千问内置 9 个，全部列出，写明语言和方言。
+- 阅读页交互：点一句从那句读起；没有上一章/下一章按钮（换章走标题下拉的章节列表）；每章各记进度，书库显示整本书百分比（按句数算）。分段目标约 100 字、按原书段落走（`ChapterText.group`），不是设置项。音色、语速、定时都在播放栏右侧的「朗读」面板；语言、删除在书库的「⋯」（阅读页不再有书籍详情入口）。进度条可拖：滚轮和进度条是同一个位置的两个把手，同一条规则——手指按下时声音暂停，松手从新位置继续（原来在读就接着读），见 `ReaderMachine`。播放时顶栏收成只含书名的胶囊。译文卡在顶栏下方：「译」按钮显示/收起当前段：显示时暂停朗读、用「译」收起时接着读，来回切换始终是同一段，用户自己移动位置才收起并换段。锁屏/耳机的上一首/下一首跳段。音色只列本书语言的（千问内置，写明语言和方言）。
 - 实时朗读：一章 = 一张播放列表，每句一个 `speech://` URI（`SpeechRequest`）；`PlaybackService` 的 ExoPlayer 通过 `SpeechDataSource` 向 `SpeechSynthesizer` 要声音（缓存命中读文件，否则一条边生成边读的流）。不写预取：ExoPlayer 自己的缓冲往后读就是抢跑。合成器单线程、最新请求优先。声音缓存按内容寻址（`SpeechCache`，2 GB LRU）；改模型文件或合成参数要提升 `SpeechRequest.ENGINE_VERSION`。
 - 原生层两个库：`libreadio_tts.so`（qwentts + 它自带的 ggml 分支，声码器走 Vulkan）与 `libreadio_mt.so`（上游 llama.cpp，只用 CPU）。不合并成一份 ggml：上游 Vulkan 在 Adreno 上报 device lost、拆批后慢两成（见实现文档）。**GPU 结果必须先和 CPU 数值比对**（相关系数）再交给用户听——Q8_0 声码器在 Adreno 上全是杂音的教训；`SpeechEngine` 首次运行自检，不过就只用 CPU。
 - 句子是唯一的位置单位（进度、音频、高亮都按句索引）。改分句/清洗规则必须同步提升 `TextPipeline.VERSION`，否则已导入的书高亮会漂移（分组不影响句子，不用提升）。
@@ -69,6 +69,6 @@ adb exec-out screencap -p > shot.png      # 看手机当前屏幕
 - 组件在 `ui/design/`：`GlassScaffold`（底色 + 浮动栏，`overlay` 拿到栏高）、`GlassTopBar`（悬浮胶囊，可选 `onTitleClick`、`quiet` 自动淡出）、`GlassIconButton`（默认无底，`filled` 为卡片内的浅底圆）、`Section`/`ListRow`/`RowDivider`、`SegmentedControl`、`Stepper`、`PillButton`、`GlassSheet`、`GlassAlert`、`FeedbackOverlay`、`CoverArt`。不要直接用 Material 的 Scaffold/TopAppBar/AlertDialog/Card。
 - 真模糊（`glass()` / `panel()`，同一种中性黑烟熏：模糊 10dp、压暗 25%）只用于压在内容上的东西：顶栏、播放面板、提示条；随内容滚动的卡片用 `card()`（纯色），省 GPU。玻璃要透得出东西：滚轮文字只在屏幕最边缘 5% 淡出，必须延伸到栏底下；模糊半径别调大，大了细笔画会被抹成一片灰。
 - 圆角只用 12（按钮、分段控件）/ 20（设置页分组卡片，带同样的细边）/ 24（提示条）/ 28（所有面板：顶栏、播放器、译文卡、弹出面板、对话框）/ 全圆（播放键、图标按钮）。动效 ~200ms 缓出，不用弹簧。
-- 唯一例外：译文卡是浅色「纸」（`Palette.Paper` 底 + `OnPaper` 字，即正文两色反过来），用户要求译文压在正文上要一眼区分；别的东西不要用它。
+- 唯一例外：译文卡是琥珀烟熏玻璃（`GlassStyle.Amber`：同样的面板，混约两成强调色、压暗更重，边线带琥珀），靠色相而不是亮度和正文、播放面板区分——用户试过浅色卡，清楚但和面板不搭。别的东西不要用它。
 - 选中用对勾，状态用形状区分（不只靠颜色），点击反馈用 `pressable()`：按下瞬间一层浅色高光、抬起淡出，不缩放；放在 `clip(shape)` 之后。
 - 应用图标：比格贴纸（`res/mipmap-*`，暖白底 `#FBF6EE`），固定不换；感叹号是图标的一部分，不要去掉。

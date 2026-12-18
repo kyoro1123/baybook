@@ -153,7 +153,7 @@ class ScreenshotTest {
     @Composable
     private fun Reader(state: ReaderUiState, feedback: Feedback? = null) {
         ReaderContent(
-            state = state, feedback = feedback, fontSize = 17, rate = 1.5f,
+            state = state, feedback = feedback, fontSize = 17,
             onBack = {}, onChapters = {}, onTypography = {}, onPlayback = {}, onModels = {},
             onPlayPause = {}, onToggleTranslation = {}, onTapText = { _, _ -> },
             onTouchDown = {}, onScrolledToChunk = {}, onScrub = {}, onTouchUp = {},

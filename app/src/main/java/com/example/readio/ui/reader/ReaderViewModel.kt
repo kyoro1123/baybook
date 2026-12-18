@@ -151,6 +151,8 @@ class ReaderViewModel @Inject constructor(
      * somewhere else. The voice moving on does not move it.
      */
     private var translating: Pair<String, Int>? = null
+    /** The translate button stopped the voice, so putting the card away starts it again. */
+    private var resumeAfterTranslation = false
 
     /**
   * Null until the media session answers, and null for good if it never does.
@@ -253,7 +255,11 @@ class ReaderViewModel @Inject constructor(
         send(ReaderEvent.TouchDown)
     }
     fun onTouchUp() = send(ReaderEvent.TouchUp)
-    fun onPlayPause() = send(ReaderEvent.PlayPause)
+    fun onPlayPause() {
+        // The reader has taken charge of the voice; putting the card away leaves it be.
+        resumeAfterTranslation = false
+        send(ReaderEvent.PlayPause)
+    }
 
     fun onScrolledToChunk(chunk: Int) {
         val grouping = _uiState.value.chapter?.grouping ?: return
@@ -328,15 +334,31 @@ class ReaderViewModel @Inject constructor(
     /**
      * The translate button: the paragraph's translation, shown or put away. Checking a
      * detail means flipping between the two, so it keeps coming back to the same
-     * paragraph even after the voice has moved on; a different one only after the reader
-     * has gone somewhere else.
+     * paragraph; a different one only after the reader has gone somewhere else.
+     *
+     * Showing it stops the voice, and putting it away starts it again. A voice that read
+     * on would move the page on under the card, and the translation would belong to a
+     * paragraph that had left the middle of the screen. Stopping also leaves the model
+     * the whole CPU, so the translation comes sooner.
      */
     fun toggleTranslation() {
-        if (_uiState.value.translation != null) dismissTranslation() else showTranslation()
+        if (_uiState.value.translation != null) {
+            dismissTranslation()
+            if (resumeAfterTranslation && !_uiState.value.reader.playing) send(ReaderEvent.PlayPause)
+            resumeAfterTranslation = false
+        } else {
+            if (_uiState.value.reader.playing) {
+                resumeAfterTranslation = true
+                send(ReaderEvent.PlayPause)
+            }
+            showTranslation()
+        }
     }
 
+    /** Going elsewhere: the card goes, and the voice stays as the reader now leaves it. */
     private fun forgetTranslation() {
         translating = null
+        resumeAfterTranslation = false
         dismissTranslation()
     }
 

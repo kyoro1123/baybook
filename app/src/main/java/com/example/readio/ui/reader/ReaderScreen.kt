@@ -71,6 +71,7 @@ import com.example.readio.ui.design.Feedback
 import com.example.readio.ui.design.FeedbackOverlay
 import com.example.readio.ui.design.FeedbackTone
 import com.example.readio.ui.design.GlassSheet
+import com.example.readio.ui.design.GlassStyle
 import com.example.readio.ui.design.GlassTextButton
 import com.example.readio.ui.design.GlassTopBar
 import com.example.readio.ui.design.GlassScaffold
@@ -97,7 +98,6 @@ fun ReaderScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val prefs by viewModel.readingPrefs.collectAsStateWithLifecycle()
     val chapters by viewModel.chapters.collectAsStateWithLifecycle()
-    val rate by viewModel.speechRate.collectAsStateWithLifecycle()
     var sheet by remember { mutableStateOf<Sheet?>(null) }
 
     val feedback = state.error?.let { Feedback(it, FeedbackTone.Alarm) }
@@ -129,7 +129,6 @@ fun ReaderScreen(
         state = state,
         feedback = feedback,
         fontSize = prefs.fontSize,
-        rate = rate,
         onBack = onBack,
         onChapters = { viewModel.refreshChapters(); sheet = Sheet.Chapters },
         onTypography = { sheet = Sheet.Typography },
@@ -152,7 +151,6 @@ fun ReaderContent(
     state: ReaderUiState,
     feedback: Feedback?,
     fontSize: Int,
-    rate: Float,
     onBack: () -> Unit,
     onChapters: () -> Unit,
     onTypography: () -> Unit,
@@ -210,7 +208,6 @@ fun ReaderContent(
         bottomBar = {
             PlayerBar(
                 state = state,
-                rate = rate,
                 onTypography = onTypography,
                 onPlayPause = onPlayPause,
                 onToggleTranslation = onToggleTranslation,
@@ -281,7 +278,6 @@ private enum class Sheet { Typography, Playback, Chapters }
 @Composable
 private fun PlayerBar(
     state: ReaderUiState,
-    rate: Float,
     onTypography: () -> Unit,
     onPlayPause: () -> Unit,
     onToggleTranslation: () -> Unit,
@@ -346,7 +342,9 @@ private fun PlayerBar(
                     TranslateToggle(on = state.translation != null, onClick = onToggleTranslation)
                 }
                 SheetButton(
-                    caption = "朗读 ${rateLabel(rate)}",
+                    // Just the word: "1×" beside it made the button look like a speed
+                    // control, when speed is one of several things inside.
+                    caption = "朗读",
                     description = "朗读设置：语速、音色、定时",
                     onClick = onPlayback,
                     modifier = Modifier.align(Alignment.CenterEnd),
@@ -535,8 +533,9 @@ private fun rateLabel(rate: Float): String {
  * the middle of the screen. It comes and goes with the translate button, and goes by
  * itself when the reader moves elsewhere; it is not itself a button.
  *
- * Paper rather than glass: it sits over text, and dark-on-dark read as more of the page.
- * As tall as the translation needs, up to most of the screen — a fixed short card cut
+ * The same panel as the player, in amber glass ([GlassStyle.Amber]): set apart from the
+ * page by hue rather than brightness, and thick enough that the text behind it does not
+ * show through. As tall as the translation needs, up to most of the screen — a fixed short card cut
  * long paragraphs off mid-sentence.
  */
 @Composable
@@ -547,16 +546,15 @@ private fun TranslationCard(state: TranslationState) {
             .padding(horizontal = PanelInset)
             .padding(bottom = 4.dp)
             .fillMaxWidth()
-            .clip(RoundedCornerShape(28.dp))
-            .background(Palette.Paper)
+            .panel(LocalHazeState.current, style = GlassStyle.Amber, edge = Palette.AmberGlassEdge)
             .padding(horizontal = 22.dp, vertical = 16.dp),
     ) {
         Box(Modifier.heightIn(max = tallest).verticalScroll(rememberScrollState())) {
             val style = MaterialTheme.typography.bodyLarge
             when {
-                state.loading -> Text("正在翻译…", style = style, color = Palette.OnPaperSecondary)
-                state.failure != null -> Text(state.failure, style = style, color = Palette.OnPaperError)
-                else -> Text(state.translated.orEmpty(), style = style, color = Palette.OnPaper)
+                state.loading -> Text("正在翻译…", style = style, color = Palette.SecondaryLabel)
+                state.failure != null -> Text(state.failure, style = style, color = Palette.Destructive)
+                else -> Text(state.translated.orEmpty(), style = style, color = Palette.Label)
             }
         }
     }

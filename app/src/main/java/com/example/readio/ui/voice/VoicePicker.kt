@@ -144,7 +144,7 @@ fun VoiceSection(viewModel: VoicePickerViewModel) {
             if (index > 0) RowDivider()
             VoiceRow(
                 speaker = speaker,
-                detail = voiceDetail(speaker, state.language),
+                detail = voiceDetail(speaker),
                 selected = state.current == speaker,
                 previewing = state.previewing == speaker,
                 onClick = { if (state.current != speaker) viewModel.setVoice(speaker) },
@@ -154,16 +154,8 @@ fun VoiceSection(viewModel: VoicePickerViewModel) {
     }
 }
 
-/**
- * What a voice is for, concretely: the language (and dialect) it was recorded in, then
- * how it sounds. Any voice reads any language, with an accent outside its own; saying so
- * beats letting the first sentence be the surprise.
- */
-internal fun voiceDetail(speaker: Speaker, book: Language): String {
-    val native = "${speaker.accent} · ${speaker.description}"
-    val reads = if (book == Language.ZH) "中文" else "英文"
-    return if (speaker.native == book) native else "$native · 读${reads}带口音"
-}
+/** What a voice is for, concretely: the language (and dialect) it was recorded in, then how it sounds. */
+internal fun voiceDetail(speaker: Speaker): String = "${speaker.accent} · ${speaker.description}"
 
 /**
  * A voice. The tick on the right means "this one", and is used for nothing else in the
