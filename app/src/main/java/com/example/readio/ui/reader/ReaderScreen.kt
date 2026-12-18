@@ -7,7 +7,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -68,7 +67,8 @@ import com.example.readio.ui.design.RowDivider
 import com.example.readio.ui.design.Section
 import com.example.readio.ui.design.SegmentedControl
 import com.example.readio.ui.design.Stepper
-import com.example.readio.ui.design.glass
+import com.example.readio.ui.design.PanelInset
+import com.example.readio.ui.design.panel
 import com.example.readio.ui.design.pressable
 import com.example.readio.ui.theme.Palette
 
@@ -260,7 +260,7 @@ private enum class Sheet { Typography, Playback, Chapters }
 // ── Player ────────────────────────────────────────────────────────────────────
 
 /**
- * The player: a floating pane of smoked glass (see [PlayerShape]), with the chapter's
+ * The player: a floating [panel] of smoked glass, with the chapter's
  * progress across its top.
  *
  * The play button keeps its shape in every state — when a chapter is not cached it is
@@ -282,14 +282,13 @@ private fun PlayerBar(
         Modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(horizontal = 12.dp)
+            .padding(horizontal = PanelInset)
             .padding(bottom = 8.dp),
     ) {
         Column(
             Modifier
                 .fillMaxWidth()
-                .glass(LocalHazeState.current, PlayerShape)
-                .border(1.dp, Palette.GlassEdge, PlayerShape)
+                .panel(LocalHazeState.current)
                 .padding(horizontal = 12.dp)
                 .padding(top = 14.dp, bottom = 10.dp),
         ) {
@@ -397,13 +396,6 @@ private fun ProgressRule(progress: Float, modifier: Modifier = Modifier) {
     }
 }
 
-/**
- * The player floats: inset from the edges and rounded, so it reads as a thing resting on
- * the page rather than a strip cut off the bottom of it. Plain smoked glass with one even
- * hairline to hold its outline against black — no catch-light, no spring.
- */
-private val PlayerShape = RoundedCornerShape(28.dp)
-
 private fun rateLabel(rate: Float): String {
     val text = if (rate % 1f == 0f) rate.toInt().toString() else rate.toString().trimEnd('0')
     return "$text×"
@@ -419,12 +411,12 @@ private fun rateLabel(rate: Float): String {
 private fun TranslationCard(state: TranslationState, onDismiss: () -> Unit) {
     Column(
         Modifier
-            .padding(horizontal = 12.dp)
+            .padding(horizontal = PanelInset)
             .padding(bottom = 10.dp)
             .fillMaxWidth()
-            .glass(LocalHazeState.current, RoundedCornerShape(16.dp))
+            .panel(LocalHazeState.current)
             .pressable(label = "收起译文", onClick = onDismiss)
-            .padding(horizontal = 18.dp, vertical = 14.dp),
+            .padding(horizontal = 22.dp, vertical = 16.dp),
     ) {
         Box(Modifier.heightIn(max = 200.dp).verticalScroll(rememberScrollState())) {
             when {

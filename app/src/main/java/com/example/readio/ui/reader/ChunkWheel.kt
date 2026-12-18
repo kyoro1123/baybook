@@ -2,6 +2,8 @@ package com.example.readio.ui.reader
 
 import android.os.Build
 import android.view.HapticFeedbackConstants
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -32,6 +34,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.BlendMode
@@ -44,7 +47,6 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.TextUnit
@@ -207,8 +209,30 @@ fun ChunkWheel(
                     }
             ) {
                 items(chunkCount, key = { it }) { index ->
-                    val isCentre = index == centre
                     val body = chunkText(index)
+                    val lit = spoken?.takeIf { it.chunk == index }
+                    // The paragraph in focus is the one the voice is in, while there is a
+                    // voice; only without one is it whichever sits in the middle. During
+                    // playback the wheel starts easing toward the next paragraph before
+                    // the voice gets there, and lighting it on position alone made it
+                    // flash fully bright for a moment and then collapse to one sentence.
+                    val focused = index == (spoken?.chunk ?: centre)
+
+                    // Every change of emphasis fades rather than switches: a paragraph
+                    // coming into focus, and the sentence inside it lighting up or going
+                    // out. The last lit range is held so it can fade out, not vanish.
+                    val focus by animateFloatAsState(
+                        if (focused) 1f else 0f, tween(EMPHASIS_MS), label = "focus",
+                    )
+                    val sentence by animateFloatAsState(
+                        if (lit != null) 1f else 0f, tween(EMPHASIS_MS), label = "sentence",
+                    )
+                    val heldRange = remember { arrayOfNulls<IntRange>(1) }
+                    if (lit != null) heldRange[0] = lit.range
+                    val range = heldRange[0]
+
+                    val paragraph = lerp(dim, bright, focus)
+                    val rest = lerp(paragraph, bright.copy(alpha = SENTENCE_REST), sentence)
 
                     Box(
                         modifier = Modifier
@@ -266,24 +290,24 @@ fun ChunkWheel(
                     ) {
                         Text(
                             text = buildAnnotatedString {
-                                val lit = spoken?.takeIf { it.chunk == index }
-                                if (lit == null) {
+                                if (range == null || sentence == 0f) {
                                     append(body)
                                 } else {
                                     // As lyrics are lit: the line being sung at full
-                                    // white and weight, the rest of the verse stepped
-                                    // back. Brightness and weight do it, so the accent
-                                    // colour stays reserved for things that can be
-                                    // pressed.
-                                    val from = lit.range.first.coerceIn(0, body.length)
-                                    val to = (lit.range.last + 1).coerceIn(from, body.length)
-                                    withStyle(SpanStyle(color = bright.copy(alpha = 0.5f))) {
+                                    // brightness, the rest of the verse stepped back.
+                                    // Brightness alone, not weight — weight cannot fade,
+                                    // and a bolder sentence re-wraps its lines, which is
+                                    // a jump of its own. The accent colour stays reserved
+                                    // for things that can be pressed.
+                                    val from = range.first.coerceIn(0, body.length)
+                                    val to = (range.last + 1).coerceIn(from, body.length)
+                                    withStyle(SpanStyle(color = rest)) {
                                         append(body.substring(0, from))
                                     }
-                                    withStyle(SpanStyle(color = bright, fontWeight = FontWeight.SemiBold)) {
+                                    withStyle(SpanStyle(color = paragraph)) {
                                         append(body.substring(from, to))
                                     }
-                                    withStyle(SpanStyle(color = bright.copy(alpha = 0.5f))) {
+                                    withStyle(SpanStyle(color = rest)) {
                                         append(body.substring(to))
                                     }
                                 }
@@ -298,7 +322,7 @@ fun ChunkWheel(
                                 fontSize = fontSize,
                                 lineHeight = fontSize * LINE_HEIGHT
                             ),
-                            color = if (isCentre) bright else dim,
+                            color = paragraph,
                             // One alignment for every line in the column. Centring
                             // reads well for a lyric, which is one line long; a
                             // paragraph centred gives the eye a different starting
@@ -327,6 +351,12 @@ fun ChunkWheel(
  * paragraph turns out to be.
  */
 private val GAP = 30.dp
+
+/** How long a change of emphasis takes: long enough to read as a fade, short enough to keep up with speech. */
+private const val EMPHASIS_MS = 350
+
+/** The rest of the paragraph while one sentence in it is lit. */
+private const val SENTENCE_REST = 0.5f
 
 /**
  * Opaque almost to the edges, so the text runs on under both bars and the glass has

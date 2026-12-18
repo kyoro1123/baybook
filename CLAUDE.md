@@ -58,11 +58,11 @@ adb exec-out screencap -p > shot.png      # 看手机当前屏幕
 
 ## 视觉（单一主题：黑色烟熏磨砂玻璃）
 
-用户要的是**安静的黑色半透磨砂玻璃**，不是 Liquid Glass。不要加：彩色环境光、封面取色、玻璃边缘渐变高光、按下缩放回弹。顶栏贴边；阅读页的播放器是用户点名要的**悬浮磨砂面板**（四周留空、圆角 28、一条均匀细边），其它地方不要再加悬浮的圆形玻璃按钮。功能保持克制，不加用户没要的个性化选项。
+用户要的是**安静的黑色半透磨砂玻璃**，不是 Liquid Glass。不要加：彩色环境光、封面取色、玻璃边缘渐变高光、按下缩放回弹。**所有浮在页面上的东西都是同一种「面板」**（用户点名喜欢阅读页的悬浮播放面板）：`panel()`——四周留空 12dp、圆角 28、一条均匀细边。顶栏是悬浮胶囊（只有按钮时缩成右上角的小胶囊），播放器、译文卡、提示条、底部弹出面板（左右下各留 8dp）、对话框都用它。不要再加单独悬浮的圆形玻璃按钮。功能保持克制，不加用户没要的个性化选项。
 
-- 颜色只用 `ui/theme/Palette`：纯黑底、暖米白正文（不用纯白，防光晕）、层级靠同一文字色的透明度；唯一强调色是暖琥珀 `Palette.Accent`，只给可点的东西，实心琥珀按钮上的字用 `Palette.OnAccent`。
-- 组件在 `ui/design/`：`GlassScaffold`（纯黑底 + 贴边栏，`overlay` 拿到栏高）、`GlassTopBar`（贴边通栏，可选 `onTitleClick`、`quiet` 自动淡出）、`GlassIconButton`（默认无底，`filled` 为卡片内的浅底圆）、`Section`/`ListRow`/`RowDivider`、`SegmentedControl`、`Stepper`、`PillButton`、`GlassSheet`、`GlassAlert`、`FeedbackOverlay`、`CoverArt`。不要直接用 Material 的 Scaffold/TopAppBar/AlertDialog/Card。
-- 真模糊（`glass()` / `barGlass()`，同一种中性黑烟熏：模糊 10dp、压暗 25%）只用于压在内容上的东西：顶栏、播放面板、译文卡、提示条；随内容滚动的卡片用 `card()`（纯色），省 GPU。玻璃要透得出东西：滚轮文字只在屏幕最边缘 5% 淡出，必须延伸到栏底下；模糊半径别调大，大了细笔画会被抹成一片灰。
-- 圆角只用 12（卡片、按钮、提示条）/ 14–16（对话框、译文卡）/ 20（底部弹出面板顶部）/ 28（播放面板）/ 全圆（播放键、图标按钮）。动效 ~200ms 缓出，不用弹簧。
+- 颜色只用 `ui/theme/Palette`：近黑微暖底 `#141311` + 暖浅灰正文 `#D9D4CB`（约 12:1；纯白配纯黑 21:1 会产生光晕、久读刺眼，是调研后定的，不要改回纯黑纯白）、层级靠同一文字色的透明度；唯一强调色是暖琥珀 `Palette.Accent`，只给可点的东西，实心琥珀按钮上的字用 `Palette.OnAccent`。
+- 组件在 `ui/design/`：`GlassScaffold`（底色 + 浮动栏，`overlay` 拿到栏高）、`GlassTopBar`（悬浮胶囊，可选 `onTitleClick`、`quiet` 自动淡出）、`GlassIconButton`（默认无底，`filled` 为卡片内的浅底圆）、`Section`/`ListRow`/`RowDivider`、`SegmentedControl`、`Stepper`、`PillButton`、`GlassSheet`、`GlassAlert`、`FeedbackOverlay`、`CoverArt`。不要直接用 Material 的 Scaffold/TopAppBar/AlertDialog/Card。
+- 真模糊（`glass()` / `panel()`，同一种中性黑烟熏：模糊 10dp、压暗 25%）只用于压在内容上的东西：顶栏、播放面板、译文卡、提示条；随内容滚动的卡片用 `card()`（纯色），省 GPU。玻璃要透得出东西：滚轮文字只在屏幕最边缘 5% 淡出，必须延伸到栏底下；模糊半径别调大，大了细笔画会被抹成一片灰。
+- 圆角只用 12（按钮、分段控件）/ 20（设置页分组卡片，带同样的细边）/ 24（提示条）/ 28（所有面板：顶栏、播放器、译文卡、弹出面板、对话框）/ 全圆（播放键、图标按钮）。动效 ~200ms 缓出，不用弹簧。
 - 选中用对勾，状态用形状区分（不只靠颜色），点击反馈用 `pressable()`：按下瞬间一层浅色高光、抬起淡出，不缩放；放在 `clip(shape)` 之后。
 - 应用图标：比格贴纸（`res/mipmap-*`，暖白底 `#FBF6EE`），固定不换；感叹号是图标的一部分，不要去掉。

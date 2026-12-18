@@ -10,10 +10,12 @@ import androidx.compose.ui.graphics.Color
 /**
  * One look: smoked black glass.
  *
- * Chosen for reading at night rather than for show:
- *  - True black ground. On OLED it is off, so the page has no glow of its own.
- *  - Warm off-white text, not pure white. Pure white on pure black halates — strokes
- *    bloom and swim after a few minutes — and a slight warmth is easier late at night.
+ * Chosen for reading for an hour at night rather than for show:
+ *  - Near-black, faintly warm ground (#141311) and warm light-grey text (#D9D4CB):
+ *    about 12:1. Pure white on pure black is 21:1, and at that contrast strokes halate —
+ *    bloom into the black and swim after a few minutes, worse with astigmatism. Material
+ *    and APCA guidance both pull dark-mode text and ground toward grey for this reason;
+ *    12:1 is still far above the 7:1 that comfortable reading needs.
  *  - Hierarchy by opacity of that one text colour, never by hue.
  *  - One warm amber accent, for things that can be pressed and nothing else. Blue is the
  *    harshest light to read by in the dark; amber sits with the text instead of over it.
@@ -22,17 +24,17 @@ import androidx.compose.ui.graphics.Color
  * soft shapes — with no coloured light behind it and no edge highlights. See [com.example.readio.ui.design.GlassStyle].
  */
 object Palette {
-    val Background = Color(0xFF000000)
+    val Background = Color(0xFF141311)
 
-    /** Solid surfaces on black: grouped rows, cards that scroll with the content. */
-    val Elevated = Color(0xFF141415)
-    val ElevatedHigh = Color(0xFF1E1E20)
-    val ElevatedHighest = Color(0xFF2A2A2C)
+    /** Solid surfaces a step above the ground: grouped rows, cards that scroll with the content. */
+    val Elevated = Color(0xFF1E1D1A)
+    val ElevatedHigh = Color(0xFF282724)
+    val ElevatedHighest = Color(0xFF33322E)
 
-    val Label = Color(0xFFEBE8E3)
-    val SecondaryLabel = Color(0x9EEBE8E3)
-    val TertiaryLabel = Color(0x5CEBE8E3)
-    val QuaternaryLabel = Color(0x2EEBE8E3)
+    val Label = Color(0xFFD9D4CB)
+    val SecondaryLabel = Color(0xA3D9D4CB)
+    val TertiaryLabel = Color(0x61D9D4CB)
+    val QuaternaryLabel = Color(0x33D9D4CB)
 
     val Separator = Color(0x1FFFFFFF)
     /** Fills for controls: a segmented track, a stepper, a filled round button. */
@@ -51,7 +53,7 @@ object Palette {
     /** Glass tint: what the blur is darkened toward. Light enough that the text beneath shows. */
     val GlassTint = Color(0x40000000)
     /** Where blur is unavailable (Android 11 and below), a near-opaque pane instead. */
-    val GlassFallback = Color(0xF20E0E0F)
+    val GlassFallback = Color(0xF2181715)
     /** The one hairline glass gets, on the edge that meets the content. */
     val GlassEdge = Color(0x14FFFFFF)
     /** Laid over a control while a finger is on it. */

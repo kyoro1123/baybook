@@ -4,6 +4,7 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -72,9 +74,9 @@ import com.example.readio.ui.theme.Palette
 // ── Bars ──────────────────────────────────────────────────────────────────────
 
 /**
- * The top bar: one band of smoked glass from edge to edge, under the status bar, with
- * a hairline where it meets the page. Buttons sit in it rather than floating as objects
- * of their own.
+ * The top bar: a floating capsule of smoked glass under the status bar — a [panel], the
+ * same as the reader's player, so a screen has one kind of floating thing rather than a band
+ * at the top and an island at the bottom. Buttons sit in it, not floating on their own.
  *
  * [onTitleClick] makes the title a control — in the reader it is the way to the chapter
  * list, since "where am I" and "go somewhere else" are the same question.
@@ -98,73 +100,29 @@ fun GlassTopBar(
         animationSpec = tween(if (quiet) 600 else 200),
         label = "bar",
     )
-    Box(Modifier.fillMaxWidth()) {
+    // A bar with nothing but actions — the library's — hugs them in the corner rather than
+    // stretching an empty capsule across the screen.
+    val compact = title.isEmpty() && navigation == null
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .statusBarsPadding()
+            .padding(horizontal = PanelInset)
+            .padding(top = 4.dp, bottom = 4.dp),
+    ) {
         Box(
             Modifier
-                .matchParentSize()
-                .graphicsLayer { alpha = presence }
-                .barGlass(LocalHazeState.current)
-                .edgeLine(top = false),
-        )
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .statusBarsPadding()
-                .height(56.dp)
-                .padding(horizontal = 4.dp),
+                .align(Alignment.CenterEnd)
+                .then(if (compact) Modifier else Modifier.fillMaxWidth())
+                .height(56.dp),
         ) {
-            Box(Modifier.align(Alignment.CenterStart).graphicsLayer { alpha = presence }) {
-                navigation?.invoke()
-            }
-            Column(
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .padding(horizontal = 56.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .then(
-                        if (onTitleClick != null) Modifier.pressable(label = "章节", onClick = onTitleClick)
-                        else Modifier
-                    )
-                    .padding(horizontal = 10.dp, vertical = 4.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                if (title.isNotEmpty()) {
-                    Text(
-                        title,
-                        style = MaterialTheme.typography.titleMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.graphicsLayer { alpha = 0.5f + 0.5f * presence },
-                    )
-                }
-                if (!subtitle.isNullOrEmpty()) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.graphicsLayer { alpha = presence },
-                    ) {
-                        Text(
-                            subtitle,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = Palette.SecondaryLabel,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false),
-                        )
-                        if (onTitleClick != null) {
-                            Icon(
-                                Icons.Rounded.KeyboardArrowDown, null,
-                                tint = Palette.SecondaryLabel,
-                                modifier = Modifier.padding(start = 2.dp).size(16.dp),
-                            )
-                        }
-                    }
-                }
-            }
-            Row(
-                modifier = Modifier.align(Alignment.CenterEnd).graphicsLayer { alpha = presence },
-                verticalAlignment = Alignment.CenterVertically,
-                content = actions,
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .graphicsLayer { alpha = presence }
+                    .panel(LocalHazeState.current),
             )
+            BarContent(title, subtitle, navigation, onTitleClick, presence, compact, actions)
         }
         if (quiet) {
             Box(
@@ -173,6 +131,80 @@ fun GlassTopBar(
                     .clickable(interactionSource = null, indication = null, onClickLabel = "显示工具栏", onClick = onWake),
             )
         }
+    }
+}
+
+@Composable
+private fun BarContent(
+    title: String,
+    subtitle: String?,
+    navigation: (@Composable () -> Unit)?,
+    onTitleClick: (() -> Unit)?,
+    presence: Float,
+    compact: Boolean,
+    actions: @Composable RowScope.() -> Unit,
+) {
+    if (compact) {
+        Row(
+            Modifier.fillMaxHeight().padding(horizontal = 4.dp).graphicsLayer { alpha = presence },
+            verticalAlignment = Alignment.CenterVertically,
+            content = actions,
+        )
+        return
+    }
+    Box(Modifier.fillMaxSize().padding(horizontal = 4.dp)) {
+        Box(Modifier.align(Alignment.CenterStart).graphicsLayer { alpha = presence }) {
+            navigation?.invoke()
+        }
+        Column(
+            modifier = Modifier
+                .align(Alignment.Center)
+                .padding(horizontal = 56.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .then(
+                    if (onTitleClick != null) Modifier.pressable(label = "章节", onClick = onTitleClick)
+                    else Modifier
+                )
+                .padding(horizontal = 10.dp, vertical = 4.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            if (title.isNotEmpty()) {
+                Text(
+                    title,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.graphicsLayer { alpha = 0.5f + 0.5f * presence },
+                )
+            }
+            if (!subtitle.isNullOrEmpty()) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.graphicsLayer { alpha = presence },
+                ) {
+                    Text(
+                        subtitle,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = Palette.SecondaryLabel,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    if (onTitleClick != null) {
+                        Icon(
+                            Icons.Rounded.KeyboardArrowDown, null,
+                            tint = Palette.SecondaryLabel,
+                            modifier = Modifier.padding(start = 2.dp).size(16.dp),
+                        )
+                    }
+                }
+            }
+        }
+        Row(
+            modifier = Modifier.align(Alignment.CenterEnd).graphicsLayer { alpha = presence },
+            verticalAlignment = Alignment.CenterVertically,
+            content = actions,
+        )
     }
 }
 
@@ -401,7 +433,9 @@ private fun StepHalf(icon: ImageVector, label: String, enabled: Boolean, onClick
 
 /**
  * An inset group, as iOS settings draws one: a caption above, a rounded card of rows,
- * an optional note below. The card is in the content, so it is a [card], not live glass.
+ * an optional note below. The card is in the content, so it is a [card], not live glass —
+ * but it takes the panel's generous corner and hairline edge, so solid and floating
+ * surfaces read as one family.
  */
 @Composable
 fun Section(
@@ -410,7 +444,7 @@ fun Section(
     footer: String? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Column(modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+    Column(modifier.fillMaxWidth().padding(horizontal = PanelInset)) {
         if (header != null) {
             Text(
                 header,
@@ -421,7 +455,10 @@ fun Section(
         } else {
             Spacer(Modifier.height(20.dp))
         }
-        Column(Modifier.fillMaxWidth().card(RoundedCornerShape(12.dp)), content = content)
+        Column(
+            Modifier.fillMaxWidth().card(SectionShape).border(1.dp, Palette.GlassEdge, SectionShape),
+            content = content,
+        )
         if (footer != null) {
             Text(
                 footer,
@@ -562,3 +599,6 @@ fun FieldRow(
         }
     }
 }
+
+/** A section card's corner: the panel's family, scaled down for a card that holds rows. */
+private val SectionShape = RoundedCornerShape(20.dp)

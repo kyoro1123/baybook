@@ -4,6 +4,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -84,9 +86,21 @@ fun Modifier.glass(state: HazeState?, shape: Shape): Modifier =
         else Modifier.background(Palette.GlassFallback)
     )
 
-/** A bar's glass: edge to edge, unclipped, with no corners to round. */
-fun Modifier.barGlass(state: HazeState?): Modifier =
-    if (state != null) hazeEffect(state, GlassStyle.Smoke) else background(Palette.GlassFallback)
+/**
+ * The panel: the one shape for anything that floats over the page — the top bar, the
+ * player, the translation, a notice, sheets and alerts. Inset from the screen's edges and
+ * rounded, so it reads as something resting on the page rather than a strip cut off it,
+ * and outlined by one even hairline so smoked glass keeps its edge against a dark page.
+ * No catch-light, no gradient on the edge.
+ */
+val PanelShape = RoundedCornerShape(28.dp)
+
+/** How far a panel stands off the screen's edges. */
+val PanelInset = 12.dp
+
+/** A floating panel of smoked glass; see [PanelShape]. */
+fun Modifier.panel(state: HazeState?, shape: Shape = PanelShape): Modifier =
+    glass(state, shape).border(1.dp, Palette.GlassEdge, shape)
 
 /** A hairline along the top or bottom edge, where a bar meets the page. */
 fun Modifier.edgeLine(top: Boolean): Modifier = drawWithContent {

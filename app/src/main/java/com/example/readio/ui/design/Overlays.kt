@@ -6,6 +6,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -34,6 +36,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -44,9 +47,10 @@ import kotlinx.coroutines.delay
 // ── Sheets ────────────────────────────────────────────────────────────────────
 
 /**
- * A sheet that rises over the screen. It lives in its own window, where nothing behind
- * it can be sampled for blur, so it is the deepest glass tone instead — near-opaque,
- * edged, with a grabber — and the dimmed screen behind does the rest.
+ * A sheet that rises over the screen as a floating [panel]: inset from the sides and
+ * bottom, rounded all round, one hairline edge — the same object as the reader's player,
+ * only taller. It lives in its own window, where nothing behind it can be sampled for
+ * blur, so it is solid instead — any see-through let the page's text ghost behind the list.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -56,37 +60,56 @@ fun GlassSheet(
     skipPartiallyExpanded: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    // Material's sheet is only the mechanism here — the scrim, the drag, the slide. Its
+    // own surface is left invisible and the panel is drawn inside it: a modifier on the
+    // sheet lands on its full-screen container, so an inset or outline put there would
+    // frame the whole screen rather than the sheet.
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = skipPartiallyExpanded),
-        containerColor = SheetFill,
+        containerColor = Color.Transparent,
         contentColor = Palette.Label,
         scrimColor = Color(0x8C000000),
-        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+        shape = RectangleShape,
         tonalElevation = 0.dp,
-        dragHandle = {
+        contentWindowInsets = { WindowInsets(0) },
+        dragHandle = null,
+    ) {
+        Column(
+            Modifier
+                .navigationBarsPadding()
+                .padding(horizontal = SheetInset)
+                .padding(bottom = SheetInset)
+                .fillMaxWidth()
+                .clip(PanelShape)
+                .background(SheetFill)
+                .border(1.dp, Palette.GlassEdge, PanelShape),
+        ) {
             Box(
                 Modifier
+                    .align(Alignment.CenterHorizontally)
                     .padding(top = 8.dp, bottom = 6.dp)
                     .width(36.dp)
                     .height(5.dp)
                     .clip(CircleShape)
                     .background(Palette.TertiaryLabel)
             )
-        },
-    ) {
-        if (title != null) {
-            Text(
-                title,
-                style = MaterialTheme.typography.titleLarge,
-                modifier = Modifier.padding(horizontal = 20.dp).padding(top = 4.dp, bottom = 10.dp),
-            )
+            if (title != null) {
+                Text(
+                    title,
+                    style = MaterialTheme.typography.titleLarge,
+                    modifier = Modifier.padding(horizontal = 20.dp).padding(top = 4.dp, bottom = 10.dp),
+                )
+            }
+            Column(Modifier.padding(bottom = 8.dp), content = content)
         }
-        Column(Modifier.navigationBarsPadding(), content = content)
     }
 }
 
-private val SheetFill = Color(0xF7141415)
+private val SheetFill = Color(0xFF1E1D1A)
+
+/** Tighter than [PanelInset]: a sheet is large, and a wide margin would only waste the screen. */
+private val SheetInset = 8.dp
 
 // ── Alerts ────────────────────────────────────────────────────────────────────
 
@@ -116,8 +139,9 @@ fun GlassAlert(
         Column(
             Modifier
                 .widthIn(min = 270.dp, max = 320.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .background(AlertFill),
+                .clip(PanelShape)
+                .background(AlertFill)
+                .border(1.dp, Palette.GlassEdge, PanelShape),
         ) {
             Column(
                 Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(top = 20.dp, bottom = 18.dp),
@@ -177,7 +201,7 @@ private fun Hairline() {
     Box(Modifier.fillMaxWidth().height(0.5.dp).background(Palette.Separator))
 }
 
-private val AlertFill = Color(0xF71E1E20)
+private val AlertFill = Color(0xFF282724)
 
 // ── Feedback ──────────────────────────────────────────────────────────────────
 
@@ -225,14 +249,16 @@ fun BoxScope.FeedbackOverlay(
         modifier = modifier
             .align(Alignment.BottomCenter)
             .then(if (bottomBar > 0.dp) Modifier.padding(bottom = bottomBar) else Modifier.navigationBarsPadding())
-            .padding(bottom = 12.dp, start = 16.dp, end = 16.dp),
+            .padding(bottom = 12.dp, start = PanelInset, end = PanelInset),
     ) {
         Row(
             Modifier
                 .widthIn(max = 360.dp)
-                .glass(LocalHazeState.current, RoundedCornerShape(12.dp))
-                .heightIn(min = 44.dp)
-                .padding(horizontal = 20.dp, vertical = 11.dp),
+                // Half a single line's height, so one line is a capsule and a wrapped
+                // notice keeps soft corners instead of turning into a lozenge.
+                .panel(LocalHazeState.current, RoundedCornerShape(24.dp))
+                .heightIn(min = 48.dp)
+                .padding(horizontal = 22.dp, vertical = 13.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
