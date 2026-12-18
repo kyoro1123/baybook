@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -77,6 +78,10 @@ fun GlassSheet(
     ) {
         Column(
             Modifier
+                // A tall sheet stops short of the status bar: the clock, signal and battery
+                // stay visible, and the panel keeps the same margin at the top as below.
+                .statusBarsPadding()
+                .padding(top = SheetInset)
                 .navigationBarsPadding()
                 .padding(horizontal = SheetInset)
                 .padding(bottom = SheetInset)

@@ -52,32 +52,49 @@ class ReaderMachineTest {
     }
 
     @Test
-    fun `releasing lands the new position and stays paused`() {
+    fun `releasing while listening goes on listening from the new place`() {
         val (state, commands) = playing
             .on(ReaderEvent.TouchDown).state
             .on(ReaderEvent.Scrolled(42)).state
             .on(ReaderEvent.TouchUp)
         assertEquals(42, state.sentence)
         assertFalse(state.scrubbing)
-        assertFalse(state.playing)
-        assertEquals(listOf(ReaderCommand.SeekTo(42), ReaderCommand.SaveProgress(42)), commands)
+        assertTrue("moving is not a request to stop", state.playing)
+        assertEquals(
+            listOf(ReaderCommand.SeekTo(42), ReaderCommand.SaveProgress(42), ReaderCommand.Play),
+            commands,
+        )
+    }
+
+    @Test
+    fun `a second finger neither pauses twice nor forgets to resume`() {
+        val down = playing.on(ReaderEvent.TouchDown).state
+        val (again, commands) = down.on(ReaderEvent.TouchDown)
+        assertTrue(commands.isEmpty())
+        assertTrue(again.on(ReaderEvent.TouchUp).state.playing)
+    }
+
+    @Test
+    fun `a stray release without a touch does nothing`() {
+        assertTrue(playing.on(ReaderEvent.TouchUp).commands.isEmpty())
     }
 
     @Test
     fun `scrubbing while already paused does not start playback`() {
-        val (state, _) = paused
+        val (state, commands) = paused
             .on(ReaderEvent.TouchDown).state
             .on(ReaderEvent.Scrolled(7)).state
             .on(ReaderEvent.TouchUp)
         assertFalse(state.playing)
         assertEquals(7, state.sentence)
+        assertFalse(ReaderCommand.Play in commands)
     }
 
     // ── Transport ─────────────────────────────────────────────────────────────
 
     @Test
     fun `play resumes from wherever the reader left the wheel`() {
-        val landed = playing
+        val landed = paused
             .on(ReaderEvent.TouchDown).state
             .on(ReaderEvent.Scrolled(55)).state
             .on(ReaderEvent.TouchUp).state
@@ -92,16 +109,6 @@ class ReaderMachineTest {
         assertFalse(state.playing)
         assertEquals(10, state.sentence)
         assertEquals(listOf(ReaderCommand.Pause), commands)
-    }
-
-    // ── Translation ───────────────────────────────────────────────────────────
-
-    @Test
-    fun `long press pauses and translates`() {
-        val (state, commands) = playing.on(ReaderEvent.LongPress(chunk = 3))
-        assertFalse(state.playing)
-        assertEquals(10, state.sentence)
-        assertEquals(listOf(ReaderCommand.Pause, ReaderCommand.Translate(3)), commands)
     }
 
     @Test
@@ -205,7 +212,6 @@ class ReaderMachineTest {
             ReaderEvent.TouchDown,
             ReaderEvent.TouchUp,
             ReaderEvent.PlayPause,
-            ReaderEvent.LongPress(0),
             ReaderEvent.ChapterEnded,
             ReaderEvent.PlayerToggled(true),
             ReaderEvent.SleepReached,

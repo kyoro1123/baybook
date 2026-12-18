@@ -48,7 +48,6 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.onClick
-import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextAlign
@@ -87,7 +86,8 @@ fun ChunkWheel(
     onTouchUp: () -> Unit,
     /** A tap at a character of a paragraph's text: chunk, then offset into it. */
     onTap: (Int, Int) -> Unit,
-    onLongPress: (Int) -> Unit,
+    /** Follow [chunk] without animating: something else is dragging the position fast. */
+    instant: Boolean = false,
     modifier: Modifier = Modifier,
     fontSize: TextUnit = 16.sp,
 ) {
@@ -171,7 +171,7 @@ fun ChunkWheel(
         // Only for playback. A finger's landing place is settled by the snap above,
         // which arrives at the same position by a nicer road; running this as well would
         // be a second opinion delivered a moment too late.
-        LaunchedEffect(chunk, withinChunk, dragging) {
+        LaunchedEffect(chunk, withinChunk, dragging, instant) {
             if (dragging || listState.isScrollInProgress) return@LaunchedEffect
             val drift = ((withinChunk - HOLD) / (1f - HOLD)).coerceIn(0f, 1f)
             // Twice: a paragraph that was off screen cannot be measured, so the first
@@ -192,7 +192,9 @@ fun ChunkWheel(
                 // A scroll offset of zero puts the paragraph's *top* on that middle, so
                 // it still has to come up by half its own height to sit centred on it.
                 val centring = height / 2 - middle
-                listState.animateScrollToItem(chunk, centring + (drift * height).roundToInt())
+                val offset = centring + (drift * height).roundToInt()
+                if (instant) listState.scrollToItem(chunk, offset)
+                else listState.animateScrollToItem(chunk, offset)
             }
         }
 
@@ -334,20 +336,18 @@ fun ChunkWheel(
                             // paragraph the moment it became the one being read.
                             modifier = Modifier
                                 .padding(horizontal = 32.dp)
-                                // A tap reads from the sentence under the finger; a long
-                                // press translates the paragraph. Inside the padding, so
-                                // a tap position is already in the text's own coordinates.
+                                // A tap reads from the sentence under the finger. Inside
+                                // the padding, so a tap position is already in the text's
+                                // own coordinates.
                                 .pointerInput(index) {
                                     detectTapGestures(
                                         onTap = { at ->
                                             layout.value?.let { onTap(index, it.getOffsetForPosition(at)) }
                                         },
-                                        onLongPress = { onLongPress(index) },
                                     )
                                 }
                                 .semantics {
                                     onClick("从这一段朗读") { onTap(index, 0); true }
-                                    onLongClick("翻译这一段") { onLongPress(index); true }
                                 },
                             onTextLayout = { layout.value = it },
                         )

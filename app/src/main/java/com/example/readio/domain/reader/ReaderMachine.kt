@@ -9,6 +9,11 @@ package com.example.readio.domain.reader
  * begins, touch ends) rather than on an inferred mode. That is what keeps the wheel
  * and the player from pushing each other around.
  *
+ * There are two places a finger can move the position — the text itself and the
+ * progress bar under it — and one rule for both: while the finger is down the voice
+ * holds its breath, and when it lifts the voice carries on from wherever the finger
+ * left the page, if it was speaking before. Moving is never also a request to stop.
+ *
  * Being a plain function, every transition is testable on the JVM, including the ones
  * that are awkward to reach by hand on a device.
  */
@@ -16,8 +21,10 @@ data class ReaderState(
     /** Sentence index. The only notion of position in the system. */
     val sentence: Int = 0,
     val playing: Boolean = false,
-    /** True only while a finger is on the wheel. */
+    /** True only while a finger is on the wheel or the progress bar. */
     val scrubbing: Boolean = false,
+    /** Whether the voice was speaking when the finger came down, and so goes on when it lifts. */
+    val resume: Boolean = false,
 )
 
 sealed interface ReaderEvent {
@@ -35,7 +42,6 @@ sealed interface ReaderEvent {
     data class Tap(val sentence: Int) : ReaderEvent
 
     data object PlayPause : ReaderEvent
-    data class LongPress(val chunk: Int) : ReaderEvent
     data object ChapterEnded : ReaderEvent
 
     /**
@@ -57,7 +63,6 @@ sealed interface ReaderCommand {
     data object Pause : ReaderCommand
     /** Make the player be at this sentence, synthesising from there if necessary. */
     data class SeekTo(val sentence: Int) : ReaderCommand
-    data class Translate(val chunk: Int) : ReaderCommand
     data class SaveProgress(val sentence: Int) : ReaderCommand
     data object NextChapter : ReaderCommand
 }
@@ -76,17 +81,22 @@ fun ReaderState.on(event: ReaderEvent): Transition = when (event) {
         else -> Transition(copy(sentence = event.sentence), listOf(ReaderCommand.SaveProgress(event.sentence)))
     }
 
-    // Reaching for the wheel is itself a request to stop and look.
+    // The voice pauses under a moving finger rather than reading a place that is no
+    // longer on screen, and remembers whether to go on.
     ReaderEvent.TouchDown ->
-        Transition(copy(scrubbing = true, playing = false), listOf(ReaderCommand.Pause))
+        if (scrubbing) Transition(this)
+        else Transition(copy(scrubbing = true, playing = false, resume = playing), listOf(ReaderCommand.Pause))
 
     is ReaderEvent.Scrolled ->
         if (scrubbing) Transition(copy(sentence = event.sentence)) else Transition(this)
 
-    ReaderEvent.TouchUp -> Transition(
-        copy(scrubbing = false),
-        listOf(ReaderCommand.SeekTo(sentence), ReaderCommand.SaveProgress(sentence)),
-    )
+    ReaderEvent.TouchUp ->
+        if (!scrubbing) Transition(this)
+        else Transition(
+            copy(scrubbing = false, playing = resume, resume = false),
+            listOf(ReaderCommand.SeekTo(sentence), ReaderCommand.SaveProgress(sentence)) +
+                if (resume) listOf(ReaderCommand.Play) else emptyList(),
+        )
 
     // A button may move the position, but never out from under a finger, and never
     // changes whether audio is running: ⏮ while listening keeps listening.
@@ -117,13 +127,6 @@ fun ReaderState.on(event: ReaderEvent): Transition = when (event) {
             // Seek first: after scrubbing the player sits wherever it was paused.
             Transition(copy(playing = true), listOf(ReaderCommand.SeekTo(sentence), ReaderCommand.Play))
         }
-
-    // Translation costs a network round trip, so stopping is part of the gesture
-    // rather than a side effect of it.
-    is ReaderEvent.LongPress -> Transition(
-        copy(playing = false),
-        listOf(ReaderCommand.Pause, ReaderCommand.Translate(event.chunk)),
-    )
 
     ReaderEvent.ChapterEnded -> Transition(copy(playing = false), listOf(ReaderCommand.NextChapter))
 

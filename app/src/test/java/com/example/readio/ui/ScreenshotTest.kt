@@ -92,7 +92,7 @@ class ScreenshotTest {
             ReaderFixture.copy(
                 translation = TranslationState(
                     source = "…",
-                    translated = "It was the best of times, it was the worst of times; the age of wisdom and the age of foolishness alike.",
+                    translated = "It was the best of times, it was the worst of times; it was the age of wisdom, it was the age of foolishness; it was the epoch of belief, it was the epoch of incredulity; it was the season of Light, it was the season of Darkness; it was the spring of hope, it was the winter of despair.",
                     loading = false,
                 ),
             )
@@ -124,7 +124,13 @@ class ScreenshotTest {
 
     @Test
     fun components() = shoot("components") {
-        GlassScaffold(topBar = { GlassTopBar(title = "组件", subtitle = "样张", navigation = { BackButton {} }) }) { padding ->
+        GlassScaffold(topBar = {
+            Column {
+                GlassTopBar(title = "组件", subtitle = "样张", navigation = { BackButton {} })
+                // Listening: the bar drawn in to the title alone.
+                GlassTopBar(title = "魍魉之匣", subtitle = "第一章 · 8/163", navigation = { BackButton {} }, quiet = true)
+            }
+        }) { padding ->
             Column(Modifier.padding(padding)) {
                 Section(header = "分段控件") {
                     SegmentedControl(listOf("中文", "English"), 0, {}, Modifier.padding(12.dp))
@@ -149,9 +155,9 @@ class ScreenshotTest {
         ReaderContent(
             state = state, feedback = feedback, fontSize = 17, rate = 1.5f,
             onBack = {}, onChapters = {}, onTypography = {}, onPlayback = {}, onModels = {},
-            onPlayPause = {}, onTapText = { _, _ -> },
-            onTouchDown = {}, onScrolledToChunk = {}, onTouchUp = {}, onLongPressChunk = {},
-            onDismissTranslation = {}, onDismissFeedback = {},
+            onPlayPause = {}, onToggleTranslation = {}, onTapText = { _, _ -> },
+            onTouchDown = {}, onScrolledToChunk = {}, onScrub = {}, onTouchUp = {},
+            onDismissFeedback = {},
         )
     }
 

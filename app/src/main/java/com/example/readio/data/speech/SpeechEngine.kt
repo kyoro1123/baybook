@@ -53,7 +53,7 @@ class SpeechEngine @Inject constructor(
         sink: PcmSink,
     ): Boolean {
         val h = open()
-        val status = NativeTts.synthesize(h, text, speaker.id, language.modelName, seed, stream, sink)
+        val status = NativeTts.synthesize(h, text, speaker.id, language.modelName, seed, stream, maxFrames(text), sink)
         return when (status) {
             NativeTts.STATUS_OK -> true
             NativeTts.STATUS_CANCELLED -> false
@@ -117,11 +117,11 @@ class SpeechEngine @Inject constructor(
         try {
             // Untimed first: the GPU compiles its shaders on its first run, and timing that
             // once-only cost made the GPU look slower than the CPU and lose every time.
-            if (NativeTts.synthesize(h, WARM_UP, Speaker.SERENA.id, Language.ZH.modelName, PROBE_SEED, false) { _, _ -> true }
+            if (NativeTts.synthesize(h, WARM_UP, Speaker.SERENA.id, Language.ZH.modelName, PROBE_SEED, false, maxFrames(WARM_UP)) { _, _ -> true }
                 != NativeTts.STATUS_OK) return null
             val out = ByteArrayOutputStream()
             val started = SystemClock.elapsedRealtime()
-            val status = NativeTts.synthesize(h, PROBE, Speaker.SERENA.id, Language.ZH.modelName, PROBE_SEED, false) { pcm, n ->
+            val status = NativeTts.synthesize(h, PROBE, Speaker.SERENA.id, Language.ZH.modelName, PROBE_SEED, false, maxFrames(PROBE)) { pcm, n ->
                 for (i in 0 until n) { out.write(pcm[i].toInt() and 0xff); out.write(pcm[i].toInt() shr 8 and 0xff) }
                 true
             }

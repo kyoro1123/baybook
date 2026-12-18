@@ -57,6 +57,15 @@ class SpeechTextTest {
     }
 
     @Test
+    fun `a runaway is cut to seconds, ordinary speech is never cut`() {
+        // "（1779）" once ran to 40 s; one frame is 80 ms.
+        assertTrue(maxFrames("（1779）") * 0.08 < 5)
+        // A full piece read slowly, at about three characters a second, still fits.
+        val piece = "这".repeat(80)
+        assertTrue(maxFrames(piece) * 0.08 > 80 / 3.0)
+    }
+
+    @Test
     fun `cleaning drops what only the eye reads`() {
         assertEquals("他说你好。", cleanForTts("他说：“你好。”".replace("：", "")))
         assertEquals("见网站。", cleanForTts("见 https://example.com/x?y=1 网站。"))

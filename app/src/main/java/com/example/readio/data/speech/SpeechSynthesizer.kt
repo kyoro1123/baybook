@@ -29,7 +29,7 @@ import kotlin.concurrent.withLock
  *  - A finished sentence goes into the cache, so the next time it is a file.
  *
  * One worker thread, because the native engine is single-threaded and the CPU has
- * nothing to spare for a second one. It yields to translation between sentences
+ * nothing to spare for a second one. It yields to translation between pieces
  * ([InferenceGate]) and gives the model's memory back after a while with nothing to do.
  */
 @Singleton
@@ -102,7 +102,6 @@ class SpeechSynthesizer @Inject constructor(
                 val key = queue.keys.last()
                 queue.remove(key)!!.also { running = it }
             }
-            gate.awaitIdle()
             make(next)
             lock.withLock { running = null }
         }
@@ -121,9 +120,11 @@ class SpeechSynthesizer @Inject constructor(
             var complete = true
             for (piece in speechPieces(request.text)) {
                 val streaming = listenerWaiting
-                val done = engine.synthesize(piece, request.speaker, request.language, request.seed, streaming) { pcm, n ->
-                    stream.append(pcm, n)
-                    true
+                val done = gate.speaking {
+                    engine.synthesize(piece, request.speaker, request.language, request.seed, streaming) { pcm, n ->
+                        stream.append(pcm, n)
+                        true
+                    }
                 }
                 if (!done) {
                     complete = false

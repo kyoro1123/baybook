@@ -40,7 +40,7 @@ data class SpeechRequest(
         const val SCHEME = "speech"
 
         /** Bumped whenever the model files or synthesis settings change, which retires the cache. */
-        const val ENGINE_VERSION = 1
+        const val ENGINE_VERSION = 2
 
         fun fromUri(uri: String): SpeechRequest? {
             if (!uri.startsWith("$SCHEME://")) return null
@@ -126,6 +126,13 @@ internal fun units(text: String): Int {
     }
     return cjk + words * 4
 }
+
+/**
+ * The longest a piece may sound, in the model's 80 ms frames. Ordinary speech uses about
+ * three frames per Chinese character; twice that and a margin is still well short of
+ * what a runaway produces, and a runaway is cut to a few seconds instead of a minute.
+ */
+internal fun maxFrames(text: String): Int = 30 + 6 * units(text)
 
 private const val MAX_PIECE_UNITS = 80
 private val CLAUSE_BREAKS = setOf('，', '；', '：', ',', ';', ':')

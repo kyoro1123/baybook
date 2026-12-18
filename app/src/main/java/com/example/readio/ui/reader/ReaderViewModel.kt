@@ -29,6 +29,7 @@ import com.example.readio.ui.common.persist
 import com.example.readio.ui.error.describe
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -142,8 +143,14 @@ class ReaderViewModel @Inject constructor(
 
     private var book: EpubBook? = null
     private var voice: VoiceSpec? = null
-    private var translateJob: Job? = null
     private var sleepJob: Job? = null
+    private var translateJob: Job? = null
+    /**
+     * The paragraph the translate button is about: set when it is first pressed, kept
+     * while the card is put away and brought back, forgotten when the reader goes
+     * somewhere else. The voice moving on does not move it.
+     */
+    private var translating: Pair<String, Int>? = null
 
     /**
   * Null until the media session answers, and null for good if it never does.
@@ -240,7 +247,11 @@ class ReaderViewModel @Inject constructor(
 
     // ── Events in ─────────────────────────────────────────────────────────────
 
-    fun onTouchDown() = send(ReaderEvent.TouchDown)
+    // Going somewhere else yourself puts the translation away; the voice moving on does not.
+    fun onTouchDown() {
+        forgetTranslation()
+        send(ReaderEvent.TouchDown)
+    }
     fun onTouchUp() = send(ReaderEvent.TouchUp)
     fun onPlayPause() = send(ReaderEvent.PlayPause)
 
@@ -249,7 +260,16 @@ class ReaderViewModel @Inject constructor(
         send(ReaderEvent.Scrolled(grouping.firstSentenceOf(chunk)))
     }
 
-    fun onLongPressChunk(chunk: Int) = send(ReaderEvent.LongPress(chunk))
+    /**
+     * The progress bar, dragged: a fraction of the chapter, between a [onTouchDown] and an
+     * [onTouchUp] exactly as on the wheel — the bar is a second handle on the same
+     * position, not a second position.
+     */
+    fun onScrub(fraction: Float) {
+        val total = _uiState.value.chapter?.text?.sentenceCount ?: return
+        if (total == 0) return
+        send(ReaderEvent.Scrolled(Math.round(fraction.coerceIn(0f, 1f) * (total - 1))))
+    }
 
     /**
      * A tap on the page: read from the sentence under the finger. Without a voice the
@@ -258,6 +278,7 @@ class ReaderViewModel @Inject constructor(
     fun onTapText(chunk: Int, offset: Int) {
         val grouping = _uiState.value.chapter?.grouping ?: return
         val sentence = grouping.sentenceAt(chunk, offset)
+        forgetTranslation()
         send(if (_uiState.value.needsVoice) ReaderEvent.Jump(sentence) else ReaderEvent.Tap(sentence))
     }
 
@@ -279,6 +300,7 @@ class ReaderViewModel @Inject constructor(
      * glancing at an earlier one and coming back loses nothing.
      */
     fun openChapter(chapterId: String) {
+        forgetTranslation()
         val playing = _uiState.value.reader.playing
         viewModelScope.launch { loadChapter(chapterId, autoPlay = playing) }
     }
@@ -303,9 +325,25 @@ class ReaderViewModel @Inject constructor(
         }
     }
 
+    /**
+     * The translate button: the paragraph's translation, shown or put away. Checking a
+     * detail means flipping between the two, so it keeps coming back to the same
+     * paragraph even after the voice has moved on; a different one only after the reader
+     * has gone somewhere else.
+     */
+    fun toggleTranslation() {
+        if (_uiState.value.translation != null) dismissTranslation() else showTranslation()
+    }
+
+    private fun forgetTranslation() {
+        translating = null
+        dismissTranslation()
+    }
+
     /** Putting the card away also stops the model, if it was still working on it. */
-    fun dismissTranslation() {
+    private fun dismissTranslation() {
         translateJob?.cancel()
+        translateJob = null
         _uiState.update { it.copy(translation = null) }
     }
     fun dismissError() = _uiState.update { it.copy(error = null) }
@@ -346,7 +384,6 @@ class ReaderViewModel @Inject constructor(
         ReaderCommand.Play -> if (_uiState.value.needsVoice) Unit else player.play()
         ReaderCommand.Pause -> player.pause()
         is ReaderCommand.SeekTo -> player.seekToSentence(command.sentence)
-        is ReaderCommand.Translate -> translate(command.chunk)
         is ReaderCommand.SaveProgress -> saveProgress(command.sentence)
         ReaderCommand.NextChapter -> advance()
     }
@@ -372,7 +409,7 @@ class ReaderViewModel @Inject constructor(
         at: Int? = null,
     ) {
         playback?.stop()
-        _uiState.update { it.copy(isLoading = true, error = null, translation = null, waiting = false) }
+        _uiState.update { it.copy(isLoading = true, error = null, waiting = false) }
 
         val chunkSize = ReadingPreferences().chunkSize
         runCatching { epubRepository.loadChapter(bookId, chapterId, chunkSize) }
@@ -429,29 +466,27 @@ class ReaderViewModel @Inject constructor(
 
     // ── Translation ───────────────────────────────────────────────────────────
 
-    private fun translate(chunk: Int) {
-        val chapter = _uiState.value.chapter ?: return
-        val range = chapter.grouping.sentenceRange(chunk)
-        val text = chapter.text.span(range.first, range.last + 1).trim()
-        if (text.isBlank()) return
-
-        if (_uiState.value.translation?.source == text) {
-            _uiState.update { it.copy(translation = null) }
-            return
-        }
-
-        translateJob?.cancel()
+    private fun showTranslation() {
+        val state = _uiState.value
+        val chapter = state.chapter ?: return
+        val chunk = translating?.takeIf { it.first == chapter.id }?.second ?: state.chunk
+        translating = chapter.id to chunk
+        val text = paragraph(chapter, chunk) ?: return
         _uiState.update { it.copy(translation = TranslationState(source = text)) }
         translateJob = viewModelScope.launch {
-            val from = book?.language ?: return@launch
-            // The paragraph before, as background: names come out the same way twice.
-            val previous = if (chunk > 0) chapter.grouping.chunkText(chunk - 1) else null
-            val outcome = runCatching { translator.translate(text, previous, from, from.translateTo) }
-            _uiState.update { state ->
-                // A newer long press may have landed while this one was in flight.
-                if (state.translation?.source != text) return@update state
-                state.copy(
-                    translation = state.translation.copy(
+            val outcome = try {
+                Result.success(translate(chapter, chunk, text))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Result.failure(e)
+            }
+            _uiState.update { current ->
+                // Put away, or replaced, while the model was working.
+                if (current.translation?.source != text) return@update current
+                current.copy(
+                    translation = TranslationState(
+                        source = text,
                         translated = outcome.getOrNull(),
                         loading = false,
                         failure = outcome.exceptionOrNull()?.describe(),
@@ -459,6 +494,18 @@ class ReaderViewModel @Inject constructor(
                 )
             }
         }
+    }
+
+    private fun paragraph(chapter: Chapter, chunk: Int): String? {
+        val range = chapter.grouping.sentenceRange(chunk)
+        return chapter.text.span(range.first, range.last + 1).trim().takeIf { it.isNotBlank() }
+    }
+
+    /** The paragraph before rides along as background: names come out the same way twice. */
+    private suspend fun translate(chapter: Chapter, chunk: Int, text: String): String {
+        val from = book?.language ?: throw IllegalStateException("no book")
+        val previous = if (chunk > 0) chapter.grouping.chunkText(chunk - 1) else null
+        return translator.translate(text, previous, from, from.translateTo)
     }
 
     // ── Plumbing ──────────────────────────────────────────────────────────────

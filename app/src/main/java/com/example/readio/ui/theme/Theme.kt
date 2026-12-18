@@ -44,6 +44,16 @@ object Palette {
 
     /** The one accent. Interactive things only — never decoration. */
     val Accent = Color(0xFFE5A55D)
+    /**
+     * The translation card, and nothing else: the one light surface in the app. Dark glass
+     * over dark text read as more of the same page; the reverse of the page's own colours
+     * says at a glance "this is not the book". Same pair of tones, so it stays warm and
+     * no brighter than the text itself.
+     */
+    val Paper = Color(0xFFD9D4CB)
+    val OnPaper = Color(0xFF1C1A17)
+    val OnPaperSecondary = Color(0x991C1A17)
+    val OnPaperError = Color(0xFFA3271F)
     /** Text and glyphs on a filled accent: amber is light, so it carries dark type. */
     val OnAccent = Color(0xFF1A1206)
     val Destructive = Color(0xFFFF6961)

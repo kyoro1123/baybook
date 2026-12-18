@@ -33,6 +33,8 @@ internal object NativeTts {
         language: String,
         seed: Long,
         stream: Boolean,
+        /** The most audio frames (80 ms each) the text may become. */
+        maxFrames: Int,
         sink: PcmSink,
     ): Int
 

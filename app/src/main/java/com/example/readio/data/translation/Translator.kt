@@ -11,8 +11,8 @@ import com.example.readio.domain.error.Codes
 import com.example.readio.domain.error.ReadioException
 import com.example.readio.domain.model.Language
 import dagger.hilt.android.qualifiers.ApplicationContext
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
@@ -47,9 +47,16 @@ internal object NativeMt {
 /**
  * A paragraph in one language, out in the other, on the phone, with Hy-MT.
  *
- * The model is 1.35 GB, so it is loaded on the first long press and let go after
- * [IDLE_UNLOAD_MS] without one. Results are kept on disk: long-pressing the same
- * paragraph again — dismiss, then want it back — costs nothing.
+ * The model is 1.35 GB, so it is loaded on first use and let go after [IDLE_UNLOAD_MS]
+ * of nothing to do. Results are kept on disk, so a paragraph is only ever translated once.
+ *
+ * Never at the same time as speech. Both engines keep their worker threads spinning on
+ * the big cores, and run side by side each slows the other several times over (measured:
+ * a paragraph in 74 s instead of 8, the voice at a fifth of real time). So a translation
+ * takes the whole CPU for its few seconds and speech steps aside between sentences.
+ *
+ * A paragraph asked for twice while it is being made — worked on ahead, then reached by
+ * the voice — is made once: the second asker joins the work in progress.
  */
 @Singleton
 class Translator @Inject constructor(
@@ -60,9 +67,21 @@ class Translator @Inject constructor(
     private val cacheDir = File(context.filesDir, "translations")
     private val dispatcher = Executors.newSingleThreadExecutor { Thread(it, "translate") }.asCoroutineDispatcher()
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
+    /** The model's own thread: it blocks for seconds at a time, and the bookkeeping above must not wait on it. */
+    private val engine = Executors.newSingleThreadExecutor { Thread(it, "translate-model") }.asCoroutineDispatcher()
     private val mutex = Mutex()
     private var handle = 0L
     private var unload: Job? = null
+
+    /** One paragraph's translation, shared by everyone who asks for it while it runs. Guarded by [inFlight]. */
+    private class Work {
+        lateinit var result: Deferred<String?>
+        var waiters = 0
+        /** The native handle while it is the one generating, so it can be stopped. */
+        var running = 0L
+    }
+
+    private val inFlight = HashMap<String, Work>()
 
     /**
      * [previous] is the paragraph before this one, given to the model as background so
@@ -73,33 +92,54 @@ class Translator @Inject constructor(
         val cached = cacheFile(message)
         withContext(dispatcher) { cached.takeIf { it.exists() }?.readText() }?.let { return it }
 
-        return mutex.withLock {
-            unload?.cancel()
-            val h = withContext(dispatcher) { open() }
-            val maxTokens = (text.length * 3 + 64).coerceAtMost(1536)
-            val work = scope.async {
-                val started = SystemClock.elapsedRealtime()
-                NativeMt.generate(h, message, maxTokens, text.hashCode()).also {
-                    Log.i(TAG, "translated ${text.length} chars in ${SystemClock.elapsedRealtime() - started} ms")
-                }
-            }
-            val result = try {
-                gate.translating { work.await() }
-            } catch (e: CancellationException) {
-                // The reader let go of the paragraph; stop the model rather than finish it.
-                NativeMt.cancel(h)
-                throw e
-            } finally {
-                scheduleUnload()
-            }
-            val clean = result?.trim()?.takeIf { it.isNotEmpty() }
-                ?: throw ReadioException(Codes.TRN_FAILED, "empty result")
-            withContext(dispatcher) {
-                cacheDir.mkdirs()
-                cached.writeText(clean)
-            }
-            clean
+        val work = synchronized(inFlight) {
+            inFlight.getOrPut(message) {
+                Work().also { w -> w.result = scope.async { generate(w, message, text, cached) } }
+            }.also { it.waiters++ }
         }
+        try {
+            return work.result.await() ?: throw ReadioException(Codes.TRN_FAILED, "empty result")
+        } finally {
+            release(work)
+        }
+    }
+
+    private fun release(work: Work) = synchronized(inFlight) {
+        work.waiters--
+        if (work.waiters > 0 || work.result.isCompleted) return@synchronized
+        // Nobody wants it any more — but the reader who let go of the next paragraph
+        // usually asks for it again a moment later, when the voice arrives. Stop only
+        // if that does not happen.
+        scope.launch {
+            delay(ABANDON_GRACE_MS)
+            synchronized(inFlight) {
+                if (work.waiters > 0) return@synchronized
+                if (work.running != 0L) NativeMt.cancel(work.running)
+                work.result.cancel()
+            }
+        }
+    }
+
+    private suspend fun generate(work: Work, message: String, text: String, cached: File): String? = try {
+        mutex.withLock {
+            unload?.cancel()
+            val h = withContext(engine) { open() }
+            synchronized(inFlight) { work.running = h }
+            val maxTokens = (text.length * 3 + 64).coerceAtMost(1536)
+            val started = SystemClock.elapsedRealtime()
+            val result = gate.translating {
+                withContext(engine) { NativeMt.generate(h, message, maxTokens, text.hashCode()) }
+            }
+            synchronized(inFlight) { work.running = 0L }
+            Log.i(TAG, "translated ${text.length} chars in ${SystemClock.elapsedRealtime() - started} ms")
+            scheduleUnload()
+            result?.trim()?.takeIf { it.isNotEmpty() }?.also {
+                cacheDir.mkdirs()
+                cached.writeText(it)
+            }
+        }
+    } finally {
+        synchronized(inFlight) { inFlight.remove(message) }
     }
 
     private fun open(): Long {
@@ -133,6 +173,7 @@ class Translator @Inject constructor(
         const val TAG = "Translator"
         const val IDLE_UNLOAD_MS = 120_000L
         const val MODEL_VERSION = 1
+        const val ABANDON_GRACE_MS = 1_000L
     }
 }
 

@@ -63,13 +63,14 @@ class PlaybackService : MediaSessionService() {
                     .build()
             )
             .build()
-        // Tell the synthesizer whether anyone is listening to silence right now: that
+        // Tell the synthesizer whether anyone is waiting on silence right now: that
         // decides between streaming a sentence (first sound sooner) and making it whole
-        // (faster overall).
+        // (faster overall). Buffering counts even while paused: a jump made while paused
+        // is followed by play a moment later, and a long sentence begun whole then kept
+        // the reader waiting fifteen seconds for it.
         player.addListener(object : Player.Listener {
             override fun onEvents(player: Player, events: Player.Events) {
-                synthesizer.listenerWaiting =
-                    player.playWhenReady && player.playbackState == Player.STATE_BUFFERING
+                synthesizer.listenerWaiting = player.playbackState == Player.STATE_BUFFERING
             }
         })
         // Come back to the app that is already open, rather than starting a second
@@ -87,7 +88,7 @@ class PlaybackService : MediaSessionService() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
         setMediaNotificationProvider(ThrottledNotificationProvider(DefaultMediaNotificationProvider(this)))
-        mediaSession = MediaSession.Builder(this, ParagraphSkipping(player))
+        mediaSession = MediaSession.Builder(this, ParagraphSkipping(player, synthesizer))
             .setSessionActivity(activityIntent)
             .build()
     }
@@ -113,7 +114,15 @@ class PlaybackService : MediaSessionService() {
  * time, which nobody can aim with. The paragraph index rides on each item's extras.
  */
 @UnstableApi
-private class ParagraphSkipping(player: Player) : ForwardingPlayer(player) {
+private class ParagraphSkipping(player: Player, private val synthesizer: SpeechSynthesizer) : ForwardingPlayer(player) {
+
+    // A jump means someone is about to wait for the new place. Said here, before the
+    // player starts loading it, because the buffering event that also says so arrives
+    // after the first sentence has already been started whole.
+    override fun seekTo(mediaItemIndex: Int, positionMs: Long) {
+        synthesizer.listenerWaiting = true
+        super.seekTo(mediaItemIndex, positionMs)
+    }
 
     override fun seekToNext() = jump(+1)
     override fun seekToNextMediaItem() = jump(+1)

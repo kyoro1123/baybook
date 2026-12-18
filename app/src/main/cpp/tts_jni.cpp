@@ -133,7 +133,7 @@ Java_com_example_readio_data_speech_NativeTts_init(
 extern "C" JNIEXPORT jint JNICALL
 Java_com_example_readio_data_speech_NativeTts_synthesize(
         JNIEnv * env, jobject, jlong handle, jstring text, jstring speaker, jstring language,
-        jlong seed, jboolean stream, jobject sink) {
+        jlong seed, jboolean stream, jint max_frames, jobject sink) {
     auto * engine = reinterpret_cast<Engine *>(handle);
     if (!engine) return QT_STATUS_INVALID_PARAMS;
     engine->cancelled.store(false);
@@ -150,6 +150,9 @@ Java_com_example_readio_data_speech_NativeTts_synthesize(
     p.speaker            = speaker_s.c_str();
     p.lang               = lang_s.c_str();
     p.seed               = seed;
+    // The model now and then fails to find its end-of-speech and keeps going: forty
+    // seconds of noise for "（1779）". The cap comes from the text's length.
+    if (max_frames > 0) p.max_new_tokens = max_frames;
     p.cancel             = on_cancel;
     p.cancel_user_data   = &call;
     // Streaming gets the first sound out in about 0.3 s but decodes in small chunks,

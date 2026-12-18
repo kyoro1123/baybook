@@ -1,6 +1,11 @@
 package com.example.readio.ui.design
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -44,6 +49,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -55,6 +61,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -82,8 +90,10 @@ import com.example.readio.ui.theme.Palette
  * [onTitleClick] makes the title a control — in the reader it is the way to the chapter
  * list, since "where am I" and "go somewhere else" are the same question.
  *
- * [quiet] lets the bar step back while the reader is listening: the glass and buttons
- * fade, the title dims, and the first touch anywhere on it ([onWake]) brings it back
+ * [quiet] lets the bar step back while the reader is listening. A titled bar draws in
+ * to a short pill around the title alone: fading the glass away left the title bare
+ * over the scrolling page, two lines of text printed on top of each other. The buttons
+ * and the subtitle go; the first touch on what is left ([onWake]) brings them back
  * rather than landing on a button nobody could see.
  */
 @Composable
@@ -136,26 +146,39 @@ fun GlassTopBar(
                     )
                 }
             }
+            if (quiet) WakeArea(Modifier.matchParentSize(), onWake)
         } else {
-            Box(Modifier.fillMaxWidth().height(56.dp)) {
-                Box(
-                    Modifier
-                        .matchParentSize()
-                        .graphicsLayer { alpha = presence }
-                        .panel(LocalHazeState.current),
-                )
-                BarContent(title, subtitle, navigation, onTitleClick, presence, actions)
+            var barWidth by remember { mutableIntStateOf(0) }
+            var titleWidth by remember { mutableIntStateOf(0) }
+            // How far each side of the glass draws in: all the way to the title's own
+            // width plus a margin when quiet, nothing when awake.
+            val inset = with(LocalDensity.current) {
+                val pill = titleWidth + (PillMargin * 2).roundToPx()
+                (((barWidth - pill) / 2).coerceAtLeast(0) * (1f - presence)).toDp()
             }
-        }
-        if (quiet) {
-            Box(
-                Modifier
+            Box(Modifier.fillMaxWidth().height(56.dp).onSizeChanged { barWidth = it.width }) {
+                val glass = Modifier
                     .matchParentSize()
-                    .clickable(interactionSource = null, indication = null, onClickLabel = "显示工具栏", onClick = onWake),
-            )
+                    .padding(horizontal = inset, vertical = PillShrink * (1f - presence))
+                Box(glass.panel(LocalHazeState.current))
+                BarContent(title, subtitle, navigation, onTitleClick, presence, quiet, { titleWidth = it }, actions)
+                if (quiet) WakeArea(glass, onWake)
+            }
         }
     }
 }
+
+/** While the bar is quiet, a touch on it only wakes it: its buttons are not there to press. */
+@Composable
+private fun WakeArea(modifier: Modifier, onWake: () -> Unit) {
+    Box(modifier.clickable(interactionSource = null, indication = null, onClickLabel = "显示工具栏", onClick = onWake))
+}
+
+/** Room either side of the title in the quiet pill. */
+private val PillMargin = 20.dp
+
+/** How much shorter the quiet pill is at top and bottom: 56dp becomes 40dp. */
+private val PillShrink = 8.dp
 
 /** A standalone control's panel: just larger than its 44dp button, so the whole disc is the button. */
 private val SmallPanel = 48.dp
@@ -167,6 +190,8 @@ private fun BarContent(
     navigation: (@Composable () -> Unit)?,
     onTitleClick: (() -> Unit)?,
     presence: Float,
+    quiet: Boolean,
+    onTitleWidth: (Int) -> Unit,
     actions: (@Composable RowScope.() -> Unit)?,
 ) {
     Box(Modifier.fillMaxSize().padding(horizontal = 4.dp)) {
@@ -191,16 +216,21 @@ private fun BarContent(
                     style = MaterialTheme.typography.titleMedium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.graphicsLayer { alpha = 0.5f + 0.5f * presence },
+                    modifier = Modifier
+                        .onSizeChanged { onTitleWidth(it.width) }
+                        .graphicsLayer { alpha = 0.75f + 0.25f * presence },
                 )
             }
-            if (!subtitle.isNullOrEmpty()) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.graphicsLayer { alpha = presence },
-                ) {
+            // Folds away rather than only fading, so the title settles into the middle of
+            // the shorter pill.
+            AnimatedVisibility(
+                visible = !subtitle.isNullOrEmpty() && !quiet,
+                enter = fadeIn(tween(200)) + expandVertically(tween(200)),
+                exit = fadeOut(tween(400)) + shrinkVertically(tween(400)),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        subtitle,
+                        subtitle.orEmpty(),
                         style = MaterialTheme.typography.labelMedium,
                         color = Palette.SecondaryLabel,
                         maxLines = 1,
