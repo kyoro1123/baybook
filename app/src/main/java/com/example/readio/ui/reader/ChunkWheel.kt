@@ -58,7 +58,7 @@ import androidx.compose.ui.unit.TextUnit
 
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.platform.LocalDensity
 import kotlin.math.abs
 
@@ -93,9 +93,8 @@ fun ChunkWheel(
     /** The glide is over or was overtaken. */
     afterGlide: () -> Unit = {},
     modifier: Modifier = Modifier,
-    fontSize: TextUnit = 16.sp,
-    /** The face the book is set in; the UI's own when null. */
-    fontFamily: FontFamily? = null,
+    /** How the book's text is set: see [proseStyle]. */
+    textStyle: TextStyle,
 ) {
     if (chunkCount == 0) return
 
@@ -336,17 +335,7 @@ fun ChunkWheel(
                             // shove everything below it about. The emphasis comes from
                             // the scale in the draw layer, which changes nothing about
                             // layout.
-                            style = MaterialTheme.typography.bodyLarge.copy(
-                                fontSize = fontSize,
-                                lineHeight = fontSize * LINE_HEIGHT,
-                                // The UI styles carry the tight tracking Apple gives its
-                                // own face at small sizes. Prose at reading size wants
-                                // none: Chinese is set solid by convention (the square
-                                // already holds its own space), and squeezed Latin tires
-                                // the eye over a chapter.
-                                letterSpacing = 0.sp,
-                                fontFamily = fontFamily ?: MaterialTheme.typography.bodyLarge.fontFamily,
-                            ),
+                            style = textStyle,
                             color = paragraph,
                             // One alignment for every line in the column. Centring
                             // reads well for a lyric, which is one line long; a
@@ -416,9 +405,6 @@ private val EdgeMask = Brush.verticalGradient(
     0.95f to Color.Black,
     1.00f to Color.Transparent,
 )
-
-/** Fixed rather than adjustable: one slider fewer, and 1.6 reads well at every size. */
-private const val LINE_HEIGHT = 1.6f
 
 /**
  * SEGMENT_TICK is the picker detent, but it only exists from Android 14. The check used

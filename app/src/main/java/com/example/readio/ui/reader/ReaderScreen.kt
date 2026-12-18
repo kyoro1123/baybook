@@ -71,8 +71,8 @@ import com.example.readio.ui.design.Feedback
 import com.example.readio.ui.design.FeedbackOverlay
 import com.example.readio.ui.design.FeedbackTone
 import com.example.readio.ui.design.GlassSheet
-import com.example.readio.domain.model.Language
-import com.example.readio.ui.theme.ReadingSerif
+import com.example.readio.ui.theme.proseStyle
+import androidx.compose.ui.text.TextStyle
 import com.example.readio.ui.design.GlassStyle
 import com.example.readio.ui.design.GlassTopBar
 import com.example.readio.ui.design.GlassScaffold
@@ -210,7 +210,7 @@ fun ReaderContent(
                     enter = fadeIn(tween(200)) + expandVertically(tween(200), expandFrom = Alignment.Top),
                     exit = fadeOut(tween(200)) + shrinkVertically(tween(200), shrinkTowards = Alignment.Top),
                 ) {
-                    shown?.let { TranslationCard(it) }
+                    shown?.let { TranslationCard(it, proseStyle(state.language.translateTo)) }
                 }
             }
         },
@@ -258,13 +258,12 @@ fun ReaderContent(
                     onScrolledTo = onScrolledToChunk,
                     onTouchUp = onTouchUp,
                     onTap = onTapText,
-                    fontFamily = if (state.language == Language.EN) ReadingSerif else null,
+                    textStyle = proseStyle(state.language, fontSize.sp),
                     // A finger on the progress bar: the page keeps up with it at once
                     // rather than animating toward each place the finger has already left.
                     instant = state.reader.scrubbing,
                     beforeGlide = beforeGlide,
                     afterGlide = afterGlide,
-                    fontSize = fontSize.sp,
                     modifier = Modifier.fillMaxSize(),
                 )
             }
@@ -550,7 +549,7 @@ private fun rateLabel(rate: Float): String {
  * long paragraphs off mid-sentence.
  */
 @Composable
-private fun TranslationCard(state: TranslationState) {
+private fun TranslationCard(state: TranslationState, prose: TextStyle) {
     val tallest = LocalConfiguration.current.screenHeightDp.dp * 0.6f
     Column(
         Modifier
@@ -565,7 +564,8 @@ private fun TranslationCard(state: TranslationState) {
             when {
                 state.loading -> Text("正在翻译…", style = style, color = Palette.SecondaryLabel)
                 state.failure != null -> Text(state.failure, style = style, color = Palette.Destructive)
-                else -> Text(state.translated.orEmpty(), style = style, color = Palette.Label)
+                // The translation is prose; the messages around it are not.
+                else -> Text(state.translated.orEmpty(), style = prose, color = Palette.Label)
             }
         }
     }
