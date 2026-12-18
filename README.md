@@ -4,7 +4,7 @@
 
 # Baybook
 
-**Your e-books, read aloud. No cloud, no account — just a beagle in your phone.**
+**An e-book reader that also reads to you, entirely on your phone.**
 
 **English** · [简体中文](README.zh-CN.md)
 
@@ -26,33 +26,33 @@
 
 ---
 
-## Any EPUB is now an audiobook
+## Turn any EPUB into an audiobook
 
 Drop in an EPUB and hit play. Baybook turns the text into speech right there on your phone, sentence by sentence, as you listen. There's nothing to convert ahead of time and nothing to upload. Tap any sentence and it starts reading from there.
 
-### 🎧 Read a page, listen a chapter, never lose your place
+### Reading and listening share one bookmark
 
 - The sentence being read lights up, and the page glides along with the voice.
 - Touch the text and the voice waits for you. Let go and it picks up right where you stopped.
 - Keeps going with the screen off. Play/pause from your lock screen, notification shade or headphones, with the book's cover on show.
 
-### 🗣️ Real voices, not robot voices
+### Natural voices
 
 - Five Chinese voices, including Beijing and Sichuan accents, plus British and American English.
 - Each book keeps its own narrator, and you can preview a voice before you pick it.
-- Speed it up to 2× without the chipmunk effect, or set a sleep timer that stops at the end of the chapter.
+- Speed it up to 2× without raising the pitch, or set a sleep timer that stops at the end of the chapter.
 
-### 🌏 Stuck on a paragraph? Tap translate
+### Translate the paragraph you're on
 
 - Learning Chinese or English? Tap the translate button and the paragraph you're on shows up in the other language, right at the top of the page.
 - Tap again and it gets out of your way, and the reading picks up where it left off.
 - The translator reads the paragraph before too, so names and forms of address stay consistent.
 
-### 🌙 Made for reading in bed
+### Easy on the eyes at night
 
 - A quiet, smoky-glass dark theme. Warm grey text on near-black, so it doesn't glare at 1 a.m.
 - English books are set in Literata, a typeface designed for long reads on screens.
-- Text flows in the book's own paragraphs, never chopped mid-thought.
+- Text follows the book's own paragraphs.
 
 ## Privacy
 
