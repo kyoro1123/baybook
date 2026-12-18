@@ -458,6 +458,8 @@ fun Section(
     modifier: Modifier = Modifier,
     header: String? = null,
     footer: String? = null,
+    /** No card: for a control that is its own container, like a segmented control. */
+    bare: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Column(modifier.fillMaxWidth().padding(horizontal = PanelInset)) {
@@ -472,7 +474,8 @@ fun Section(
             Spacer(Modifier.height(20.dp))
         }
         Column(
-            Modifier.fillMaxWidth().card(SectionShape).border(1.dp, Palette.GlassEdge, SectionShape),
+            if (bare) Modifier.fillMaxWidth()
+            else Modifier.fillMaxWidth().card(SectionShape).border(1.dp, Palette.GlassEdge, SectionShape),
             content = content,
         )
         if (footer != null) {

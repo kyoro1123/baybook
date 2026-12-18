@@ -71,6 +71,7 @@ fun LibraryScreen(
     viewModel: LibraryViewModel = hiltViewModel()
 ) {
     val books by viewModel.books.collectAsStateWithLifecycle()
+    val progress by viewModel.progress.collectAsStateWithLifecycle()
     val importing by viewModel.importing.collectAsStateWithLifecycle()
     val error by viewModel.error.collectAsStateWithLifecycle()
 
@@ -80,6 +81,7 @@ fun LibraryScreen(
 
     LibraryContent(
         books = books,
+        progress = progress,
         importing = importing,
         error = error,
         onImport = { if (!importing) launcher.launch("application/epub+zip") },
@@ -94,6 +96,8 @@ fun LibraryScreen(
 @Composable
 fun LibraryContent(
     books: List<EpubBook>?,
+    /** Book id to how far through the whole book, 0 to 1. */
+    progress: Map<String, Float> = emptyMap(),
     importing: Boolean,
     error: String?,
     onImport: () -> Unit,
@@ -142,6 +146,7 @@ fun LibraryContent(
                 items(shelf, key = { it.id }) { book ->
                     BookTile(
                         book = book,
+                        progress = progress[book.id] ?: 0f,
                         onOpen = { onBookOpen(book.id) },
                         onDetails = { onBookDetails(book.id) },
                     )
@@ -168,7 +173,7 @@ private fun ImportButton(importing: Boolean, onClick: () -> Unit) {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun BookTile(book: EpubBook, onOpen: () -> Unit, onDetails: () -> Unit) {
+private fun BookTile(book: EpubBook, progress: Float, onOpen: () -> Unit, onDetails: () -> Unit) {
     Column {
         CoverArt(
             title = book.title,
@@ -193,9 +198,11 @@ private fun BookTile(book: EpubBook, onOpen: () -> Unit, onDetails: () -> Unit) 
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-                // Where the book was left is the one thing worth saying on a shelf.
+                // Where the book was left is the one thing worth saying on a shelf: how
+                // far through the whole of it, and which chapter that is.
                 Text(
-                    if (book.chapterInProgress > 0) "第 ${book.chapterInProgress} 章 · 共 ${book.chapterCount} 章"
+                    if (book.chapterInProgress > 0)
+                        "${(progress * 100).toInt()}% · 第 ${book.chapterInProgress}/${book.chapterCount} 章"
                     else "${book.chapterCount} 章 · 未开始",
                     style = MaterialTheme.typography.labelMedium,
                     color = Palette.SecondaryLabel,

@@ -4,6 +4,8 @@ import com.example.readio.data.db.dao.BookDao
 import com.example.readio.data.db.dao.ReadingProgressDao
 import com.example.readio.data.db.entity.toEntity
 import com.example.readio.domain.model.ReadingPosition
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -28,6 +30,11 @@ class ProgressStore @Inject constructor(
         dao.allForBook(bookId).associate { it.chapterId to it.sentenceIndex }
 
     suspend fun save(position: ReadingPosition) = dao.upsert(position.toEntity())
+
+    /** Book id to (chapter id to sentence), kept current as the reader listens. */
+    fun observePositions(): Flow<Map<String, Map<String, Int>>> = dao.observeAll().map { rows ->
+        rows.groupBy { it.bookId }.mapValues { (_, list) -> list.associate { it.chapterId to it.sentenceIndex } }
+    }
 
     suspend fun markChapterOpened(bookId: String, chapterId: String) =
         bookDao.setLastChapter(bookId, chapterId, System.currentTimeMillis())

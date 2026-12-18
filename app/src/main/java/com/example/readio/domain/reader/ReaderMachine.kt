@@ -31,9 +31,19 @@ sealed interface ReaderEvent {
     /** A control moved the position — ⏮ back to the top, say. Not a finger. */
     data class Jump(val sentence: Int) : ReaderEvent
 
+    /** A tap on a sentence: read from here. */
+    data class Tap(val sentence: Int) : ReaderEvent
+
     data object PlayPause : ReaderEvent
     data class LongPress(val chunk: Int) : ReaderEvent
     data object ChapterEnded : ReaderEvent
+
+    /**
+     * The player started or stopped on someone else's say-so — a phone call, headphones
+     * pulled out, the lock-screen button. The player is already there; only the screen
+     * has to catch up.
+     */
+    data class PlayerToggled(val playing: Boolean) : ReaderEvent
 
     /** The sleep timer ran out. */
     data object SleepReached : ReaderEvent
@@ -87,6 +97,19 @@ fun ReaderState.on(event: ReaderEvent): Transition = when (event) {
             listOf(ReaderCommand.SeekTo(event.sentence), ReaderCommand.SaveProgress(event.sentence)),
         )
 
+    // Unlike a jump, a tap starts the voice: pointing at a sentence is asking to hear it.
+    // Seek before play, so not a syllable of the old position leaks out first.
+    is ReaderEvent.Tap ->
+        if (scrubbing) Transition(this)
+        else Transition(
+            copy(sentence = event.sentence, playing = true),
+            listOf(
+                ReaderCommand.SeekTo(event.sentence),
+                ReaderCommand.SaveProgress(event.sentence),
+                ReaderCommand.Play,
+            ),
+        )
+
     ReaderEvent.PlayPause ->
         if (playing) {
             Transition(copy(playing = false), listOf(ReaderCommand.Pause))
@@ -103,6 +126,12 @@ fun ReaderState.on(event: ReaderEvent): Transition = when (event) {
     )
 
     ReaderEvent.ChapterEnded -> Transition(copy(playing = false), listOf(ReaderCommand.NextChapter))
+
+    // No commands: the player has already done it. Starting under a finger is refused —
+    // the finger owns the wheel, and audio running under a drag would fight it.
+    is ReaderEvent.PlayerToggled ->
+        if (event.playing == playing || (event.playing && scrubbing)) Transition(this)
+        else Transition(copy(playing = event.playing))
 
     // Stopping, not seeking: the position stays where the listener fell asleep.
     ReaderEvent.SleepReached -> Transition(copy(playing = false), listOf(ReaderCommand.Pause))

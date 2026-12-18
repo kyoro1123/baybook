@@ -1,23 +1,16 @@
 package com.example.readio.ui.book
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -40,18 +33,17 @@ import com.example.readio.ui.design.CoverArt
 import com.example.readio.ui.design.Feedback
 import com.example.readio.ui.design.FeedbackOverlay
 import com.example.readio.ui.design.GlassAlert
-import com.example.readio.ui.design.GlassIconButton
 import com.example.readio.ui.design.GlassScaffold
 import com.example.readio.ui.design.GlassTopBar
 import com.example.readio.ui.design.ListRow
-import com.example.readio.ui.design.RowDivider
 import com.example.readio.ui.design.Section
 import com.example.readio.ui.design.SegmentedControl
 import com.example.readio.ui.theme.Palette
 
 /**
- * What this book *is*: the language it is written in, the voice that reads it, and
- * whether to keep it at all.
+ * What this book *is*: the language it is written in, and whether to keep it and its
+ * audio. The voice that reads it lives with the player, where it is changed while
+ * listening.
  *
  * None of it is a global preference — a Chinese novel does not stop being Chinese
  * because the next book is English — and none of it is navigation. Chapters live in
@@ -66,7 +58,6 @@ fun BookScreen(
     val book = state.book
     var confirmDelete by remember { mutableStateOf(false) }
     var confirmClearAudio by remember { mutableStateOf(false) }
-    var pendingVoice by remember { mutableStateOf<String?>(null) }
 
     if (confirmClearAudio) {
         GlassAlert(
@@ -78,21 +69,6 @@ fun BookScreen(
             actions = listOf(
                 AlertAction("取消", AlertRole.Cancel) { confirmClearAudio = false },
                 AlertAction("清除", AlertRole.Destructive) { confirmClearAudio = false; viewModel.clearAudio() },
-            ),
-        )
-    }
-
-    // Changing voice is not destructive — the old audio stays and comes back if they
-    // switch back — but everything cached is suddenly the wrong voice, which is worth
-    // one sentence before it happens rather than a silent surprise later.
-    pendingVoice?.let { voiceId ->
-        GlassAlert(
-            title = "换成这个音色？",
-            message = "已经缓存的章节属于原来的音色，换过之后需要重新缓存。原来的音频会保留，换回去就能直接听。",
-            onDismiss = { pendingVoice = null },
-            actions = listOf(
-                AlertAction("取消", AlertRole.Cancel) { pendingVoice = null },
-                AlertAction("更换") { pendingVoice = null; viewModel.setVoice(voiceId) },
             ),
         )
     }
@@ -161,44 +137,12 @@ fun BookScreen(
             // The language decides how the voice reads and which way a translation goes,
             // so the reader states it once, here.
             item {
-                Section(header = "语言", footer = "决定朗读的语言和翻译的方向。") {
+                Section(header = "语言", footer = "决定朗读的语言和翻译的方向。", bare = true) {
                     SegmentedControl(
                         options = Language.entries.map { it.label },
                         selected = Language.entries.indexOf(book.language),
                         onSelect = { viewModel.setLanguage(Language.entries[it]) },
-                        modifier = Modifier.padding(12.dp),
                     )
-                }
-            }
-
-            item {
-                Section(
-                    header = "音色",
-                    footer = if (!state.voicesReachable) "连不上朗读服务器，暂时只能列出这本书正在用的音色。"
-                    else "克隆音色由朗读服务器合成，章节需要先缓存才能收听。",
-                ) {
-                    // The preview slot is held open only to line names up with rows that
-                    // have a preview button. With no clone voices listed there is nothing to
-                    // line up with, and the slot was just a hole before "系统朗读".
-                    val aligned = state.voiceOptions.isNotEmpty()
-                    VoiceRow(
-                        name = "系统朗读",
-                        detail = "随取随读，不占空间",
-                        reserveSlot = aligned,
-                        selected = book.voiceId.isEmpty(),
-                        onClick = { if (book.voiceId.isNotEmpty()) pendingVoice = "" },
-                    )
-                    state.voiceOptions.forEach { voice ->
-                        RowDivider()
-                        VoiceRow(
-                            name = voice.displayName,
-                            detail = "克隆音色",
-                            selected = book.voiceId == voice.id,
-                            onClick = { if (book.voiceId != voice.id) pendingVoice = voice.id },
-                            onPreview = { viewModel.previewVoice(voice.id) },
-                            previewing = state.previewing == voice.id,
-                        )
-                    }
                 }
             }
 
@@ -230,42 +174,3 @@ fun BookScreen(
     }
 }
 
-/**
- * A voice. The tick on the right means "this one", and is used for nothing else in the
- * app; hearing the recording is the round button, since that is what the choice is
- * really about.
- */
-@Composable
-private fun VoiceRow(
-    name: String,
-    detail: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    onPreview: (() -> Unit)? = null,
-    previewing: Boolean = false,
-    reserveSlot: Boolean = true,
-) {
-    val slot: @Composable () -> Unit = {
-        Box(Modifier.size(32.dp), contentAlignment = Alignment.Center) {
-            when {
-                onPreview == null -> Unit
-                previewing -> CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Palette.Accent)
-                else -> GlassIconButton(
-                    Icons.Rounded.PlayArrow, "试听 $name", onPreview,
-                    size = 32.dp, tint = Palette.Accent, filled = true,
-                )
-            }
-        }
-    }
-    ListRow(
-        title = name,
-        subtitle = detail,
-        leading = if (!reserveSlot && onPreview == null) null else slot,
-        trailing = {
-            Row(Modifier.width(24.dp), horizontalArrangement = Arrangement.End) {
-                if (selected) Icon(Icons.Rounded.Check, "已选", tint = Palette.Accent, modifier = Modifier.size(20.dp))
-            }
-        },
-        onClick = onClick,
-    )
-}

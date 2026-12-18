@@ -169,6 +169,21 @@ class ChapterTextTest {
         }
     }
 
+    @Test
+    fun `a tap anywhere inside a sentence finds that sentence`() {
+        val text = text("第一句。第二句。第三句。第四句。")
+        val grouping = text.group(100)
+        for (sentence in 0 until text.sentenceCount) {
+            val chunk = grouping.chunkOf(sentence)
+            val range = grouping.highlightRange(sentence)
+            assertEquals(sentence, grouping.sentenceAt(chunk, range.first))
+            assertEquals(sentence, grouping.sentenceAt(chunk, range.last))
+        }
+        // The slack after the last line still belongs to the last sentence.
+        val last = text.sentenceCount - 1
+        assertEquals(last, grouping.sentenceAt(grouping.chunkOf(last), 10_000))
+    }
+
     // ── No sentence is ever blank ─────────────────────────────────────────────
 
     @Test

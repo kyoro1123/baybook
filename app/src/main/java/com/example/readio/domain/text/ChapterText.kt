@@ -220,6 +220,18 @@ class Grouping(
         return if (hit >= 0) hit else -hit - 2
     }
 
+    /**
+     * The sentence under a character of [chunk]'s rendered text — where a tap landed.
+     * Offsets past the end belong to the last sentence: a tap in the slack after a short
+     * final line still means that line.
+     */
+    fun sentenceAt(chunk: Int, offset: Int): Int {
+        val range = sentenceRange(chunk)
+        if (range.isEmpty()) return 0
+        val base = source.sentenceStarts[range.first]
+        return range.lastOrNull { source.sentenceStarts[it] - base <= offset } ?: range.first
+    }
+
     /** First sentence of [chunk] — where playback resumes when the reader lands there. */
     fun firstSentenceOf(chunk: Int): Int = chunkStarts[chunk.coerceIn(0, chunkCount)]
 

@@ -24,6 +24,19 @@ data class EpubBook(
         get() = if (lastChapterId == null) 0
         else chapters.indexOfFirst { it.id == lastChapterId } + 1
     val voice: VoiceSpec get() = VoiceSpec(voiceId, language)
+
+    /**
+     * How far through the whole book the resume point is, 0 to 1: every sentence of the
+     * chapters before the one being read, plus [position] sentences into it. Measured
+     * in sentences rather than chapters, so a long chapter weighs what it should.
+     */
+    fun progressAt(position: Int): Float {
+        val total = chapters.sumOf { it.sentenceCount }
+        val index = chapters.indexOfFirst { it.id == lastChapterId }
+        if (total == 0 || index < 0) return 0f
+        val before = chapters.take(index).sumOf { it.sentenceCount }
+        return ((before + position.coerceIn(0, chapters[index].sentenceCount)).toFloat() / total).coerceIn(0f, 1f)
+    }
 }
 
 data class ChapterIndex(

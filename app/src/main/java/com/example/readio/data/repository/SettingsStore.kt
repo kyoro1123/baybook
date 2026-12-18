@@ -49,7 +49,6 @@ class SettingsStore @Inject constructor(
     suspend fun setTranslationModel(model: String) = put(K.TRANSLATE_MODEL, model.trim())
     suspend fun setTranslationBaseUrl(url: String) = put(K.TRANSLATE_BASE_URL, url.trim().trimEnd('/'))
 
-    suspend fun setChunkSize(size: Int) = put(K.CHUNK_SIZE, size)
     suspend fun setFontSize(size: Int) = put(K.FONT_SIZE, size)
     /** Stored in permille so the whole store needs only two key types. */
     suspend fun setSpeechRate(rate: Float) = put(K.SPEECH_RATE_PERMILLE, (rate * 1000).toInt())
@@ -64,7 +63,6 @@ class SettingsStore @Inject constructor(
     )
 
     private fun Preferences.reading() = ReadingPreferences(
-        chunkSize = this[K.CHUNK_SIZE] ?: ReadingPreferences().chunkSize,
         fontSize = this[K.FONT_SIZE] ?: ReadingPreferences().fontSize,
     )
 
@@ -83,7 +81,6 @@ class SettingsStore @Inject constructor(
         val SERVER_URL = stringPreferencesKey("server_url")
         val SERVER_TOKEN = stringPreferencesKey("server_token")
         val SPEECH_RATE_PERMILLE = intPreferencesKey("speech_rate_permille")
-        val CHUNK_SIZE = intPreferencesKey("chunk_size")
         val FONT_SIZE = intPreferencesKey("font_size")
         val TRANSLATE_MODE = stringPreferencesKey("translate_mode")
         val TRANSLATE_PROVIDER = stringPreferencesKey("translate_provider")

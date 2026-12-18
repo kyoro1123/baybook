@@ -12,6 +12,8 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.combine
+import com.example.readio.data.repository.ProgressStore
 import com.example.readio.domain.model.EpubBook
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -19,11 +21,21 @@ import javax.inject.Inject
 @HiltViewModel
 class LibraryViewModel @Inject constructor(
     private val epubRepository: EpubRepository,
+    progressStore: ProgressStore,
 ) : ViewModel() {
 
     /** Null until the first read from the database, so the empty state never flashes. */
     val books: StateFlow<List<EpubBook>?> = epubRepository.observeBooks()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** How far through each book, from where it resumes; follows the reader as it listens. */
+    val progress: StateFlow<Map<String, Float>> =
+        combine(epubRepository.observeBooks(), progressStore.observePositions()) { books, positions ->
+            books.associate { book ->
+                val at = book.lastChapterId?.let { positions[book.id]?.get(it) } ?: 0
+                book.id to book.progressAt(at)
+            }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
     private val _importing = MutableStateFlow(false)
     val importing = _importing.asStateFlow()

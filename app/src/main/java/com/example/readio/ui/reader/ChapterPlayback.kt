@@ -31,6 +31,9 @@ sealed interface PlaybackEvent {
 
     data object Ended : PlaybackEvent
 
+    /** Started or stopped by something other than this screen: a call, the lock screen. */
+    data class Toggled(val playing: Boolean) : PlaybackEvent
+
     /** Audio is being fetched or synthesised; there is nothing to hear yet. */
     data object Loading : PlaybackEvent
 
@@ -84,6 +87,12 @@ class ChapterPlayback private constructor(
     private var audioComplete = true
     private var drained = false
 
+    /** What [load] was last asked for, so a failed on-device chapter can be made again. */
+    private var loaded: Load? = null
+    private var retried = false
+
+    private class Load(val chapter: Chapter, val voice: VoiceSpec, val metadata: MediaMetadata)
+
     private var audioJob: Job? = null
     private var trackJob: Job? = null
 
@@ -91,6 +100,12 @@ class ChapterPlayback private constructor(
         override fun onMediaItemTransition(item: MediaItem?, reason: Int) {
             if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED) return
             if (perSentence) emit(PlaybackEvent.Advanced(player.currentMediaItemIndex + playlistOffset))
+        }
+
+        override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            // Reaching the end of an item is the player's own business, not a decision.
+            if (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM) return
+            emit(PlaybackEvent.Toggled(playWhenReady))
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -109,7 +124,25 @@ class ChapterPlayback private constructor(
             // ExoPlayer's text is for the log ("Source error: …"); the reader gets the
             // one thing they can do about a file that will not play.
             android.util.Log.w("ChapterPlayback", "player error ${error.errorCodeName}", error)
-            emit(PlaybackEvent.Failed("这一章的音频无法播放，可以清除后重新缓存"))
+            val again = loaded
+            // The built-in voice's audio is scratch, made on the spot and thrown away when
+            // the chapter changes — and the player runs in another process, so it can
+            // reach for a file a moment after a chapter switch deleted it. Nothing is
+            // lost: make it again from where the player was, once, without a word. Only a
+            // second failure is worth telling the reader about.
+            if (perSentence && again != null && !retried) {
+                retried = true
+                val at = (player.currentMediaItemIndex + playlistOffset)
+                    .coerceIn(0, (again.chapter.text.sentenceCount - 1).coerceAtLeast(0))
+                start(again, at)
+                return
+            }
+            emit(
+                PlaybackEvent.Failed(
+                    if (perSentence) "系统朗读出错了，再点一次播放试试"
+                    else "这一章的音频无法播放，可以清除后重新缓存"
+                )
+            )
         }
     }
 
@@ -173,9 +206,21 @@ class ChapterPlayback private constructor(
 
     /** Make this chapter audible from [from], by whatever route its voice requires. */
     fun load(chapter: Chapter, voice: VoiceSpec, from: Int, metadata: MediaMetadata) {
+        retried = false
+        start(Load(chapter, voice, metadata), from)
+    }
+
+    private fun start(request: Load, from: Int) {
+        loaded = request
+        val chapter = request.chapter
+        val voice = request.voice
+        val metadata = request.metadata
         audioJob?.cancel()
         player.stop()
         player.clearMediaItems()
+        // The player remembers "play" across items; a chapter that is meant to open
+        // paused would otherwise start talking as soon as its audio arrived.
+        if (!playing()) player.pause()
         audioComplete = false
         drained = false
         emit(PlaybackEvent.Loading)

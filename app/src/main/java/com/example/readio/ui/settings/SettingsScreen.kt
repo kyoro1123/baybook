@@ -51,8 +51,8 @@ import com.example.readio.ui.theme.Palette
 
 /**
  * Global settings: the server, voices installed on it, how translation runs, and
- * storage. Anything about one book (its language and voice) lives on that book; type
- * size, chunk size and speed live in the reader, where their effect can be seen.
+ * storage. A book's language lives on that book and its voice in the player; type
+ * size and speed live in the reader too, where their effect can be seen.
  */
 @Composable
 fun SettingsScreen(
@@ -226,6 +226,7 @@ fun SettingsScreen(
             item {
                 Section(
                     header = "长按翻译",
+                    bare = true,
                     footer = if (translation.mode == TranslationMode.ONLINE)
                         "段落会发送到所选服务商。失败时自动改用设备内翻译。"
                     else "完全在设备上完成，不联网、不外传。首次使用需下载约 15 MB 语言包。",
@@ -234,7 +235,6 @@ fun SettingsScreen(
                         options = TranslationMode.entries.map { it.label },
                         selected = TranslationMode.entries.indexOf(translation.mode),
                         onSelect = { viewModel.setTranslationMode(TranslationMode.entries[it]) },
-                        modifier = Modifier.padding(12.dp),
                     )
                 }
             }

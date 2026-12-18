@@ -28,8 +28,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.SkipNext
-import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -69,6 +67,8 @@ import com.example.readio.ui.design.SegmentedControl
 import com.example.readio.ui.design.Stepper
 import com.example.readio.ui.design.PanelInset
 import com.example.readio.ui.design.panel
+import com.example.readio.ui.voice.VoicePickerViewModel
+import com.example.readio.ui.voice.VoiceSection
 import com.example.readio.ui.design.pressable
 import com.example.readio.ui.theme.Palette
 
@@ -76,7 +76,8 @@ import com.example.readio.ui.theme.Palette
 fun ReaderScreen(
     onBack: () -> Unit,
     onBookDetails: (String) -> Unit,
-    viewModel: ReaderViewModel = hiltViewModel()
+    viewModel: ReaderViewModel = hiltViewModel(),
+    voices: VoicePickerViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val prefs by viewModel.readingPrefs.collectAsStateWithLifecycle()
@@ -93,14 +94,13 @@ fun ReaderScreen(
     when (sheet) {
         Sheet.Typography -> TypographySheet(
             fontSize = prefs.fontSize,
-            chunkSize = prefs.chunkSize,
             onFontSize = viewModel::setFontSize,
-            onChunkSize = viewModel::setChunkSize,
             onDismiss = { sheet = null },
         )
 
         Sheet.Playback -> PlaybackSheet(
             viewModel = viewModel,
+            voices = voices,
             onBookDetails = { sheet = null; onBookDetails(viewModel.bookId) },
             onDismiss = { sheet = null },
         )
@@ -130,10 +130,9 @@ fun ReaderScreen(
         onChapters = { sheet = Sheet.Chapters },
         onTypography = { sheet = Sheet.Typography },
         onPlayback = { sheet = Sheet.Playback },
-        onPrevious = viewModel::onPrevious,
         onPlayPause = viewModel::onPlayPause,
-        onNext = viewModel::onNext,
         onTouchDown = viewModel::onTouchDown,
+        onTapText = viewModel::onTapText,
         onScrolledToChunk = viewModel::onScrolledToChunk,
         onTouchUp = viewModel::onTouchUp,
         onLongPressChunk = viewModel::onLongPressChunk,
@@ -156,10 +155,9 @@ fun ReaderContent(
     onChapters: () -> Unit,
     onTypography: () -> Unit,
     onPlayback: () -> Unit,
-    onPrevious: () -> Unit,
     onPlayPause: () -> Unit,
-    onNext: () -> Unit,
     onTouchDown: () -> Unit,
+    onTapText: (chunk: Int, offset: Int) -> Unit,
     onScrolledToChunk: (Int) -> Unit,
     onTouchUp: () -> Unit,
     onLongPressChunk: (Int) -> Unit,
@@ -181,38 +179,39 @@ fun ReaderContent(
 
     GlassScaffold(
         topBar = {
-            GlassTopBar(
-                title = state.bookTitle,
-                // "第三章 · 剩余 12 分钟": where, and whether there is time to finish.
-                subtitle = listOf(state.chapterTitle, state.positionLabel)
-                    .filter { it.isNotEmpty() }
-                    .joinToString(" · "),
-                navigation = { BackButton(onBack) },
-                onTitleClick = onChapters,
-                quiet = !barAwake,
-                onWake = { barAwake = true },
-            )
-        },
-        bottomBar = {
             Column(Modifier.fillMaxWidth()) {
+                GlassTopBar(
+                    title = state.bookTitle,
+                    // "第三章 · 剩余 12 分钟": where, and whether there is time to finish.
+                    subtitle = listOf(state.chapterTitle, state.positionLabel)
+                        .filter { it.isNotEmpty() }
+                        .joinToString(" · "),
+                    navigation = { BackButton(onBack) },
+                    onTitleClick = onChapters,
+                    quiet = !barAwake,
+                    onWake = { barAwake = true },
+                )
+                // Under the top bar, not over the player: reading runs downward, so the
+                // paragraph just read sits above the middle and the one coming up below it.
+                // The upper half is the part of the page the eye has finished with.
                 AnimatedVisibility(
                     visible = state.translation != null,
-                    enter = fadeIn(tween(200)) + expandVertically(tween(200), expandFrom = Alignment.Bottom),
-                    exit = fadeOut(tween(200)) + shrinkVertically(tween(200), shrinkTowards = Alignment.Bottom),
+                    enter = fadeIn(tween(200)) + expandVertically(tween(200), expandFrom = Alignment.Top),
+                    exit = fadeOut(tween(200)) + shrinkVertically(tween(200), shrinkTowards = Alignment.Top),
                 ) {
                     state.translation?.let { TranslationCard(it, onDismissTranslation) }
                 }
-                PlayerBar(
-                    state = state,
-                    rate = rate,
-                    onTypography = onTypography,
-                    onPrevious = onPrevious,
-                    onPlayPause = onPlayPause,
-                    onNext = onNext,
-                    onPlayback = onPlayback,
-                    onCache = onChapters,
-                )
             }
+        },
+        bottomBar = {
+            PlayerBar(
+                state = state,
+                rate = rate,
+                onTypography = onTypography,
+                onPlayPause = onPlayPause,
+                onPlayback = onPlayback,
+                onCache = onChapters,
+            )
         },
         overlay = { padding ->
             FeedbackOverlay(feedback, onDismiss = onDismissFeedback, padding = padding)
@@ -245,6 +244,7 @@ fun ReaderContent(
                     onTouchDown = { barAwake = true; onTouchDown() },
                     onScrolledTo = onScrolledToChunk,
                     onTouchUp = onTouchUp,
+                    onTap = onTapText,
                     onLongPress = onLongPressChunk,
                     fontSize = fontSize.sp,
                     modifier = Modifier.fillMaxSize(),
@@ -272,9 +272,7 @@ private fun PlayerBar(
     state: ReaderUiState,
     rate: Float,
     onTypography: () -> Unit,
-    onPrevious: () -> Unit,
     onPlayPause: () -> Unit,
-    onNext: () -> Unit,
     onPlayback: () -> Unit,
     onCache: () -> Unit,
 ) {
@@ -314,15 +312,13 @@ private fun PlayerBar(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 GlassTextButton("Aa", "排版", onTypography)
-                PlainControl(Icons.Rounded.SkipPrevious, "本章开头或上一章", onPrevious)
                 PlayButton(
                     playing = state.reader.playing,
                     busy = state.synthesising,
                     enabled = !state.needsCaching,
                     onClick = onPlayPause,
                 )
-                PlainControl(Icons.Rounded.SkipNext, "下一章", onNext)
-                GlassTextButton(rateLabel(rate), "语速与定时", onPlayback)
+                GlassTextButton(rateLabel(rate), "朗读设置：语速、音色、定时", onPlayback)
             }
         }
     }
@@ -356,20 +352,6 @@ private fun PlayButton(playing: Boolean, busy: Boolean, enabled: Boolean, onClic
                 modifier = Modifier.size(32.dp),
             )
         }
-    }
-}
-
-@Composable
-private fun PlainControl(icon: ImageVector, label: String, onClick: () -> Unit) {
-    Box(
-        Modifier
-            .size(48.dp)
-            .clip(CircleShape)
-            .pressable(label = label, onClick = onClick)
-            .semantics { contentDescription = label },
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(icon, null, tint = Palette.Label, modifier = Modifier.size(30.dp))
     }
 }
 
@@ -412,7 +394,7 @@ private fun TranslationCard(state: TranslationState, onDismiss: () -> Unit) {
     Column(
         Modifier
             .padding(horizontal = PanelInset)
-            .padding(bottom = 10.dp)
+            .padding(bottom = 4.dp)
             .fillMaxWidth()
             .panel(LocalHazeState.current)
             .pressable(label = "收起译文", onClick = onDismiss)
@@ -457,9 +439,7 @@ private fun TranslationCard(state: TranslationState, onDismiss: () -> Unit) {
 @Composable
 private fun TypographySheet(
     fontSize: Int,
-    chunkSize: Int,
     onFontSize: (Int) -> Unit,
-    onChunkSize: (Int) -> Unit,
     onDismiss: () -> Unit,
 ) {
     GlassSheet(onDismiss = onDismiss, title = "排版") {
@@ -476,65 +456,60 @@ private fun TypographySheet(
                     )
                 },
             )
-            RowDivider()
-            ListRow(
-                title = "每段字数",
-                value = "约 $chunkSize",
-                trailing = {
-                    Stepper(
-                        onDecrease = { onChunkSize(chunkSize - CHUNK_STEP) },
-                        onIncrease = { onChunkSize(chunkSize + CHUNK_STEP) },
-                        canDecrease = chunkSize > MIN_CHUNK,
-                        canIncrease = chunkSize < MAX_CHUNK,
-                    )
-                },
-            )
         }
     }
 }
 
-/** Speed and the sleep timer: the two things you reach for without looking up. */
+/**
+ * Everything about the voice, in one place: how fast, whose, and for how long. The voice
+ * used to be three screens away on the book's page; it is what a listener most wants to
+ * change and try while listening, so it sits here with speed.
+ */
 @Composable
-private fun PlaybackSheet(viewModel: ReaderViewModel, onBookDetails: () -> Unit, onDismiss: () -> Unit) {
+private fun PlaybackSheet(
+    viewModel: ReaderViewModel,
+    voices: VoicePickerViewModel,
+    onBookDetails: () -> Unit,
+    onDismiss: () -> Unit,
+) {
     val rate by viewModel.speechRate.collectAsStateWithLifecycle()
     val sleep by viewModel.sleep.collectAsStateWithLifecycle()
 
-    GlassSheet(onDismiss = onDismiss, title = "播放") {
-        Text(
-            "语速",
-            style = MaterialTheme.typography.bodySmall,
-            color = Palette.SecondaryLabel,
-            modifier = Modifier.padding(start = 36.dp, top = 6.dp, bottom = 8.dp),
-        )
-        SegmentedControl(
-            options = RATES.map(::rateLabel),
-            // Stored in permille, so compare there rather than on floats.
-            selected = RATES.indexOfFirst { (it * 1000).toInt() == (rate * 1000).toInt() },
-            onSelect = { viewModel.setSpeechRate(RATES[it]) },
-            modifier = Modifier.padding(horizontal = 20.dp),
-        )
-
-        Section(header = "定时停止") {
-            SleepOption.entries.forEachIndexed { index, option ->
-                if (index > 0) RowDivider()
-                ListRow(
-                    title = option.label,
-                    trailing = {
-                        // A tick means "chosen", and is used for nothing else.
-                        if (sleep == option) {
-                            Icon(Icons.Rounded.Check, "已选", tint = Palette.Accent, modifier = Modifier.size(20.dp))
-                        }
-                    },
-                    onClick = {
-                        viewModel.setSleepTimer(option)
-                        onDismiss()
-                    },
+    GlassSheet(onDismiss = onDismiss, title = "朗读") {
+        Column(Modifier.verticalScroll(rememberScrollState())) {
+            Section(header = "语速", bare = true) {
+                SegmentedControl(
+                    options = RATES.map(::rateLabel),
+                    // Stored in permille, so compare there rather than on floats.
+                    selected = RATES.indexOfFirst { (it * 1000).toInt() == (rate * 1000).toInt() },
+                    onSelect = { viewModel.setSpeechRate(RATES[it]) },
                 )
             }
-        }
 
-        Section(Modifier.padding(bottom = 28.dp)) {
-            ListRow(title = "书籍详情", subtitle = "语言 · 音色 · 存储", chevron = true, onClick = onBookDetails)
+            VoiceSection(voices)
+
+            Section(header = "定时停止") {
+                SleepOption.entries.forEachIndexed { index, option ->
+                    if (index > 0) RowDivider()
+                    ListRow(
+                        title = option.label,
+                        trailing = {
+                            // A tick means "chosen", and is used for nothing else.
+                            if (sleep == option) {
+                                Icon(Icons.Rounded.Check, "已选", tint = Palette.Accent, modifier = Modifier.size(20.dp))
+                            }
+                        },
+                        onClick = {
+                            viewModel.setSleepTimer(option)
+                            onDismiss()
+                        },
+                    )
+                }
+            }
+
+            Section(Modifier.padding(bottom = 28.dp)) {
+                ListRow(title = "书籍详情", subtitle = "语言 · 存储", chevron = true, onClick = onBookDetails)
+            }
         }
     }
 }
@@ -548,6 +523,3 @@ private val RATES = listOf(0.75f, 1f, 1.5f, 2f)
 private const val BAR_IDLE_MS = 4_000L
 private const val MIN_FONT = 13
 private const val MAX_FONT = 28
-private const val MIN_CHUNK = 50
-private const val MAX_CHUNK = 300
-private const val CHUNK_STEP = 10

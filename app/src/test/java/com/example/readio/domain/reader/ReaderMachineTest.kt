@@ -104,6 +104,38 @@ class ReaderMachineTest {
         assertEquals(listOf(ReaderCommand.Pause, ReaderCommand.Translate(3)), commands)
     }
 
+    @Test
+    fun `tapping a sentence reads from it, even when paused`() {
+        val (state, commands) = paused.on(ReaderEvent.Tap(3))
+        assertEquals(3, state.sentence)
+        assertTrue(state.playing)
+        assertEquals(
+            listOf(ReaderCommand.SeekTo(3), ReaderCommand.SaveProgress(3), ReaderCommand.Play),
+            commands,
+        )
+    }
+
+    @Test
+    fun `a tap never moves the position out from under a finger`() {
+        val scrubbing = playing.on(ReaderEvent.TouchDown).state
+        val (state, commands) = scrubbing.on(ReaderEvent.Tap(3))
+        assertEquals(scrubbing, state)
+        assertTrue(commands.isEmpty())
+    }
+
+    @Test
+    fun `a pause from outside the app is reflected without a command back`() {
+        val (state, commands) = playing.on(ReaderEvent.PlayerToggled(false))
+        assertFalse(state.playing)
+        assertTrue("the player already paused itself", commands.isEmpty())
+    }
+
+    @Test
+    fun `a play from outside never starts audio under a finger`() {
+        val scrubbing = paused.on(ReaderEvent.TouchDown).state
+        assertFalse(scrubbing.on(ReaderEvent.PlayerToggled(true)).state.playing)
+    }
+
     // ── Chapter boundaries ────────────────────────────────────────────────────
 
     @Test
@@ -166,6 +198,7 @@ class ReaderMachineTest {
         assertEquals(1, paused.on(ReaderEvent.PlaybackAdvanced(1)).state.sentence)
         assertEquals(1, scrubbing.on(ReaderEvent.Scrolled(1)).state.sentence)
         assertEquals(1, paused.on(ReaderEvent.Jump(1)).state.sentence)
+        assertEquals(1, paused.on(ReaderEvent.Tap(1)).state.sentence)
         assertEquals(1, paused.on(ReaderEvent.ChapterLoaded(1)).state.sentence)
 
         listOf(
@@ -174,6 +207,8 @@ class ReaderMachineTest {
             ReaderEvent.PlayPause,
             ReaderEvent.LongPress(0),
             ReaderEvent.ChapterEnded,
+            ReaderEvent.PlayerToggled(true),
+            ReaderEvent.SleepReached,
         ).forEach {
             assertEquals("$it must not move the position", 10, paused.on(it).state.sentence)
         }

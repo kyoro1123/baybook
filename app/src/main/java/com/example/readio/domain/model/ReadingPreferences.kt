@@ -8,7 +8,12 @@ package com.example.readio.domain.model
  * audiobook is most often opened.
  */
 data class ReadingPreferences(
-    val chunkSize: Int = 150,
+    /**
+     * About how many characters each block of the wheel holds. Fixed rather than a
+     * setting: it is a layout detail nobody could name, and about a hundred characters
+     * is a comfortable paragraph in Chinese and English alike.
+     */
+    val chunkSize: Int = 100,
     val fontSize: Int = 17,
 )
 

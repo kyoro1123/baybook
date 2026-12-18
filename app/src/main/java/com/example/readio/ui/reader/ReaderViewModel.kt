@@ -49,7 +49,6 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.launchIn
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -221,13 +220,6 @@ class ReaderViewModel @Inject constructor(
                 .onEach { connected.setSpeed(it) }
                 .launchIn(viewModelScope)
 
-            // Chunk size only regroups the display: same sentences, same position.
-            readingPrefs
-                .map { it.chunkSize }
-                .distinctUntilChanged()
-                .onEach(::regroup)
-                .launchIn(viewModelScope)
-
             observeBook()
         }
     }
@@ -304,19 +296,15 @@ class ReaderViewModel @Inject constructor(
 
     fun onLongPressChunk(chunk: Int) = send(ReaderEvent.LongPress(chunk))
 
-    /** ⏮ restarts the chapter, or steps back when already near its start. */
-    fun onPrevious() {
-        val chapter = _uiState.value.chapter ?: return
-        if (_uiState.value.reader.sentence > NEAR_START_SENTENCES) {
-            send(ReaderEvent.Jump(0))
-        } else {
-            moveChapter(chapter.indexInBook - 1, autoPlay = _uiState.value.reader.playing)
-        }
-    }
-
-    fun onNext() {
-        val chapter = _uiState.value.chapter ?: return
-        moveChapter(chapter.indexInBook + 1, autoPlay = _uiState.value.reader.playing)
+    /**
+     * A tap on the page: read from the sentence under the finger. When the chapter
+     * cannot play yet — a cloned voice not cached — the tap still moves the place, so
+     * the voice starts there once it can.
+     */
+    fun onTapText(chunk: Int, offset: Int) {
+        val grouping = _uiState.value.chapter?.grouping ?: return
+        val sentence = grouping.sentenceAt(chunk, offset)
+        send(if (_uiState.value.needsCaching) ReaderEvent.Jump(sentence) else ReaderEvent.Tap(sentence))
     }
 
     /** Running out of chapter is not a reason to stop listening — unless asked to be. */
@@ -340,10 +328,14 @@ class ReaderViewModel @Inject constructor(
         if (voice.isBuiltIn) 0
         else minOf(MAX_CACHE_AHEAD, (book?.chapters?.size ?: 0) - fromIndex)
 
-    /** Chapter navigation keeps listening: jumping is not a request to stop. */
+    /**
+     * Chapter navigation keeps listening: jumping is not a request to stop. And it goes
+     * back to where that chapter was left — every chapter keeps its own place, so
+     * glancing at an earlier one and coming back loses nothing.
+     */
     fun openChapter(chapterId: String) {
         val playing = _uiState.value.reader.playing
-        viewModelScope.launch { loadChapter(chapterId, autoPlay = playing, fromStart = true) }
+        viewModelScope.launch { loadChapter(chapterId, autoPlay = playing) }
     }
 
     /**
@@ -415,7 +407,6 @@ class ReaderViewModel @Inject constructor(
     // ── Preferences reachable from the player ─────────────────────────────────
 
     fun setFontSize(size: Int) = persist { settings.setFontSize(size) }
-    fun setChunkSize(size: Int) = persist { settings.setChunkSize(size) }
     fun setSpeechRate(rate: Float) = persist { settings.setSpeechRate(rate) }
 
     /**
@@ -447,6 +438,9 @@ class ReaderViewModel @Inject constructor(
     private fun onPlayback(event: PlaybackEvent) = when (event) {
         is PlaybackEvent.Advanced -> send(ReaderEvent.PlaybackAdvanced(event.sentence))
         PlaybackEvent.Ended -> send(ReaderEvent.ChapterEnded)
+        // This screen's own play and pause arrive here too; the machine ignores the
+        // ones it already agrees with.
+        is PlaybackEvent.Toggled -> send(ReaderEvent.PlayerToggled(event.playing))
         PlaybackEvent.Loading -> _uiState.update { it.copy(synthesising = true) }
         PlaybackEvent.Ready -> _uiState.update {
             it.copy(
@@ -512,8 +506,11 @@ class ReaderViewModel @Inject constructor(
         val chunkSize = settings.reading().chunkSize
         runCatching { epubRepository.loadChapter(bookId, chapterId, chunkSize) }
             .onSuccess { chapter ->
-                val at = (if (fromStart) 0 else progress.positionIn(bookId, chapterId))
-                    .coerceIn(0, (chapter.text.sentenceCount - 1).coerceAtLeast(0))
+                val last = (chapter.text.sentenceCount - 1).coerceAtLeast(0)
+                val saved = if (fromStart) 0 else progress.positionIn(bookId, chapterId)
+                // A chapter heard to its last sentence is finished; opening it again
+                // means hearing it again, not landing on its final line.
+                val at = if (saved >= last) 0 else saved.coerceAtLeast(0)
 
                 // A spine entry with nothing speakable on it — a cover, a divider — is
                 // not "not cached yet"; there is simply nothing here to read.
@@ -582,12 +579,6 @@ class ReaderViewModel @Inject constructor(
         }
     }
 
-    /** Regrouping is pure: same sentences, new chunk boundaries, same position. */
-    private fun regroup(chunkSize: Int) {
-        val chapter = _uiState.value.chapter ?: return
-        _uiState.update { it.copy(chapter = chapter.copy(grouping = chapter.text.group(chunkSize))) }
-    }
-
     // ── Translation ───────────────────────────────────────────────────────────
 
     private fun translate(chunk: Int) {
@@ -631,11 +622,6 @@ class ReaderViewModel @Inject constructor(
         sleepJob?.cancel()
         cacheJob?.cancel()
         playback?.release()
-    }
-
-    private companion object {
-        /** Within this many sentences of the top, ⏮ means "previous chapter". */
-        const val NEAR_START_SENTENCES = 2
     }
 }
 

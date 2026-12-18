@@ -51,6 +51,8 @@ adb exec-out screencap -p > shot.png      # 看手机当前屏幕
 ## 架构要点
 
 - 能在 JVM 上验证的逻辑就写成纯函数：`domain/text`（分句/分组）、`domain/reader/ReaderMachine`（阅读器状态机）、`data/epub/EpubPaths`。改它们先改测试。
+- 阅读页交互：点一句从那句读起；没有上一章/下一章按钮（换章走标题下拉的章节列表）；每章各记进度，书库显示整本书百分比（按句数算）。分段固定约 100 字，不是设置项。音色、语速、定时都在播放栏右侧的「朗读」面板；书籍详情只管语言、存储、删除。译文卡在顶栏下方。
+- 系统朗读：`SystemTts` 的完成回调必须核对 utteranceId——换章时引擎还在收尾上一句，串号会让后面整串句子变成 0 字节文件，播放器报「格式无法识别」。
 - 句子是唯一的位置单位（进度、音频、高亮都按句索引）。改分句/清洗规则必须同步提升 `TextPipeline.VERSION`，否则已导入的书高亮会漂移。
 - **Room 用的是 `fallbackToDestructiveMigration`：数据库 version 一变，用户的书库和进度全部清空。** 改表结构前先问用户，或写 Migration。
 - 翻译：`SmartTranslator` 路由在线（`LlmTranslationEngine`，OpenAI 兼容协议：DeepSeek/硅基流动/通义/自定义）与设备内（ML Kit），失败回落、会话缓存。

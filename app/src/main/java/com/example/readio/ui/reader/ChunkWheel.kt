@@ -6,10 +6,8 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.snapping.SnapPosition
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
@@ -46,6 +44,12 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
@@ -81,6 +85,8 @@ fun ChunkWheel(
     onTouchDown: () -> Unit,
     onScrolledTo: (Int) -> Unit,
     onTouchUp: () -> Unit,
+    /** A tap at a character of a paragraph's text: chunk, then offset into it. */
+    onTap: (Int, Int) -> Unit,
     onLongPress: (Int) -> Unit,
     modifier: Modifier = Modifier,
     fontSize: TextUnit = 16.sp,
@@ -210,6 +216,7 @@ fun ChunkWheel(
             ) {
                 items(chunkCount, key = { it }) { index ->
                     val body = chunkText(index)
+                    val layout = remember { mutableStateOf<TextLayoutResult?>(null) }
                     val lit = spoken?.takeIf { it.chunk == index }
                     // The paragraph in focus is the one the voice is in, while there is a
                     // voice; only without one is it whichever sits in the middle. During
@@ -243,14 +250,6 @@ fun ChunkWheel(
                             // while a short paragraph floated in two thirds of nothing.
                             .fillMaxWidth()
                             .padding(vertical = GAP)
-                            // Tapping does nothing on purpose; only the long press acts.
-                            .combinedClickable(
-                                indication = null,
-                                interactionSource = remember { MutableInteractionSource() },
-                                onClick = {},
-                                onLongClick = { onLongPress(index) },
-                                onLongClickLabel = "翻译这一段",
-                            )
                             .graphicsLayer {
                                 // Read layout inside the draw scope: deferred, so scrolling
                                 // allocates nothing and triggers no recomposition.
@@ -333,7 +332,24 @@ fun ChunkWheel(
                             // No cap. A reader is entitled to the whole paragraph, and
                             // a different cap either side of the middle would resize the
                             // paragraph the moment it became the one being read.
-                            modifier = Modifier.padding(horizontal = 32.dp)
+                            modifier = Modifier
+                                .padding(horizontal = 32.dp)
+                                // A tap reads from the sentence under the finger; a long
+                                // press translates the paragraph. Inside the padding, so
+                                // a tap position is already in the text's own coordinates.
+                                .pointerInput(index) {
+                                    detectTapGestures(
+                                        onTap = { at ->
+                                            layout.value?.let { onTap(index, it.getOffsetForPosition(at)) }
+                                        },
+                                        onLongPress = { onLongPress(index) },
+                                    )
+                                }
+                                .semantics {
+                                    onClick("从这一段朗读") { onTap(index, 0); true }
+                                    onLongClick("翻译这一段") { onLongPress(index); true }
+                                },
+                            onTextLayout = { layout.value = it },
                         )
                     }
                 }

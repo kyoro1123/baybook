@@ -65,6 +65,7 @@ class ScreenshotTest {
     fun library() = shoot("library") {
         LibraryContent(
             books = Books,
+            progress = Books.associate { it.id to 0.37f },
             importing = false,
             error = null,
             onImport = {}, onBookOpen = {}, onBookDetails = {}, onSettingsOpen = {}, onDismissError = {},
@@ -128,7 +129,7 @@ class ScreenshotTest {
         ReaderContent(
             state = state, feedback = feedback, fontSize = 17, rate = 1.5f,
             onBack = {}, onChapters = {}, onTypography = {}, onPlayback = {},
-            onPrevious = {}, onPlayPause = {}, onNext = {},
+            onPlayPause = {}, onTapText = { _, _ -> },
             onTouchDown = {}, onScrolledToChunk = {}, onTouchUp = {}, onLongPressChunk = {},
             onDismissTranslation = {}, onDismissFeedback = {},
         )

@@ -90,7 +90,12 @@ class AudioRepositoryImpl @Inject constructor(
                     throw IOException("朗读合成超时（第 ${index + 1} 句）")
                 }
                 val file = File(context.cacheDir, "${scratchPrefix(chapter.id)}$index.wav")
-                file.writeBytes(bytes)
+                // Write beside it and swap in: coming back to a chapter regenerates files
+                // under the same names, and the player may be reading one right then. A
+                // half-written WAV is an "unrecognised format" error blamed on the chapter.
+                val part = File(file.path + ".part")
+                part.writeBytes(bytes)
+                if (!part.renameTo(file)) { file.delete(); part.renameTo(file) }
                 files += file
                 send(ChapterAudioState.SentenceReady(index, file))
                 send(ChapterAudioState.Generating(index - start + 1, total))

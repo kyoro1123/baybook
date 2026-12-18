@@ -58,32 +58,43 @@ class SystemTts @Inject constructor(
                 }
 
                 val tempFile = File.createTempFile("ttsjob_", ".wav", context.cacheDir)
+                val id = tempFile.name
                 try {
                     suspendCancellableCoroutine { cont ->
                         tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                            override fun onStart(id: String) {}
-                            override fun onDone(id: String) {
-                                if (cont.isActive) cont.resume(Unit)
+                            override fun onStart(utteranceId: String) {}
+                            // Only our own utterance counts. A chapter switch cancels the
+                            // request mid-sentence but the engine still finishes it, and its
+                            // late "done" used to resume the next request before that file was
+                            // written: every sentence after a switch came back as 0 bytes.
+                            override fun onDone(utteranceId: String) {
+                                if (utteranceId == id && cont.isActive) cont.resume(Unit)
                             }
                             // Override both overloads: the deprecated one may be skipped on
                             // newer Android versions if only onError(String, Int) is dispatched.
                             @Suppress("DEPRECATION")
-                            override fun onError(id: String) = onError(id, -1)
-                            override fun onError(id: String, errorCode: Int) {
-                                if (cont.isActive) cont.resumeWithException(
+                            override fun onError(utteranceId: String) = onError(utteranceId, -1)
+                            override fun onError(utteranceId: String, errorCode: Int) {
+                                if (utteranceId == id && cont.isActive) cont.resumeWithException(
                                     IOException("Android TTS synthesis failed (error=$errorCode)")
                                 )
                             }
                         })
+                        // Abandoned work should not hold the engine up for the next request.
+                        cont.invokeOnCancellation { tts.stop() }
                         // [text] arrives already cleaned: the repository has to clean it
                         // anyway to decide whether anything speakable is left.
-                        if (tts.synthesizeToFile(text, Bundle(), tempFile, tempFile.name) == TextToSpeech.ERROR) {
+                        if (tts.synthesizeToFile(text, Bundle(), tempFile, id) == TextToSpeech.ERROR) {
                             if (cont.isActive) cont.resumeWithException(
                                 IOException("Android TTS: failed to queue synthesis")
                             )
                         }
                     }
-                    tempFile.readBytes()
+                    // An empty file is not audio; letting it through makes the player fail
+                    // on it and blame the chapter.
+                    tempFile.readBytes().also {
+                        if (it.isEmpty()) throw IOException("Android TTS produced no audio")
+                    }
                 } finally {
                     tempFile.delete()
                 }
