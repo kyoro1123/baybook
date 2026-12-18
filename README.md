@@ -17,10 +17,7 @@
 
 <br />
 
-<img src="docs/images/library_en.png" width="200" alt="Library" />&nbsp;
-<img src="docs/images/reader_en.png" width="200" alt="Listening with the text following along" />&nbsp;
-<img src="docs/images/reader_translation_en.png" width="200" alt="Tap translate to see the paragraph in English" />&nbsp;
-<img src="docs/images/settings_en.png" width="200" alt="Settings" />
+<img src="docs/images/hero_en.png" alt="Library, listening and translation in Baybook" />
 
 </div>
 
@@ -32,17 +29,23 @@ Drop in an EPUB and hit play. Baybook turns the text into speech right there on 
 
 ### Reading and listening share one bookmark
 
+<img src="docs/images/listen_en.png" alt="The sentence being read is highlighted" />
+
 - The sentence being read lights up, and the page glides along with the voice.
 - Touch the text and the voice waits for you. Let go and it picks up right where you stopped.
 - Keeps going with the screen off. Play/pause from your lock screen, notification shade or headphones, with the book's cover on show.
 
 ### Natural voices
 
+<img src="docs/images/voices_en.png" alt="Speed, voice and sleep timer" />
+
 - Five Chinese voices, including Beijing and Sichuan accents, plus British and American English.
 - Each book keeps its own narrator, and you can preview a voice before you pick it.
 - Speed it up to 2× without raising the pitch, or set a sleep timer that stops at the end of the chapter.
 
 ### Translate the paragraph you're on
+
+<img src="docs/images/translate_en.png" alt="Translation card above the text" />
 
 - Learning Chinese or English? Tap the translate button and the paragraph you're on shows up in the other language, right at the top of the page.
 - Tap again and it gets out of your way, and the reading picks up where it left off.

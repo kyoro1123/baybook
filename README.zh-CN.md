@@ -17,10 +17,7 @@
 
 <br />
 
-<img src="docs/images/library.png" width="200" alt="书库" />&nbsp;
-<img src="docs/images/reader_playing.png" width="200" alt="边听边读" />&nbsp;
-<img src="docs/images/reader_translation.png" width="200" alt="点「译」看译文" />&nbsp;
-<img src="docs/images/settings.png" width="200" alt="设置" />
+<img src="docs/images/hero_zh.png" alt="Baybook 的书库、朗读与翻译" />
 
 </div>
 
@@ -32,17 +29,23 @@
 
 ### 读与听，永远在同一个位置
 
+<img src="docs/images/listen_zh.png" alt="朗读时当前句高亮" />
+
 - 朗读时当前句高亮，页面跟着声音平滑地翻到下一段。
 - 手指一碰滚轮，声音就停下来等你；松手，从你停下的地方接着读。
 - 锁屏、熄屏、耳机线控照常工作；灵动岛和锁屏上显示书的封面。
 
 ### 七种声音，配合书的语言
 
+<img src="docs/images/voices_zh.png" alt="语速、音色与定时" />
+
 - 中文五种：普通话、北京话、四川话；英文两种：英式、美式口音。
 - 每本书各自选音色，选之前可以先试听。
 - 语速 0.75× 到 2×，变速不变调；可以定时，到时间或本章读完就停。
 
 ### 点「译」，中英对照
+
+<img src="docs/images/translate_zh.png" alt="译文卡片出现在顶部" />
 
 - 读到一段看不懂，点一下「译」：朗读暂停，这一段的译文出现在顶部。
 - 再点一下，译文收起，接着往下读。
