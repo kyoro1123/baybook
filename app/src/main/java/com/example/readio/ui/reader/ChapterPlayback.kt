@@ -2,7 +2,6 @@ package com.example.readio.ui.reader
 
 import android.content.ComponentName
 import android.content.Context
-import android.os.Bundle
 import androidx.annotation.OptIn
 import androidx.core.content.ContextCompat
 import androidx.media3.common.MediaItem
@@ -12,7 +11,6 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
-import com.example.readio.PARAGRAPH_EXTRA
 import com.example.readio.PlaybackService
 import com.example.readio.data.speech.SpeechRequest
 import com.example.readio.data.speech.cleanForTts
@@ -119,11 +117,7 @@ class ChapterPlayback private constructor(
             MediaItem.Builder()
                 .setMediaId("${chapter.id}#$index")
                 .setUri(request.toUri())
-                .setMediaMetadata(
-                    metadata.buildUpon()
-                        .setExtras(Bundle().apply { putInt(PARAGRAPH_EXTRA, chapter.grouping.chunkOf(index)) })
-                        .build()
-                )
+                .setMediaMetadata(metadata)
                 .build()
         }
         player.playWhenReady = play

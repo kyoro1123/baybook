@@ -88,7 +88,8 @@ class PlaybackService : MediaSessionService() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
         setMediaNotificationProvider(ThrottledNotificationProvider(DefaultMediaNotificationProvider(this)))
-        mediaSession = MediaSession.Builder(this, ParagraphSkipping(player, synthesizer))
+        mediaSession = MediaSession.Builder(this, JumpAware(player, synthesizer))
+            .setCallback(SystemControls)
             .setSessionActivity(activityIntent)
             .build()
     }
@@ -109,57 +110,47 @@ class PlaybackService : MediaSessionService() {
 }
 
 /**
- * The lock screen's and the headphones' previous / next, by paragraph rather than by
- * sentence. A playlist item is a sentence, so the default would move one sentence at a
- * time, which nobody can aim with. The paragraph index rides on each item's extras.
+ * Tells the synthesizer that someone is about to wait, the moment a jump is asked for —
+ * before the player starts loading the new place, because the buffering event that
+ * also says so arrives after the first sentence has already been started whole.
  */
 @UnstableApi
-private class ParagraphSkipping(player: Player, private val synthesizer: SpeechSynthesizer) : ForwardingPlayer(player) {
-
-    // A jump means someone is about to wait for the new place. Said here, before the
-    // player starts loading it, because the buffering event that also says so arrives
-    // after the first sentence has already been started whole.
+private class JumpAware(player: Player, private val synthesizer: SpeechSynthesizer) : ForwardingPlayer(player) {
     override fun seekTo(mediaItemIndex: Int, positionMs: Long) {
         synthesizer.listenerWaiting = true
         super.seekTo(mediaItemIndex, positionMs)
     }
-
-    override fun seekToNext() = jump(+1)
-    override fun seekToNextMediaItem() = jump(+1)
-    override fun seekToPrevious() = jump(-1)
-    override fun seekToPreviousMediaItem() = jump(-1)
-
-    private fun paragraphOf(index: Int): Int =
-        getMediaItemAt(index).mediaMetadata.extras?.getInt(PARAGRAPH_KEY, index) ?: index
-
-    private fun jump(direction: Int) {
-        val count = mediaItemCount
-        if (count == 0) return
-        val current = currentMediaItemIndex
-        val here = paragraphOf(current)
-        val target = if (direction > 0) {
-            (current + 1 until count).firstOrNull { paragraphOf(it) != here } ?: return
-        } else {
-            // Back to the start of this paragraph, or of the previous one when already there.
-            val start = (current downTo 0).takeWhile { paragraphOf(it) == here }.last()
-            if (start < current) start
-            else {
-                val previous = start - 1
-                if (previous < 0) return
-                val p = paragraphOf(previous)
-                (previous downTo 0).takeWhile { paragraphOf(it) == p }.last()
-            }
-        }
-        seekTo(target, 0L)
-    }
-
-    companion object {
-        const val PARAGRAPH_KEY = PARAGRAPH_EXTRA
-    }
 }
 
-/** Shared with the reader, which writes it into each item. */
-const val PARAGRAPH_EXTRA = "readio.paragraph"
+/**
+ * What the system's own controls offer — the island, the lock screen, the notification,
+ * headphones: play and pause, nothing else. A playlist item is a sentence a few seconds
+ * long, so a progress bar or a skip there moves through one sentence, which nobody can
+ * aim with; moving through the book is the reader's job, on its own screen.
+ * The app's own controller keeps every command.
+ */
+@UnstableApi
+private object SystemControls : MediaSession.Callback {
+    override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult {
+        if (!session.isMediaNotificationController(controller)) {
+            return MediaSession.ConnectionResult.AcceptedResultBuilder(session).build()
+        }
+        val commands = MediaSession.ConnectionResult.DEFAULT_PLAYER_COMMANDS.buildUpon()
+            .removeAll(
+                Player.COMMAND_SEEK_TO_PREVIOUS,
+                Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM,
+                Player.COMMAND_SEEK_TO_NEXT,
+                Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM,
+                Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM,
+                Player.COMMAND_SEEK_BACK,
+                Player.COMMAND_SEEK_FORWARD,
+            )
+            .build()
+        return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
+            .setAvailablePlayerCommands(commands)
+            .build()
+    }
+}
 
 // Debounces Media3 notification posts to avoid Android's rate-limiter (Shedding warnings).
 // Each addMediaItem / timeline change fires EVENT_TIMELINE_CHANGED and triggers a notification

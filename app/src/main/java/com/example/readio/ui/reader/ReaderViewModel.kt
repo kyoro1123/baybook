@@ -16,6 +16,7 @@ import com.example.readio.data.speech.SpeechSynthesizer
 import com.example.readio.data.translation.Translator
 import com.example.readio.domain.error.Codes
 import com.example.readio.domain.model.Language
+import com.example.readio.ui.design.generatedCoverFile
 import com.example.readio.domain.model.Chapter
 import com.example.readio.domain.model.EpubBook
 import com.example.readio.domain.model.ReadingPosition
@@ -472,8 +473,9 @@ class ReaderViewModel @Inject constructor(
 
     /**
      * Hand this chapter to the player, with the labels a lock screen will show. The
-     * cover rides along so a lock screen and a car head unit show the book rather than
-     * a grey square.
+     * cover rides along so the island, the lock screen and a car show the book rather
+     * than an empty space — the made-up one too, for a book that came without: the
+     * system cannot draw our Compose cover, only a file.
      */
     private fun prepare(chapter: Chapter, from: Int, play: Boolean) {
         val player = playback ?: return
@@ -486,10 +488,14 @@ class ReaderViewModel @Inject constructor(
             metadata = MediaMetadata.Builder()
                 .setTitle(chapter.title)
                 .setArtist(_uiState.value.bookTitle)
-                .setArtworkUri(book?.coverImagePath?.let { File(it).toUri() })
+                .setArtworkUri(artwork().toUri())
                 .build(),
         )
     }
+
+    private fun artwork(): File =
+        book?.coverImagePath?.let(::File)?.takeIf { it.exists() }
+            ?: generatedCoverFile(_uiState.value.bookTitle, File(context.cacheDir, "covers"))
 
     // ── Translation ───────────────────────────────────────────────────────────
 
@@ -537,10 +543,17 @@ class ReaderViewModel @Inject constructor(
 
     // ── Plumbing ──────────────────────────────────────────────────────────────
 
+    /**
+     * Leaving the reader ends the listening. This screen is what keeps the place, turns
+     * the chapter and runs the timer; a voice going on without it would read past the
+     * end of the chapter into silence and lose the place it had reached. Going to the
+     * home screen or locking the phone does not clear this, so listening carries on there.
+     */
     override fun onCleared() {
         synthesizer.hold(SpeechSynthesizer.Hold.None)
         translateJob?.cancel()
         sleepJob?.cancel()
+        playback?.stop()
         playback?.release()
     }
 }

@@ -1,5 +1,9 @@
 package com.example.readio.ui.design
 
+import androidx.compose.ui.graphics.toArgb
+
+import java.io.File
+
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -110,4 +114,41 @@ private fun generatedColours(title: String): Pair<Color, Color> {
     val top = Color(android.graphics.Color.HSVToColor(floatArrayOf(hue, 0.32f, 0.42f)))
     val bottom = Color(android.graphics.Color.HSVToColor(floatArrayOf((hue + 24f) % 360f, 0.38f, 0.20f)))
     return top to bottom
+}
+
+/**
+ * The cover made for a book without one, as an image file the system can show — in the
+ * notification, on the lock screen, in the island — where nothing of ours draws. The
+ * same gradient and title as [CoverArt], square because that is the shape those places
+ * crop to. Written once per book and title; the system needs a picture, not a stand-in.
+ */
+fun generatedCoverFile(title: String, dir: File): File {
+    val file = File(dir, "generated_${(title.hashCode().toLong() and 0xFFFFFFFFL)}_v1.png")
+    if (file.exists()) return file
+    val size = 360
+    val bitmap = android.graphics.Bitmap.createBitmap(size, size, android.graphics.Bitmap.Config.ARGB_8888)
+    val canvas = android.graphics.Canvas(bitmap)
+    val (top, bottom) = generatedColours(title)
+    canvas.drawPaint(android.graphics.Paint().apply {
+        shader = android.graphics.LinearGradient(
+            0f, 0f, 0f, size.toFloat(), top.toArgb(), bottom.toArgb(), android.graphics.Shader.TileMode.CLAMP,
+        )
+    })
+    val paint = android.text.TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.White.copy(alpha = 0.92f).toArgb()
+        textSize = 46f
+        typeface = android.graphics.Typeface.DEFAULT_BOLD
+    }
+    val inset = 32
+    val layout = android.text.StaticLayout.Builder
+        .obtain(title, 0, title.length, paint, size - 2 * inset)
+        .setMaxLines(4)
+        .setEllipsize(android.text.TextUtils.TruncateAt.END)
+        .build()
+    canvas.translate(inset.toFloat(), inset.toFloat())
+    layout.draw(canvas)
+    dir.mkdirs()
+    file.outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+    bitmap.recycle()
+    return file
 }
