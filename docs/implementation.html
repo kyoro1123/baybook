@@ -298,7 +298,7 @@ EPUB ─▶ ChapterText（句）─▶ Grouping（段）─▶ 滚轮 + 高亮
 
 <section id="errors">
   <h2>八、错误模型</h2>
-  <p>仍是 <code>ReadioException(code, detail)</code> + <code>ErrorText.kt</code> 唯一文案表。错误码收缩为：
+  <p>仍是 <code>ReadioException(code, detail)</code> + <code>ErrorText.kt</code> 唯一映射表（错误码 → 字符串资源，界面中英双语，见 <code>res/values</code> 与 <code>res/values-en</code>）。错误码收缩为：
     <code>MODEL_MISSING</code>、<code>ENGINE_UNSUPPORTED</code>、<code>TTS_FAILED</code>、<code>TRN_FAILED</code>、
     <code>EPUB_DRM</code>、<code>EPUB_MALFORMED</code>、<code>DSK_FULL</code>、<code>UNKNOWN</code>。网络和服务器错误码全部删除。</p>
 </section>

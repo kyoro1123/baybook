@@ -54,7 +54,7 @@ class LibraryViewModel @Inject constructor(
     private val _importing = MutableStateFlow(false)
     val importing = _importing.asStateFlow()
 
-    private val _error = MutableStateFlow<String?>(null)
+    private val _error = MutableStateFlow<Int?>(null)
     val error = _error.asStateFlow()
 
     init {

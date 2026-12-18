@@ -1,6 +1,5 @@
 package com.example.readio.domain.model
 
-import com.example.readio.ui.voice.voiceDetail
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -13,12 +12,6 @@ class VoiceTest {
             Speaker.forLanguage(Language.ZH),
         )
         assertEquals(listOf(Speaker.RYAN, Speaker.AIDEN), Speaker.forLanguage(Language.EN))
-    }
-
-    @Test
-    fun `a voice says what language and dialect it is for`() {
-        assertEquals("北京话 · 清亮自然的北京青年男声", voiceDetail(Speaker.DYLAN))
-        assertEquals("四川话（成都） · 活泼、略带沙哑的男声", voiceDetail(Speaker.ERIC))
     }
 
     @Test

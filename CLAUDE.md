@@ -59,7 +59,8 @@ adb exec-out screencap -p > shot.png      # 看手机当前屏幕
 - 句子是唯一的位置单位（进度、音频、高亮都按句索引）。改分句/清洗规则必须同步提升 `TextPipeline.VERSION`，否则已导入的书高亮会漂移（分组不影响句子，不用提升）。
 - **Room 改表结构必须写 Migration**（现有 `MIGRATION_6_7`）；只有 6 之前的旧版本允许重建。没有 Migration 时会直接报错，而不是清空用户的书库。
 - 翻译：`Translator`（Hy-MT 1.8B），带上一段作背景、结果存盘缓存、闲置 2 分钟卸载模型；与朗读轮流用 CPU、绝不并行（`InferenceGate` 双向互斥；并行实测两边都慢数倍），所以不预翻、不跟随朗读。模型由 `ModelStore` 用系统下载管理器下载（仅 Wi-Fi，HF 失败转 hf-mirror，校验 SHA-256）。
-- 错误：抛 `ReadioException(code, detail)`；用户看到的文案只来自 `ui/error/ErrorText.kt`，从不显示异常原文。
+- 错误：抛 `ReadioException(code, detail)`；错误码在 `ui/error/ErrorText.kt` 一处映射成文案（字符串资源），从不显示异常原文。
+- 界面中英双语：所有给人看的字都在 `res/values/strings.xml`（中文，默认）与 `res/values-en/strings.xml`（英文），代码里不写中文字面量；两份缺一条 lint 会报错。ViewModel 只传 `@StringRes Int`，到界面再 `stringResource`。切换在设置页顶部，用系统的按应用语言（Android 13+，`AppLanguage`），不自己存。界面语言和书的语言是两回事：书的语言决定朗读和翻译方向。音色的名字和介绍也在资源里（`VoicePicker` 的 `Speaker.words`），`domain` 不碰 Android 资源。截图测试默认中文，`_en` 结尾的是英文版。
 
 ## 视觉（单一主题：黑色烟熏磨砂玻璃）
 

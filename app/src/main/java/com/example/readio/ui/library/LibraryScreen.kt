@@ -2,6 +2,7 @@ package com.example.readio.ui.library
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.GetContent
+import androidx.annotation.StringRes
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -17,11 +18,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Add
@@ -36,6 +37,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -43,6 +46,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.readio.R
 import com.example.readio.domain.model.EpubBook
 import com.example.readio.ui.design.ButtonKind
 import com.example.readio.ui.design.CoverArt
@@ -103,7 +107,7 @@ fun LibraryContent(
     /** Book id to how far through the whole book, 0 to 1. */
     progress: Map<String, Float> = emptyMap(),
     importing: Boolean,
-    error: String?,
+    @StringRes error: Int?,
     needsVoice: Boolean = false,
     onImport: () -> Unit,
     onBookOpen: (String) -> Unit,
@@ -116,13 +120,13 @@ fun LibraryContent(
             GlassTopBar(
                 actions = {
                     ImportButton(importing, onClick = onImport)
-                    GlassIconButton(Icons.Rounded.Settings, "设置", onSettingsOpen)
+                    GlassIconButton(Icons.Rounded.Settings, stringResource(R.string.settings), onSettingsOpen)
                 },
             )
         },
         overlay = { padding ->
             FeedbackOverlay(
-                error?.let { Feedback(it, FeedbackTone.Alarm) },
+                error?.let { Feedback(stringResource(it), FeedbackTone.Alarm) },
                 onDismiss = onDismissError,
                 padding = padding,
             )
@@ -150,7 +154,7 @@ fun LibraryContent(
             ) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     // The grid already insets its content; the title lines up with the covers.
-                    LargeTitle("书库", inset = 0.dp)
+                    LargeTitle(stringResource(R.string.library), inset = 0.dp)
                 }
                 if (needsVoice) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
@@ -173,11 +177,12 @@ fun LibraryContent(
 @Composable
 private fun ImportButton(importing: Boolean, onClick: () -> Unit) {
     if (!importing) {
-        GlassIconButton(Icons.Rounded.Add, "导入书籍", onClick)
+        GlassIconButton(Icons.Rounded.Add, stringResource(R.string.import_book), onClick)
     } else {
+        val label = stringResource(R.string.importing)
         Box(
             Modifier.size(44.dp)
-                .semantics { contentDescription = "正在导入" },
+                .semantics { contentDescription = label },
             contentAlignment = Alignment.Center,
         ) {
             CircularProgressIndicator(Modifier.size(20.dp), color = Palette.Label, strokeWidth = 2.dp)
@@ -188,6 +193,7 @@ private fun ImportButton(importing: Boolean, onClick: () -> Unit) {
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun BookTile(book: EpubBook, progress: Float, onOpen: () -> Unit, onDetails: () -> Unit) {
+    val details = stringResource(R.string.book_details)
     Column {
         CoverArt(
             title = book.title,
@@ -197,8 +203,8 @@ private fun BookTile(book: EpubBook, progress: Float, onOpen: () -> Unit, onDeta
                 .aspectRatio(2f / 3f)
                 .clip(androidx.compose.foundation.shape.RoundedCornerShape(8.dp))
                 .combinedClickable(
-                    onClickLabel = "开始收听",
-                    onLongClickLabel = "本书详情",
+                    onClickLabel = stringResource(R.string.start_listening),
+                    onLongClickLabel = details,
                     onLongClick = onDetails,
                     onClick = onOpen,
                 ),
@@ -215,9 +221,11 @@ private fun BookTile(book: EpubBook, progress: Float, onOpen: () -> Unit, onDeta
                 // Where the book was left is the one thing worth saying on a shelf: how
                 // far through the whole of it, and which chapter that is.
                 Text(
-                    if (book.chapterInProgress > 0)
-                        "${(progress * 100).toInt()}% · 第 ${book.chapterInProgress}/${book.chapterCount} 章"
-                    else "${book.chapterCount} 章 · 未开始",
+                    if (book.chapterInProgress > 0) {
+                        stringResource(R.string.book_progress, (progress * 100).toInt(), book.chapterInProgress, book.chapterCount)
+                    } else {
+                        pluralStringResource(R.plurals.book_not_started, book.chapterCount, book.chapterCount)
+                    },
                     style = MaterialTheme.typography.labelMedium,
                     color = Palette.SecondaryLabel,
                     maxLines = 1,
@@ -228,8 +236,8 @@ private fun BookTile(book: EpubBook, progress: Float, onOpen: () -> Unit, onDeta
                 Modifier
                     .padding(start = 4.dp)
                     .size(28.dp)
-                    .pressable(label = "本书详情", onClick = onDetails)
-                    .semantics { contentDescription = "本书详情" },
+                    .pressable(label = details, onClick = onDetails)
+                    .semantics { contentDescription = details },
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(Icons.Rounded.MoreHoriz, null, tint = Palette.SecondaryLabel, modifier = Modifier.size(20.dp))
@@ -248,12 +256,12 @@ private fun VoiceSetupRow(onSetup: () -> Unit, modifier: Modifier = Modifier) {
         modifier
             .fillMaxWidth()
             .card(RoundedCornerShape(20.dp))
-            .pressable(label = "去下载朗读模型", onClick = onSetup)
+            .pressable(label = stringResource(R.string.get_voice_model), onClick = onSetup)
             .padding(horizontal = 18.dp, vertical = 14.dp),
     ) {
-        Text("下载朗读模型", style = MaterialTheme.typography.bodyLarge, color = Palette.Accent)
+        Text(stringResource(R.string.get_voice_model), style = MaterialTheme.typography.bodyLarge, color = Palette.Accent)
         Text(
-            "约 820 MB，只需一次。之后听书完全离线。",
+            stringResource(R.string.voice_model_hint),
             style = MaterialTheme.typography.bodySmall,
             color = Palette.SecondaryLabel,
             modifier = Modifier.padding(top = 2.dp),
@@ -269,7 +277,7 @@ private fun EmptyLibrary(
     modifier: Modifier = Modifier,
 ) {
     Column(modifier.fillMaxSize()) {
-        LargeTitle("书库")
+        LargeTitle(stringResource(R.string.library))
         if (needsVoice) VoiceSetupRow(onSetup, Modifier.padding(horizontal = 20.dp))
         Column(
             Modifier.fillMaxWidth().weight(1f).padding(horizontal = 40.dp),
@@ -282,16 +290,16 @@ private fun EmptyLibrary(
                 modifier = Modifier.size(56.dp),
             )
             Spacer(Modifier.height(16.dp))
-            Text("还没有书", style = MaterialTheme.typography.headlineSmall)
+            Text(stringResource(R.string.library_empty), style = MaterialTheme.typography.headlineSmall)
             Spacer(Modifier.height(6.dp))
             Text(
-                "导入一本 EPUB，可以读，也可以听。",
+                stringResource(R.string.library_empty_hint),
                 style = MaterialTheme.typography.bodyMedium,
                 color = Palette.SecondaryLabel,
                 textAlign = TextAlign.Center,
             )
             Spacer(Modifier.height(24.dp))
-            PillButton("导入 EPUB", onImport, kind = ButtonKind.Tinted, modifier = Modifier.width(200.dp))
+            PillButton(stringResource(R.string.import_epub), onImport, kind = ButtonKind.Tinted, modifier = Modifier.width(200.dp))
             Spacer(Modifier.height(80.dp))
         }
     }

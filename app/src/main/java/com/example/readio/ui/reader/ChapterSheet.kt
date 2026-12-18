@@ -22,11 +22,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.readio.R
 import com.example.readio.ui.design.GlassSheet
 import com.example.readio.ui.design.RowDivider
 import com.example.readio.ui.design.pressable
@@ -70,7 +72,7 @@ fun ChapterSheet(
         if (index > 2) listState.scrollToItem(index - 2)
     }
 
-    GlassSheet(onDismiss = onDismiss, title = "章节") {
+    GlassSheet(onDismiss = onDismiss, title = stringResource(R.string.chapters)) {
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxHeight(SHEET_HEIGHT).fillMaxWidth(),
@@ -96,12 +98,13 @@ private fun ChapterRowItem(
     current: Boolean,
     onClick: () -> Unit,
 ) {
+    val listening = stringResource(R.string.now_listening)
     Row(
         Modifier
             .fillMaxWidth()
             .heightIn(min = 56.dp)
             .then(if (row.isEmpty) Modifier else Modifier.pressable(onClick = onClick))
-            .semantics { if (current) stateDescription = "正在听" }
+            .semantics { if (current) stateDescription = listening }
             .padding(end = 20.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -142,12 +145,13 @@ private fun ChapterRowItem(
  * The one line a chapter row can afford under its title: what it is, or how far in the
  * reader got. A chapter never started says nothing rather than "0%".
  */
+@Composable
 private fun ChapterRow.subtitle(): String? {
-    if (isEmpty) return "无正文"
+    if (isEmpty) return stringResource(R.string.chapter_no_text)
     val listened = listened ?: return null
     return when {
-        listened >= 0.99f -> "已听完"
-        listened > 0f -> "已听 ${(listened * 100).roundToInt()}%"
+        listened >= 0.99f -> stringResource(R.string.chapter_finished)
+        listened > 0f -> stringResource(R.string.chapter_listened, (listened * 100).roundToInt())
         else -> null
     }
 }

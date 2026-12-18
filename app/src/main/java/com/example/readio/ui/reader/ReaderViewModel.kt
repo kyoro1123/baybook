@@ -1,11 +1,13 @@
 package com.example.readio.ui.reader
 
 import android.content.Context
+import androidx.annotation.StringRes
 import androidx.core.net.toUri
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.media3.common.MediaMetadata
+import com.example.readio.R
 import com.example.readio.data.device.DeviceProfile
 import com.example.readio.data.model.ModelPack
 import com.example.readio.data.model.ModelStore
@@ -15,10 +17,9 @@ import com.example.readio.data.repository.SettingsStore
 import com.example.readio.data.speech.SpeechSynthesizer
 import com.example.readio.data.translation.Translator
 import com.example.readio.domain.error.Codes
-import com.example.readio.domain.model.Language
-import com.example.readio.ui.design.generatedCoverFile
 import com.example.readio.domain.model.Chapter
 import com.example.readio.domain.model.EpubBook
+import com.example.readio.domain.model.Language
 import com.example.readio.domain.model.ReadingPosition
 import com.example.readio.domain.model.ReadingPreferences
 import com.example.readio.domain.model.VoiceSpec
@@ -28,35 +29,36 @@ import com.example.readio.domain.reader.ReaderState
 import com.example.readio.domain.reader.on
 import com.example.readio.domain.repository.EpubRepository
 import com.example.readio.ui.common.persist
+import com.example.readio.ui.design.generatedCoverFile
 import com.example.readio.ui.error.describe
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.io.File
+import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.withTimeoutOrNull
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import java.io.File
-import javax.inject.Inject
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** What "读到这里就别念了" can mean: a span of minutes, or the end of what you are on. */
-enum class SleepOption(val label: String, val minutes: Int?) {
-    OFF("关闭", null),
-    M15("15 分钟", 15),
-    M30("30 分钟", 30),
-    M60("60 分钟", 60),
-    CHAPTER("本章结束", null),
+enum class SleepOption(val minutes: Int?) {
+    OFF(null),
+    M15(15),
+    M30(30),
+    M60(60),
+    CHAPTER(null),
 }
 
 data class TranslationState(
@@ -64,7 +66,7 @@ data class TranslationState(
     val translated: String? = null,
     val loading: Boolean = true,
     /** What went wrong, in words the reader can act on. Null while loading or on success. */
-    val failure: String? = null,
+    @param:StringRes val failure: Int? = null,
 )
 
 data class ReaderUiState(
@@ -76,7 +78,7 @@ data class ReaderUiState(
     val chapter: Chapter? = null,
     val reader: ReaderState = ReaderState(),
     val isLoading: Boolean = true,
-    val error: String? = null,
+    @param:StringRes val error: Int? = null,
     /** The voice's model is not on the phone yet: nothing can be heard until it is. */
     val needsVoice: Boolean = false,
     /** Listening to silence: the sentence wanted is still being spoken into existence. */
@@ -161,7 +163,7 @@ class ReaderViewModel @Inject constructor(
         viewModelScope.launch {
             val connected = ChapterPlayback.connect(context, ::onPlayback)
             if (connected == null) {
-                _uiState.update { it.copy(isLoading = false, error = "无法连接播放服务") }
+                _uiState.update { it.copy(isLoading = false, error = R.string.error_playback_unavailable) }
                 return@launch
             }
             playback = connected
@@ -195,7 +197,7 @@ class ReaderViewModel @Inject constructor(
                     // Import refuses an empty spine, but a book indexed before that rule
                     // could still have none; it gets a sentence instead of a crash.
                     previous == null && loaded.chapters.isEmpty() -> _uiState.update {
-                        it.copy(isLoading = false, error = "这本书没有可以朗读的章节")
+                        it.copy(isLoading = false, error = R.string.error_no_readable_chapters)
                     }
                     previous == null -> loadChapter(openingChapter(loaded))
                     // A different voice is a different playlist: reload in place, and keep

@@ -1,0 +1,136 @@
+<resources>
+    <!-- Common -->
+    <string name="cancel">Cancel</string>
+    <string name="delete">Delete</string>
+    <string name="clear">Clear</string>
+    <string name="download">Download</string>
+    <string name="retry">Retry</string>
+    <string name="back">Back</string>
+    <string name="chosen">Selected</string>
+    <string name="show_controls">Show controls</string>
+    <string name="decrease">Decrease</string>
+    <string name="increase">Increase</string>
+
+    <!-- Errors -->
+    <string name="error_model_missing">The model isn\'t downloaded yet. Get it in Settings.</string>
+    <string name="error_engine_unsupported">This phone\'s processor can\'t read aloud or translate on the device.</string>
+    <string name="error_tts_failed">Reading aloud failed. Tap play to try again.</string>
+    <string name="error_translation_failed">This passage couldn\'t be translated. Tap the translate button to try again.</string>
+    <string name="error_epub_drm">This book is copy-protected and can\'t be imported.</string>
+    <string name="error_epub_malformed">This file isn\'t a valid EPUB.</string>
+    <string name="error_disk_full">Storage is full. Clear the speech cache in Settings.</string>
+    <string name="error_unknown">Something went wrong. Please try again.</string>
+    <string name="error_playback_unavailable">Couldn\'t connect to playback.</string>
+    <string name="error_no_readable_chapters">This book has no chapters that can be read aloud.</string>
+
+    <!-- Library -->
+    <string name="library">Library</string>
+    <string name="settings">Settings</string>
+    <string name="import_book">Import book</string>
+    <string name="importing">Importing</string>
+    <string name="start_listening">Start listening</string>
+    <string name="book_details">Book details</string>
+    <string name="book_progress">%1$d%% · Ch. %2$d of %3$d</string>
+    <plurals name="book_not_started">
+        <item quantity="one">%d chapter · Not started</item>
+        <item quantity="other">%d chapters · Not started</item>
+    </plurals>
+    <string name="get_voice_model">Download the voice model</string>
+    <string name="voice_model_hint">About 820 MB, once. After that, listening works fully offline.</string>
+    <string name="library_empty">No books yet</string>
+    <string name="library_empty_hint">Import an EPUB to read it or listen to it.</string>
+    <string name="import_epub">Import EPUB</string>
+
+    <!-- Book -->
+    <string name="delete_book_title">Delete this book?</string>
+    <string name="delete_book_message">“%s” and all its reading progress will be removed.</string>
+    <plurals name="chapter_count">
+        <item quantity="one">%d chapter</item>
+        <item quantity="other">%d chapters</item>
+    </plurals>
+    <string name="book_language">Language</string>
+    <string name="book_language_footer">Sets the language it is read aloud in and which way translation goes.</string>
+    <string name="delete_book">Delete book</string>
+
+    <!-- Reader -->
+    <string name="chapters">Chapters</string>
+    <string name="now_listening">Now playing</string>
+    <string name="chapter_no_text">No text</string>
+    <string name="chapter_finished">Finished</string>
+    <string name="chapter_listened">%d%% listened</string>
+    <string name="read_from_here">Read aloud from here</string>
+    <string name="voice_model_missing">Voice model not downloaded · </string>
+    <string name="go_download">Download</string>
+    <string name="typography">Text</string>
+    <string name="typography_description">Text: size</string>
+    <string name="listen">Listen</string>
+    <string name="listen_description">Listening: speed, voice, timer</string>
+    <string name="translation">Translation</string>
+    <string name="show_translation">Show translation</string>
+    <string name="hide_translation">Hide translation</string>
+    <string name="translation_shown">On</string>
+    <string name="translation_hidden">Off</string>
+    <string name="play">Play</string>
+    <string name="pause">Pause</string>
+    <string name="chapter_progress">Chapter progress</string>
+    <string name="translating">Translating…</string>
+    <string name="font_size">Text size</string>
+    <string name="speed">Speed</string>
+    <string name="sleep_timer">Sleep timer</string>
+    <string name="sleep_off">Off</string>
+    <plurals name="sleep_minutes">
+        <item quantity="one">%d minute</item>
+        <item quantity="other">%d minutes</item>
+    </plurals>
+    <string name="sleep_chapter">End of chapter</string>
+
+    <!-- Voices -->
+    <string name="voices">Voice</string>
+    <string name="preview_voice">Preview %s</string>
+    <string name="stop_preview">Stop preview</string>
+    <string name="voice_detail">%1$s · %2$s</string>
+    <string name="speaker_uncle_fu">Uncle Fu</string>
+    <string name="speaker_ono_anna">Ono Anna</string>
+    <string name="accent_mandarin">Mandarin</string>
+    <string name="accent_beijing">Beijing dialect</string>
+    <string name="accent_sichuan">Sichuanese (Chengdu)</string>
+    <string name="accent_english">English</string>
+    <string name="accent_american">American English</string>
+    <string name="accent_japanese">Japanese</string>
+    <string name="accent_korean">Korean</string>
+    <string name="speaker_serena_sound">Gentle young female voice</string>
+    <string name="speaker_vivian_sound">Bright young female voice with character</string>
+    <string name="speaker_uncle_fu_sound">Deep, mellow mature male voice</string>
+    <string name="speaker_dylan_sound">Clear, natural young Beijing male voice</string>
+    <string name="speaker_eric_sound">Lively, slightly husky male voice</string>
+    <string name="speaker_ryan_sound">Rhythmic male voice</string>
+    <string name="speaker_aiden_sound">Sunny, clear male voice</string>
+    <string name="speaker_ono_anna_sound">Playful young female voice</string>
+    <string name="speaker_sohee_sound">Warm female voice</string>
+
+    <!-- Settings -->
+    <string name="app_language">App language</string>
+    <string name="app_language_footer">A book\'s own language is set from its ⋯ in the library.</string>
+    <string name="models">Models</string>
+    <string name="models_footer">Downloads only on Wi-Fi. Once downloaded, reading aloud and translation run on the phone with no internet.</string>
+    <string name="models_unsupported">This phone\'s processor is too old to read aloud or translate on the device.</string>
+    <string name="model_speech">Voice model</string>
+    <string name="model_translation">Translation model</string>
+    <string name="model_speech_purpose">Needed for listening</string>
+    <string name="model_translation_purpose">Used when you tap translate</string>
+    <string name="model_downloading">Downloading %1$d%% · %2$s</string>
+    <string name="model_verifying">Verifying…</string>
+    <string name="model_ready">Ready</string>
+    <string name="model_failed">The download didn\'t finish. You can try again.</string>
+    <string name="storage">Storage</string>
+    <string name="storage_footer">Sentences you\'ve heard stay on the phone, so replaying and previews don\'t wait. Above 2 GB, the least recently heard are removed.</string>
+    <string name="speech_cache">Speech cache</string>
+    <string name="clear_cache_title">Clear the speech cache?</string>
+    <string name="clear_cache_message">Sentences you\'ve heard will be deleted and made again when needed. Reading progress isn\'t affected.</string>
+    <string name="about">About</string>
+    <string name="acceleration">Speech acceleration</string>
+    <string name="acceleration_pending">Checked on first use</string>
+    <string name="acceleration_cpu">CPU</string>
+    <string name="acceleration_gpu">CPU + GPU</string>
+    <string name="version">Version</string>
+</resources>

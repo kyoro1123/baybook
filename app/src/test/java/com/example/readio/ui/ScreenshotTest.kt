@@ -55,10 +55,11 @@ import java.io.File
  * Not a golden-image comparison: these exist so a change to the UI can be looked at —
  * by whoever is making it — before it reaches a phone. Blur is off (Robolectric cannot
  * render it), so glass shows its fallback tint; layout, type and colour are faithful.
+ * In Chinese, the default; the `_en` shots show the same screens with English words.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [35], qualifiers = "w393dp-h852dp-xxhdpi", application = Application::class)
+@Config(sdk = [35], qualifiers = "zh-w393dp-h852dp-xxhdpi", application = Application::class)
 class ScreenshotTest {
 
     @get:Rule
@@ -66,6 +67,18 @@ class ScreenshotTest {
 
     @Test
     fun library() = shoot("library") {
+        LibraryContent(
+            books = Books,
+            progress = Books.associate { it.id to 0.37f },
+            importing = false,
+            error = null,
+            onImport = {}, onBookOpen = {}, onBookDetails = {}, onSettingsOpen = {}, onDismissError = {},
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "+en")
+    fun library_en() = shoot("library_en") {
         LibraryContent(
             books = Books,
             progress = Books.associate { it.id to 0.37f },
@@ -131,13 +144,26 @@ class ScreenshotTest {
     }
 
     @Test
-    fun settings() = shoot("settings") {
+    fun settings() = shoot("settings") { Settings(Language.ZH, "处理器 + 图形芯片") }
+
+    @Test
+    @Config(qualifiers = "+en")
+    fun settings_en() = shoot("settings_en") { Settings(Language.EN, "CPU + GPU") }
+
+    @Test
+    @Config(qualifiers = "+en")
+    fun reader_en() = shoot("reader_en") { Reader(ReaderFixture) }
+
+    @Composable
+    private fun Settings(language: Language, accelerator: String) {
         SettingsContent(
+            appLanguage = language,
+            onAppLanguage = {},
             packs = mapOf(ModelPack.SPEECH to PackState.Ready, ModelPack.TRANSLATION to PackState.Downloading(0.42f)),
             packBytes = mapOf(ModelPack.SPEECH to 859_852_832L, ModelPack.TRANSLATION to 1_348_432_160L),
             supported = true,
             cacheBytes = 312L * 1024 * 1024,
-            accelerator = "处理器 + 图形芯片",
+            accelerator = accelerator,
             version = "3.0 (abc1234)",
             onBack = {}, onDownload = {}, onClearCache = {},
         )

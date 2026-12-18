@@ -5,7 +5,8 @@ package com.example.readio.domain.model
  * nothing is downloaded per voice: choosing one is choosing a row in the model.
  *
  * [id] is the model's own speaker name and is what a book stores. [native] is the
- * language the voice was recorded in and [accent] what the reader hears in it. A book
+ * language the voice was recorded in. What each is called and sounds like is said in
+ * the app's language, by the voice picker. A book
  * is offered only the voices recorded in its language: any voice can read any language,
  * but with an accent nobody picks on purpose. The Japanese and Korean voices are kept
  * for the books in those languages Readio does not read yet. The two dialect voices
@@ -13,21 +14,17 @@ package com.example.readio.domain.model
  */
 enum class Speaker(
     val id: String,
-    val label: String,
     val native: Language?,
-    /** Language, and dialect where there is one: the first thing a listener wants to know. */
-    val accent: String,
-    val description: String,
 ) {
-    SERENA("serena", "Serena", Language.ZH, "普通话", "温柔的年轻女声"),
-    VIVIAN("vivian", "Vivian", Language.ZH, "普通话", "明亮、有个性的年轻女声"),
-    UNCLE_FU("uncle_fu", "福叔", Language.ZH, "普通话", "低沉醇厚的成熟男声"),
-    DYLAN("dylan", "Dylan", Language.ZH, "北京话", "清亮自然的北京青年男声"),
-    ERIC("eric", "Eric", Language.ZH, "四川话（成都）", "活泼、略带沙哑的男声"),
-    RYAN("ryan", "Ryan", Language.EN, "英语", "节奏感强的男声"),
-    AIDEN("aiden", "Aiden", Language.EN, "美式英语", "阳光、清亮的男声"),
-    ONO_ANNA("ono_anna", "小野安奈", null, "日语", "俏皮的年轻女声"),
-    SOHEE("sohee", "Sohee", null, "韩语", "温暖的女声");
+    SERENA("serena", Language.ZH),
+    VIVIAN("vivian", Language.ZH),
+    UNCLE_FU("uncle_fu", Language.ZH),
+    DYLAN("dylan", Language.ZH),
+    ERIC("eric", Language.ZH),
+    RYAN("ryan", Language.EN),
+    AIDEN("aiden", Language.EN),
+    ONO_ANNA("ono_anna", null),
+    SOHEE("sohee", null);
 
     companion object {
         /** The voices recorded in this language. */

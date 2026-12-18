@@ -18,10 +18,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.readio.R
 import com.example.readio.domain.model.Language
 import com.example.readio.ui.design.AlertAction
 import com.example.readio.ui.design.AlertRole
@@ -54,12 +57,12 @@ fun BookScreen(
 
     if (confirmDelete) {
         GlassAlert(
-            title = "删除这本书？",
-            message = "「${book?.title.orEmpty()}」及其全部阅读进度都会被移除。",
+            title = stringResource(R.string.delete_book_title),
+            message = stringResource(R.string.delete_book_message, book?.title.orEmpty()),
             onDismiss = { confirmDelete = false },
             actions = listOf(
-                AlertAction("取消", AlertRole.Cancel) { confirmDelete = false },
-                AlertAction("删除", AlertRole.Destructive) { confirmDelete = false; viewModel.delete(onBack) },
+                AlertAction(stringResource(R.string.cancel), AlertRole.Cancel) { confirmDelete = false },
+                AlertAction(stringResource(R.string.delete), AlertRole.Destructive) { confirmDelete = false; viewModel.delete(onBack) },
             ),
         )
     }
@@ -98,7 +101,7 @@ fun BookScreen(
                         )
                     }
                     Text(
-                        "${book.chapterCount} 章",
+                        pluralStringResource(R.plurals.chapter_count, book.chapterCount, book.chapterCount),
                         style = MaterialTheme.typography.bodySmall,
                         color = Palette.TertiaryLabel,
                         modifier = Modifier.padding(top = 4.dp),
@@ -109,7 +112,7 @@ fun BookScreen(
             // The language decides how the voice reads and which way a translation goes,
             // so the reader states it once, here.
             item {
-                Section(header = "语言", footer = "决定朗读的语言和翻译的方向。", bare = true) {
+                Section(header = stringResource(R.string.book_language), footer = stringResource(R.string.book_language_footer), bare = true) {
                     SegmentedControl(
                         options = Language.entries.map { it.label },
                         selected = Language.entries.indexOf(book.language),
@@ -121,7 +124,7 @@ fun BookScreen(
             item {
                 Section {
                     ListRow(
-                        title = "删除本书",
+                        title = stringResource(R.string.delete_book),
                         titleColor = Palette.Destructive,
                         onClick = { confirmDelete = true },
                     )

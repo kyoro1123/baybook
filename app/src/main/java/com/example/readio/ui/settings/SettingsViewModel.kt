@@ -1,20 +1,22 @@
 package com.example.readio.ui.settings
 
+import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.readio.BuildConfig
+import com.example.readio.R
 import com.example.readio.data.device.DeviceProfile
 import com.example.readio.data.model.ModelPack
 import com.example.readio.data.model.ModelStore
 import com.example.readio.data.speech.SpeechCache
 import com.example.readio.data.speech.SpeechEngine
 import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import javax.inject.Inject
 
 /**
  * Global settings: the models on the phone, the space spoken audio takes, and which
@@ -46,10 +48,11 @@ class SettingsViewModel @Inject constructor(
     fun download(pack: ModelPack) = models.download(listOf(pack))
 
     /** Which part of the phone is speaking, once the first sentence has found out. */
-    fun accelerator(): String = when (engine.codecDevice) {
-        null -> "首次朗读时检测"
-        SpeechEngine.CPU -> "处理器"
-        else -> "处理器 + 图形芯片"
+    @StringRes
+    fun accelerator(): Int = when (engine.codecDevice) {
+        null -> R.string.acceleration_pending
+        SpeechEngine.CPU -> R.string.acceleration_cpu
+        else -> R.string.acceleration_gpu
     }
 
     fun clearCache() {

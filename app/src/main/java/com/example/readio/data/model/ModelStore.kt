@@ -4,8 +4,14 @@ import android.app.DownloadManager
 import android.content.Context
 import android.net.Uri
 import android.util.Log
+import androidx.annotation.StringRes
 import androidx.core.content.edit
+import com.example.readio.R
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.io.File
+import java.security.MessageDigest
+import javax.inject.Inject
+import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -15,15 +21,11 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import java.io.File
-import java.security.MessageDigest
-import javax.inject.Inject
-import javax.inject.Singleton
 
 /** The two things a reader can be missing: a voice, and a translator. */
-enum class ModelPack(val label: String) {
-    SPEECH("朗读模型"),
-    TRANSLATION("翻译模型"),
+enum class ModelPack(@param:StringRes val label: Int) {
+    SPEECH(R.string.model_speech),
+    TRANSLATION(R.string.model_translation),
 }
 
 /**
@@ -128,7 +130,7 @@ class ModelStore @Inject constructor(
         val part = File(dir, file.fileName + PART)
         part.delete()
         val request = DownloadManager.Request(Uri.parse(file.url(host)))
-            .setTitle("Readio · ${file.pack.label}")
+            .setTitle("Readio · ${context.getString(file.pack.label)}")
             .setDestinationUri(Uri.fromFile(part))
             .setAllowedOverMetered(false)
             .setAllowedOverRoaming(false)

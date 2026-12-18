@@ -1,3 +1,142 @@
 <resources>
-    <string name="app_name">Readio</string>
+    <string name="app_name" translatable="false">Readio</string>
+
+    <!-- Common -->
+    <string name="cancel">取消</string>
+    <string name="delete">删除</string>
+    <string name="clear">清除</string>
+    <string name="download">下载</string>
+    <string name="retry">重试</string>
+    <string name="back">返回</string>
+    <string name="chosen">已选</string>
+    <string name="show_controls">显示工具栏</string>
+    <string name="decrease">减小</string>
+    <string name="increase">增大</string>
+
+    <!-- Errors: what the reader can do about it, never the exception text -->
+    <string name="error_model_missing">模型还没下载，去设置里下载</string>
+    <string name="error_engine_unsupported">这台手机的处理器不支持本地朗读和翻译</string>
+    <string name="error_tts_failed">朗读出错了，再点一次播放试试</string>
+    <string name="error_translation_failed">这一段没有翻译出来，再点一次「译」试试</string>
+    <string name="error_epub_drm">这本书有版权保护，无法导入</string>
+    <string name="error_epub_malformed">这个文件不是有效的 EPUB</string>
+    <string name="error_disk_full">存储空间不足，去设置清理朗读缓存</string>
+    <string name="error_unknown">出了点问题，可以重试</string>
+    <string name="error_playback_unavailable">无法连接播放服务</string>
+    <string name="error_no_readable_chapters">这本书没有可以朗读的章节</string>
+
+    <!-- Library -->
+    <string name="library">书库</string>
+    <string name="settings">设置</string>
+    <string name="import_book">导入书籍</string>
+    <string name="importing">正在导入</string>
+    <string name="start_listening">开始收听</string>
+    <string name="book_details">本书详情</string>
+    <string name="book_progress">%1$d%% · 第 %2$d/%3$d 章</string>
+    <plurals name="book_not_started">
+        <item quantity="other">%d 章 · 未开始</item>
+    </plurals>
+    <string name="get_voice_model">下载朗读模型</string>
+    <string name="voice_model_hint">约 820 MB，只需一次。之后听书完全离线。</string>
+    <string name="library_empty">还没有书</string>
+    <string name="library_empty_hint">导入一本 EPUB，可以读，也可以听。</string>
+    <string name="import_epub">导入 EPUB</string>
+
+    <!-- Book -->
+    <string name="delete_book_title">删除这本书？</string>
+    <string name="delete_book_message">「%s」及其全部阅读进度都会被移除。</string>
+    <plurals name="chapter_count">
+        <item quantity="other">%d 章</item>
+    </plurals>
+    <string name="book_language">语言</string>
+    <string name="book_language_footer">决定朗读的语言和翻译的方向。</string>
+    <string name="delete_book">删除本书</string>
+
+    <!-- Reader -->
+    <string name="chapters">章节</string>
+    <string name="now_listening">正在听</string>
+    <string name="chapter_no_text">无正文</string>
+    <string name="chapter_finished">已听完</string>
+    <string name="chapter_listened">已听 %d%%</string>
+    <string name="read_from_here">从这一段朗读</string>
+    <string name="voice_model_missing">朗读模型未下载 · </string>
+    <string name="go_download">去下载</string>
+    <string name="typography">排版</string>
+    <string name="typography_description">排版：字号</string>
+    <string name="listen">朗读</string>
+    <string name="listen_description">朗读设置：语速、音色、定时</string>
+    <string name="translation">翻译</string>
+    <string name="show_translation">打开翻译</string>
+    <string name="hide_translation">关闭翻译</string>
+    <string name="translation_shown">已打开</string>
+    <string name="translation_hidden">已关闭</string>
+    <string name="play">播放</string>
+    <string name="pause">暂停</string>
+    <string name="chapter_progress">本章进度</string>
+    <string name="translating">正在翻译…</string>
+    <string name="font_size">字号</string>
+    <string name="speed">语速</string>
+    <string name="sleep_timer">定时停止</string>
+    <string name="sleep_off">关闭</string>
+    <plurals name="sleep_minutes">
+        <item quantity="other">%d 分钟</item>
+    </plurals>
+    <string name="sleep_chapter">本章结束</string>
+
+    <!-- Voices -->
+    <string name="voices">音色</string>
+    <string name="preview_voice">试听 %s</string>
+    <string name="stop_preview">停止试听</string>
+    <string name="voice_detail">%1$s · %2$s</string>
+    <string name="speaker_serena" translatable="false">Serena</string>
+    <string name="speaker_vivian" translatable="false">Vivian</string>
+    <string name="speaker_dylan" translatable="false">Dylan</string>
+    <string name="speaker_eric" translatable="false">Eric</string>
+    <string name="speaker_ryan" translatable="false">Ryan</string>
+    <string name="speaker_aiden" translatable="false">Aiden</string>
+    <string name="speaker_sohee" translatable="false">Sohee</string>
+    <string name="speaker_uncle_fu">福叔</string>
+    <string name="speaker_ono_anna">小野安奈</string>
+    <string name="accent_mandarin">普通话</string>
+    <string name="accent_beijing">北京话</string>
+    <string name="accent_sichuan">四川话（成都）</string>
+    <string name="accent_english">英语</string>
+    <string name="accent_american">美式英语</string>
+    <string name="accent_japanese">日语</string>
+    <string name="accent_korean">韩语</string>
+    <string name="speaker_serena_sound">温柔的年轻女声</string>
+    <string name="speaker_vivian_sound">明亮、有个性的年轻女声</string>
+    <string name="speaker_uncle_fu_sound">低沉醇厚的成熟男声</string>
+    <string name="speaker_dylan_sound">清亮自然的北京青年男声</string>
+    <string name="speaker_eric_sound">活泼、略带沙哑的男声</string>
+    <string name="speaker_ryan_sound">节奏感强的男声</string>
+    <string name="speaker_aiden_sound">阳光、清亮的男声</string>
+    <string name="speaker_ono_anna_sound">俏皮的年轻女声</string>
+    <string name="speaker_sohee_sound">温暖的女声</string>
+
+    <!-- Settings -->
+    <string name="app_language">界面语言</string>
+    <string name="app_language_footer">书的语言在书库里每本书的「⋯」中设置。</string>
+    <string name="models">模型</string>
+    <string name="models_footer">只在连着 Wi-Fi 时下载。下载完成后，朗读和翻译都在手机上完成，不需要联网。</string>
+    <string name="models_unsupported">这台手机的处理器太旧，无法在本机朗读和翻译。</string>
+    <string name="model_speech">朗读模型</string>
+    <string name="model_translation">翻译模型</string>
+    <string name="model_speech_purpose">听书必需</string>
+    <string name="model_translation_purpose">点「译」看译文时使用</string>
+    <string name="model_downloading">下载中 %1$d%% · %2$s</string>
+    <string name="model_verifying">正在校验…</string>
+    <string name="model_ready">已就绪</string>
+    <string name="model_failed">下载没有完成，可以再试一次</string>
+    <string name="storage">存储</string>
+    <string name="storage_footer">听过的句子会留在手机上，重听和试听不用再等。超过 2 GB 时自动删除最久没听的。</string>
+    <string name="speech_cache">朗读缓存</string>
+    <string name="clear_cache_title">清除朗读缓存？</string>
+    <string name="clear_cache_message">听过的句子会被删除，再听时重新生成。阅读进度不受影响。</string>
+    <string name="about">关于</string>
+    <string name="acceleration">朗读加速</string>
+    <string name="acceleration_pending">首次朗读时检测</string>
+    <string name="acceleration_cpu">处理器</string>
+    <string name="acceleration_gpu">处理器 + 图形芯片</string>
+    <string name="version">版本</string>
 </resources>

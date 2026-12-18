@@ -1,30 +1,20 @@
 package com.example.readio.ui.reader
 
+import android.view.HapticFeedbackConstants
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import android.view.HapticFeedbackConstants
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material.icons.rounded.RecordVoiceOver
-import androidx.compose.material.icons.rounded.Translate
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.positionChanged
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -34,8 +24,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -44,6 +36,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.RecordVoiceOver
+import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -53,41 +47,50 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChanged
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import kotlinx.coroutines.delay
+import com.example.readio.R
 import com.example.readio.ui.design.BackButton
 import com.example.readio.ui.design.Feedback
 import com.example.readio.ui.design.FeedbackOverlay
 import com.example.readio.ui.design.FeedbackTone
+import com.example.readio.ui.design.GlassScaffold
 import com.example.readio.ui.design.GlassSheet
-import com.example.readio.ui.theme.proseStyle
-import androidx.compose.ui.text.TextStyle
 import com.example.readio.ui.design.GlassStyle
 import com.example.readio.ui.design.GlassTopBar
-import com.example.readio.ui.design.GlassScaffold
 import com.example.readio.ui.design.ListRow
 import com.example.readio.ui.design.LocalHazeState
+import com.example.readio.ui.design.PanelInset
 import com.example.readio.ui.design.RowDivider
 import com.example.readio.ui.design.Section
 import com.example.readio.ui.design.SegmentedControl
 import com.example.readio.ui.design.Stepper
-import com.example.readio.ui.design.PanelInset
 import com.example.readio.ui.design.panel
-import com.example.readio.ui.voice.VoicePickerViewModel
-import com.example.readio.ui.voice.VoiceSection
 import com.example.readio.ui.design.pressable
 import com.example.readio.ui.theme.Palette
+import com.example.readio.ui.theme.proseStyle
+import com.example.readio.ui.voice.VoicePickerViewModel
+import com.example.readio.ui.voice.VoiceSection
+import kotlinx.coroutines.delay
 
 @Composable
 fun ReaderScreen(
@@ -101,7 +104,7 @@ fun ReaderScreen(
     val chapters by viewModel.chapters.collectAsStateWithLifecycle()
     var sheet by remember { mutableStateOf<Sheet?>(null) }
 
-    val feedback = state.error?.let { Feedback(it, FeedbackTone.Alarm) }
+    val feedback = state.error?.let { Feedback(stringResource(it), FeedbackTone.Alarm) }
 
     when (sheet) {
         Sheet.Typography -> TypographySheet(
@@ -329,17 +332,17 @@ private fun PlayerBar(
                     Modifier
                         .align(Alignment.CenterHorizontally)
                         .clip(RoundedCornerShape(12.dp))
-                        .pressable(label = "下载朗读模型", onClick = onModels)
+                        .pressable(label = stringResource(R.string.get_voice_model), onClick = onModels)
                         .padding(horizontal = 10.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("朗读模型未下载 · ", style = MaterialTheme.typography.labelMedium, color = Palette.SecondaryLabel)
-                    Text("去下载", style = MaterialTheme.typography.labelMedium, color = Palette.Accent)
+                    Text(stringResource(R.string.voice_model_missing), style = MaterialTheme.typography.labelMedium, color = Palette.SecondaryLabel)
+                    Text(stringResource(R.string.go_download), style = MaterialTheme.typography.labelMedium, color = Palette.Accent)
                 }
                 Spacer(Modifier.height(6.dp))
             }
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                SheetButton(caption = "排版", description = "排版：字号", onClick = onTypography, modifier = Modifier.align(Alignment.CenterStart)) {
+                SheetButton(caption = stringResource(R.string.typography), description = stringResource(R.string.typography_description), onClick = onTypography, modifier = Modifier.align(Alignment.CenterStart)) {
                     Text("Aa", style = MaterialTheme.typography.titleMedium)
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -354,8 +357,8 @@ private fun PlayerBar(
                 SheetButton(
                     // Just the word: "1×" beside it made the button look like a speed
                     // control, when speed is one of several things inside.
-                    caption = "朗读",
-                    description = "朗读设置：语速、音色、定时",
+                    caption = stringResource(R.string.listen),
+                    description = stringResource(R.string.listen_description),
                     onClick = onPlayback,
                     modifier = Modifier.align(Alignment.CenterEnd),
                 ) {
@@ -398,6 +401,8 @@ private fun SheetButton(
  */
 @Composable
 private fun TranslateToggle(on: Boolean, onClick: () -> Unit) {
+    val name = stringResource(R.string.translation)
+    val status = stringResource(if (on) R.string.translation_shown else R.string.translation_hidden)
     Box(
         Modifier
             .size(44.dp)
@@ -406,10 +411,10 @@ private fun TranslateToggle(on: Boolean, onClick: () -> Unit) {
                 if (on) Modifier.background(Palette.Accent)
                 else Modifier.border(1.dp, Palette.SecondaryLabel, CircleShape)
             )
-            .pressable(label = if (on) "关闭翻译" else "打开翻译", onClick = onClick)
+            .pressable(label = stringResource(if (on) R.string.hide_translation else R.string.show_translation), onClick = onClick)
             .semantics {
-                contentDescription = "翻译"
-                stateDescription = if (on) "已打开" else "已关闭"
+                contentDescription = name
+                stateDescription = status
             },
         contentAlignment = Alignment.Center,
     ) {
@@ -425,6 +430,7 @@ private fun TranslateToggle(on: Boolean, onClick: () -> Unit) {
 /** The one solid shape on the screen, and the only control found without looking. */
 @Composable
 private fun PlayButton(playing: Boolean, busy: Boolean, enabled: Boolean, onClick: () -> Unit) {
+    val label = stringResource(if (playing) R.string.pause else R.string.play)
     Box(
         Modifier
             .size(60.dp)
@@ -432,12 +438,12 @@ private fun PlayButton(playing: Boolean, busy: Boolean, enabled: Boolean, onClic
             .background(if (enabled) Palette.Label else Palette.TertiaryFill)
             .pressable(
                 enabled = enabled,
-                label = if (playing) "暂停" else "播放",
+                label = label,
                 // A white wash on a white disc shows nothing; darken it instead.
                 highlight = Color.Black.copy(alpha = 0.16f),
                 onClick = onClick,
             )
-            .semantics { contentDescription = if (playing) "暂停" else "播放" },
+            .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
         if (busy && playing) {
@@ -476,12 +482,13 @@ private fun ScrubBar(
     val thickness by animateDpAsState(if (dragging) 6.dp else 3.dp, tween(150), label = "rule")
     val knob by animateDpAsState(if (dragging) 16.dp else 10.dp, tween(150), label = "knob")
     val inset = 8.dp
+    val description = stringResource(R.string.chapter_progress)
 
     BoxWithConstraints(
         Modifier
             .fillMaxWidth()
             .height(28.dp)
-            .semantics { contentDescription = "本章进度" }
+            .semantics { contentDescription = description }
             .pointerInput(enabled) {
                 if (!enabled) return@pointerInput
                 val pad = inset.toPx()
@@ -531,6 +538,12 @@ private fun ScrubBar(
     }
 }
 
+/** A sleep option in words. */
+@Composable
+private fun SleepOption.label(): String =
+    minutes?.let { pluralStringResource(R.plurals.sleep_minutes, it, it) }
+        ?: stringResource(if (this == SleepOption.CHAPTER) R.string.sleep_chapter else R.string.sleep_off)
+
 private fun rateLabel(rate: Float): String {
     val text = if (rate % 1f == 0f) rate.toInt().toString() else rate.toString().trimEnd('0')
     return "$text×"
@@ -562,8 +575,8 @@ private fun TranslationCard(state: TranslationState, prose: TextStyle) {
         Box(Modifier.heightIn(max = tallest).verticalScroll(rememberScrollState())) {
             val style = MaterialTheme.typography.bodyLarge
             when {
-                state.loading -> Text("正在翻译…", style = style, color = Palette.SecondaryLabel)
-                state.failure != null -> Text(state.failure, style = style, color = Palette.Destructive)
+                state.loading -> Text(stringResource(R.string.translating), style = style, color = Palette.SecondaryLabel)
+                state.failure != null -> Text(stringResource(state.failure), style = style, color = Palette.Destructive)
                 // The translation is prose; the messages around it are not.
                 else -> Text(state.translated.orEmpty(), style = prose, color = Palette.Label)
             }
@@ -583,10 +596,10 @@ private fun TypographySheet(
     onFontSize: (Int) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    GlassSheet(onDismiss = onDismiss, title = "排版") {
+    GlassSheet(onDismiss = onDismiss, title = stringResource(R.string.typography)) {
         Section(Modifier.padding(bottom = 28.dp)) {
             ListRow(
-                title = "字号",
+                title = stringResource(R.string.font_size),
                 value = "$fontSize",
                 trailing = {
                     Stepper(
@@ -615,9 +628,9 @@ private fun PlaybackSheet(
     val rate by viewModel.speechRate.collectAsStateWithLifecycle()
     val sleep by viewModel.sleep.collectAsStateWithLifecycle()
 
-    GlassSheet(onDismiss = onDismiss, title = "朗读") {
+    GlassSheet(onDismiss = onDismiss, title = stringResource(R.string.listen)) {
         Column(Modifier.verticalScroll(rememberScrollState())) {
-            Section(header = "语速", bare = true) {
+            Section(header = stringResource(R.string.speed), bare = true) {
                 SegmentedControl(
                     options = RATES.map(::rateLabel),
                     // Stored in permille, so compare there rather than on floats.
@@ -628,15 +641,15 @@ private fun PlaybackSheet(
 
             VoiceSection(voices)
 
-            Section(header = "定时停止", modifier = Modifier.padding(bottom = 28.dp)) {
+            Section(header = stringResource(R.string.sleep_timer), modifier = Modifier.padding(bottom = 28.dp)) {
                 SleepOption.entries.forEachIndexed { index, option ->
                     if (index > 0) RowDivider()
                     ListRow(
-                        title = option.label,
+                        title = option.label(),
                         trailing = {
                             // A tick means "chosen", and is used for nothing else.
                             if (sleep == option) {
-                                Icon(Icons.Rounded.Check, "已选", tint = Palette.Accent, modifier = Modifier.size(20.dp))
+                                Icon(Icons.Rounded.Check, stringResource(R.string.chosen), tint = Palette.Accent, modifier = Modifier.size(20.dp))
                             }
                         },
                         onClick = {

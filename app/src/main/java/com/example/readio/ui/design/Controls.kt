@@ -2,12 +2,12 @@ package com.example.readio.ui.design
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -36,8 +36,8 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ArrowBackIosNew
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.ArrowBackIosNew
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Remove
@@ -64,6 +64,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
@@ -77,6 +78,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import com.example.readio.R
 import com.example.readio.ui.theme.Palette
 
 // ── Bars ──────────────────────────────────────────────────────────────────────
@@ -171,7 +173,7 @@ fun GlassTopBar(
 /** While the bar is quiet, a touch on it only wakes it: its buttons are not there to press. */
 @Composable
 private fun WakeArea(modifier: Modifier, onWake: () -> Unit) {
-    Box(modifier.clickable(interactionSource = null, indication = null, onClickLabel = "显示工具栏", onClick = onWake))
+    Box(modifier.clickable(interactionSource = null, indication = null, onClickLabel = stringResource(R.string.show_controls), onClick = onWake))
 }
 
 /** Room either side of the title in the quiet pill. */
@@ -204,7 +206,7 @@ private fun BarContent(
                 .padding(horizontal = 56.dp)
                 .clip(RoundedCornerShape(12.dp))
                 .then(
-                    if (onTitleClick != null) Modifier.pressable(label = "章节", onClick = onTitleClick)
+                    if (onTitleClick != null) Modifier.pressable(label = stringResource(R.string.chapters), onClick = onTitleClick)
                     else Modifier
                 )
                 .padding(horizontal = 10.dp, vertical = 4.dp),
@@ -271,7 +273,7 @@ fun LargeTitle(text: String, modifier: Modifier = Modifier, inset: Dp = 20.dp) {
  */
 @Composable
 fun BackButton(onClick: () -> Unit) {
-    GlassIconButton(Icons.Rounded.ArrowBackIosNew, "返回", onClick, iconSize = 20.dp)
+    GlassIconButton(Icons.Rounded.ArrowBackIosNew, stringResource(R.string.back), onClick, iconSize = 20.dp)
 }
 
 /**
@@ -430,9 +432,9 @@ fun Stepper(
             .background(Palette.TertiaryFill),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        StepHalf(Icons.Rounded.Remove, "减小", canDecrease, onDecrease)
+        StepHalf(Icons.Rounded.Remove, stringResource(R.string.decrease), canDecrease, onDecrease)
         Box(Modifier.width(0.5.dp).height(18.dp).background(Palette.Separator))
-        StepHalf(Icons.Rounded.Add, "增大", canIncrease, onIncrease)
+        StepHalf(Icons.Rounded.Add, stringResource(R.string.increase), canIncrease, onIncrease)
     }
 }
 
