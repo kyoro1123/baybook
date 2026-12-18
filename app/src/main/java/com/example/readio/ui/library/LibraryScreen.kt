@@ -111,12 +111,11 @@ fun LibraryContent(
     onSettingsOpen: () -> Unit,
     onDismissError: () -> Unit,
 ) {
-    val import = onImport
     GlassScaffold(
         topBar = {
             GlassTopBar(
                 actions = {
-                    ImportButton(importing, onClick = import)
+                    ImportButton(importing, onClick = onImport)
                     GlassIconButton(Icons.Rounded.Settings, "设置", onSettingsOpen)
                 },
             )
@@ -134,7 +133,7 @@ fun LibraryContent(
             shelf == null -> Unit
             shelf.isEmpty() -> EmptyLibrary(
                 needsVoice = needsVoice,
-                onImport = import,
+                onImport = onImport,
                 onSetup = onSettingsOpen,
                 modifier = Modifier.padding(padding),
             )
@@ -155,7 +154,7 @@ fun LibraryContent(
                 }
                 if (needsVoice) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
-                        VoiceSetupRow(onSettingsOpen, Modifier.padding(horizontal = 0.dp))
+                        VoiceSetupRow(onSettingsOpen)
                     }
                 }
                 items(shelf, key = { it.id }) { book ->

@@ -21,6 +21,8 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
@@ -98,6 +100,15 @@ class VoicePickerViewModel @Inject constructor(
         val request = SpeechRequest(SAMPLE.getValue(language), speaker, language)
         val p = player ?: ExoPlayer.Builder(context)
             .setMediaSourceFactory(speechMediaSourceFactory(synthesizer))
+            // One voice at a time, by the system's own rule: taking audio focus pauses
+            // the book if it is being read, exactly as another app's sound would.
+            .setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(C.USAGE_MEDIA)
+                    .setContentType(C.AUDIO_CONTENT_TYPE_SPEECH)
+                    .build(),
+                /* handleAudioFocus = */ true,
+            )
             .build()
             .also { created ->
                 created.addListener(object : Player.Listener {

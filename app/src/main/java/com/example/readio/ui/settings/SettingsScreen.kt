@@ -155,7 +155,7 @@ private fun ModelRow(
 ) {
     val purpose = when (pack) {
         ModelPack.SPEECH -> "听书必需"
-        ModelPack.TRANSLATION -> "长按段落翻译时使用"
+        ModelPack.TRANSLATION -> "点「译」看译文时使用"
     }
     val size = "${bytes.megabytes} MB"
     val subtitle = when (state) {

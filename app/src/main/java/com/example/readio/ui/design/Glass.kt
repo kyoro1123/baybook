@@ -115,13 +115,6 @@ fun Modifier.panel(
     edge: Color = Palette.GlassEdge,
 ): Modifier = glass(state, shape, style).border(1.dp, edge, shape)
 
-/** A hairline along the top or bottom edge, where a bar meets the page. */
-fun Modifier.edgeLine(top: Boolean): Modifier = drawWithContent {
-    drawContent()
-    val y = if (top) 0f else size.height - 1f
-    drawLine(Palette.GlassEdge, Offset(0f, y), Offset(size.width, y), strokeWidth = 1f)
-}
-
 /** A solid surface within the content. */
 fun Modifier.card(shape: Shape, fill: Color = Palette.Elevated): Modifier =
     clip(shape).background(fill)

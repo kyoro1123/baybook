@@ -202,7 +202,7 @@ private fun BarContent(
             modifier = Modifier
                 .align(Alignment.Center)
                 .padding(horizontal = 56.dp)
-                .clip(RoundedCornerShape(10.dp))
+                .clip(RoundedCornerShape(12.dp))
                 .then(
                     if (onTitleClick != null) Modifier.pressable(label = "章节", onClick = onTitleClick)
                     else Modifier
@@ -308,28 +308,6 @@ fun GlassIconButton(
     }
 }
 
-/** A short label in place of a glyph — "Aa", "1.5×" — bare, like the icon buttons. */
-@Composable
-fun GlassTextButton(
-    text: String,
-    contentDescription: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Box(
-        modifier = modifier
-            .height(44.dp)
-            .widthIn(min = 52.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .pressable(label = contentDescription, onClick = onClick)
-            .semantics { this.contentDescription = contentDescription }
-            .padding(horizontal = 12.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(text, style = MaterialTheme.typography.titleSmall, maxLines = 1)
-    }
-}
-
 // ── Buttons ───────────────────────────────────────────────────────────────────
 
 enum class ButtonKind { Filled, Tinted, Plain }
@@ -392,7 +370,7 @@ fun SegmentedControl(
         modifier
             .fillMaxWidth()
             .height(36.dp)
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(12.dp))
             .background(Palette.TertiaryFill)
             .padding(2.dp),
     ) {
@@ -408,7 +386,8 @@ fun SegmentedControl(
                     .offset { IntOffset(offset.roundToPx(), 0) }
                     .width(width)
                     .fillMaxHeight()
-                    .clip(RoundedCornerShape(8.dp))
+                    // Concentric with the track: its radius less the 2dp it is inset by.
+                    .clip(RoundedCornerShape(10.dp))
                     .background(Palette.Fill),
             )
         }
@@ -447,7 +426,7 @@ fun Stepper(
     Row(
         modifier
             .height(32.dp)
-            .clip(RoundedCornerShape(9.dp))
+            .clip(RoundedCornerShape(12.dp))
             .background(Palette.TertiaryFill),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -582,69 +561,6 @@ fun ListRow(
         trailing?.invoke()
         if (chevron) {
             Icon(Icons.Rounded.ChevronRight, null, tint = Palette.TertiaryLabel, modifier = Modifier.size(20.dp))
-        }
-    }
-}
-
-/**
- * A labelled text field inside a grouped card. Commits when focus leaves or Done is
- * pressed; the stored value stays the single source of truth.
- */
-@Composable
-fun FieldRow(
-    label: String,
-    value: String,
-    placeholder: String,
-    onCommit: (String) -> Unit,
-    secret: Boolean = false,
-    keyboardType: KeyboardType = KeyboardType.Uri,
-) {
-    var draft by remember(value) { mutableStateOf(value) }
-    var revealed by remember { mutableStateOf(false) }
-    var hadFocus by remember { mutableStateOf(false) }
-    val focus = LocalFocusManager.current
-
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(start = 16.dp, end = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            label,
-            style = MaterialTheme.typography.bodyLarge,
-            modifier = Modifier.width(92.dp),
-            maxLines = 1,
-        )
-        Box(Modifier.weight(1f).padding(vertical = 14.dp)) {
-            if (draft.isEmpty()) {
-                Text(placeholder, style = MaterialTheme.typography.bodyLarge, color = Palette.TertiaryLabel, maxLines = 1)
-            }
-            BasicTextField(
-                value = draft,
-                onValueChange = { draft = it },
-                singleLine = true,
-                textStyle = MaterialTheme.typography.bodyLarge.copy(color = Palette.Label),
-                cursorBrush = SolidColor(Palette.Accent),
-                visualTransformation =
-                    if (!secret || revealed) VisualTransformation.None else PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(keyboardType = keyboardType, imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .onFocusChanged { state ->
-                        if (hadFocus && !state.isFocused && draft != value) onCommit(draft)
-                        hadFocus = state.isFocused
-                    },
-            )
-        }
-        if (secret) {
-            GlassIconButton(
-                if (revealed) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                if (revealed) "隐藏" else "显示",
-                onClick = { revealed = !revealed },
-                size = 40.dp,
-                iconSize = 20.dp,
-                tint = Palette.SecondaryLabel,
-            )
         }
     }
 }

@@ -72,7 +72,6 @@ import com.example.readio.ui.design.FeedbackOverlay
 import com.example.readio.ui.design.FeedbackTone
 import com.example.readio.ui.design.GlassSheet
 import com.example.readio.ui.design.GlassStyle
-import com.example.readio.ui.design.GlassTextButton
 import com.example.readio.ui.design.GlassTopBar
 import com.example.readio.ui.design.GlassScaffold
 import com.example.readio.ui.design.ListRow
@@ -327,7 +326,7 @@ private fun PlayerBar(
                 Row(
                     Modifier
                         .align(Alignment.CenterHorizontally)
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(RoundedCornerShape(12.dp))
                         .pressable(label = "下载朗读模型", onClick = onModels)
                         .padding(horizontal = 10.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,

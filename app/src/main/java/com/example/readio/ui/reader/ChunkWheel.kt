@@ -335,7 +335,13 @@ fun ChunkWheel(
                             // layout.
                             style = MaterialTheme.typography.bodyLarge.copy(
                                 fontSize = fontSize,
-                                lineHeight = fontSize * LINE_HEIGHT
+                                lineHeight = fontSize * LINE_HEIGHT,
+                                // The UI styles carry the tight tracking Apple gives its
+                                // own face at small sizes. Prose at reading size wants
+                                // none: Chinese is set solid by convention (the square
+                                // already holds its own space), and squeezed Latin tires
+                                // the eye over a chapter.
+                                letterSpacing = 0.sp,
                             ),
                             color = paragraph,
                             // One alignment for every line in the column. Centring
