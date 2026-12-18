@@ -1,0 +1,47 @@
+package app.baybook.data.repository
+
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/**
+ * Global settings only: things about this person, not about a book.
+ *
+ * Anything about a particular book (language, voice) lives on the book. Written one
+ * field at a time — there is deliberately no `save(wholeObject)`, which is how one
+ * screen ends up clobbering another screen's field.
+ */
+@Singleton
+class SettingsStore @Inject constructor(
+    private val dataStore: DataStore<Preferences>
+) {
+    /** The page's type size; display only, never affects audio. */
+    val fontSize: Flow<Int> = dataStore.data.map { it[K.FONT_SIZE] ?: DEFAULT_FONT_SIZE }.distinctUntilChanged()
+
+    /** Applied by the player, not the voice: one recording serves every speed. */
+    val speechRate: Flow<Float> = dataStore.data.map { it[K.SPEECH_RATE_PERMILLE] ?: 1000 }
+        .map { it / 1000f }.distinctUntilChanged()
+
+    suspend fun setFontSize(size: Int) = put(K.FONT_SIZE, size)
+    /** Stored in permille so the whole store needs one key type. */
+    suspend fun setSpeechRate(rate: Float) = put(K.SPEECH_RATE_PERMILLE, (rate * 1000).toInt())
+
+    private suspend fun <T> put(key: Preferences.Key<T>, value: T) {
+        dataStore.edit { it[key] = value }
+    }
+
+    companion object {
+        const val DEFAULT_FONT_SIZE = 17
+    }
+
+    private object K {
+        val SPEECH_RATE_PERMILLE = intPreferencesKey("speech_rate_permille")
+        val FONT_SIZE = intPreferencesKey("font_size")
+    }
+}

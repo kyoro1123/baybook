@@ -15,7 +15,7 @@
 
 #include "qwen.h"
 
-#define TAG "ReadioTts"
+#define TAG "BaybookTts"
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, TAG, __VA_ARGS__)
 #define LOGW(...) __android_log_print(ANDROID_LOG_WARN, TAG, __VA_ARGS__)
 
@@ -98,7 +98,7 @@ extern "C" JNIEXPORT jint JNI_OnLoad(JavaVM * vm, void *) {
 }
 
 extern "C" JNIEXPORT jlong JNICALL
-Java_com_example_readio_data_speech_NativeTts_init(
+Java_app_baybook_data_speech_NativeTts_init(
         JNIEnv * env, jobject, jstring talker, jstring codec, jstring codec_device, jint threads) {
     // Read once, by ggml, when the backends are created: they have to be in place first.
     setenv("QT_THREADS", std::to_string(threads).c_str(), 1);
@@ -131,7 +131,7 @@ Java_com_example_readio_data_speech_NativeTts_init(
 }
 
 extern "C" JNIEXPORT jint JNICALL
-Java_com_example_readio_data_speech_NativeTts_synthesize(
+Java_app_baybook_data_speech_NativeTts_synthesize(
         JNIEnv * env, jobject, jlong handle, jstring text, jstring speaker, jstring language,
         jlong seed, jboolean stream, jint max_frames, jobject sink) {
     auto * engine = reinterpret_cast<Engine *>(handle);
@@ -178,12 +178,12 @@ Java_com_example_readio_data_speech_NativeTts_synthesize(
 }
 
 extern "C" JNIEXPORT void JNICALL
-Java_com_example_readio_data_speech_NativeTts_cancel(JNIEnv *, jobject, jlong handle) {
+Java_app_baybook_data_speech_NativeTts_cancel(JNIEnv *, jobject, jlong handle) {
     if (auto * engine = reinterpret_cast<Engine *>(handle)) engine->cancelled.store(true);
 }
 
 extern "C" JNIEXPORT void JNICALL
-Java_com_example_readio_data_speech_NativeTts_free(JNIEnv *, jobject, jlong handle) {
+Java_app_baybook_data_speech_NativeTts_free(JNIEnv *, jobject, jlong handle) {
     auto * engine = reinterpret_cast<Engine *>(handle);
     if (!engine) return;
     qt_free(engine->ctx);

@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name" translatable="false">Readio</string>
+    <string name="app_name" translatable="false">Baybook</string>
 
     <!-- Common -->
     <string name="cancel">取消</string>

@@ -12,7 +12,7 @@
 
 #include "llama.h"
 
-#define TAG "ReadioMt"
+#define TAG "BaybookMt"
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, TAG, __VA_ARGS__)
 #define LOGW(...) __android_log_print(ANDROID_LOG_WARN, TAG, __VA_ARGS__)
 
@@ -80,7 +80,7 @@ void set_tokens(llama_batch_ext * batch, const llama_token * tokens, int32_t n, 
 }  // namespace
 
 extern "C" JNIEXPORT jlong JNICALL
-Java_com_example_readio_data_translation_NativeMt_load(JNIEnv * env, jobject, jstring path, jint threads) {
+Java_app_baybook_data_translation_NativeMt_load(JNIEnv * env, jobject, jstring path, jint threads) {
     llama_log_set(on_log, nullptr);
     llama_backend_init();
 
@@ -116,7 +116,7 @@ Java_com_example_readio_data_translation_NativeMt_load(JNIEnv * env, jobject, js
 
 /** One user turn through the model's chat template. Null on failure or cancellation. */
 extern "C" JNIEXPORT jstring JNICALL
-Java_com_example_readio_data_translation_NativeMt_generate(
+Java_app_baybook_data_translation_NativeMt_generate(
         JNIEnv * env, jobject, jlong handle, jstring message, jint max_tokens, jint seed) {
     auto * t = reinterpret_cast<Translator *>(handle);
     if (!t) return nullptr;
@@ -180,12 +180,12 @@ Java_com_example_readio_data_translation_NativeMt_generate(
 }
 
 extern "C" JNIEXPORT void JNICALL
-Java_com_example_readio_data_translation_NativeMt_cancel(JNIEnv *, jobject, jlong handle) {
+Java_app_baybook_data_translation_NativeMt_cancel(JNIEnv *, jobject, jlong handle) {
     if (auto * t = reinterpret_cast<Translator *>(handle)) t->cancelled.store(true);
 }
 
 extern "C" JNIEXPORT void JNICALL
-Java_com_example_readio_data_translation_NativeMt_free(JNIEnv *, jobject, jlong handle) {
+Java_app_baybook_data_translation_NativeMt_free(JNIEnv *, jobject, jlong handle) {
     auto * t = reinterpret_cast<Translator *>(handle);
     if (!t) return;
     llama_free(t->ctx);

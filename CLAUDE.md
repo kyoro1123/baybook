@@ -1,8 +1,8 @@
-# Readio
+# Baybook
 
 安卓 EPUB 阅读器，像音乐播放器一样既能读也能听：Qwen3-TTS 在手机上实时生成朗读（不联网、不需要服务器），逐句高亮的分段滚轮让文字跟着声音走；点「译」用 Hy-MT 在手机上翻译当前段（中英互译）。
 
-- 需求：`docs/requirements.html`（做什么）· 实现设计：`docs/implementation.html`（怎么做）
+- 设计文档只有一份：`docs/design.md`（做什么 + 怎么做）。README 给外人看。不要再加文档，新决定写进这两处之一。
 - 三根支柱：读听之间的分段（`domain/text`）、实时朗读（`data/speech` + `app/src/main/cpp`）、简单的中英学习（点「译」看当前段译文）。不加别的。
 
 ## 工作方式
@@ -20,7 +20,7 @@
 
 - JDK 21：Scoop `java/temurin21-jdk`（`JAVA_HOME` = `~\scoop\apps\temurin21-jdk\current`）
 - Android SDK（命令行版，无 Android Studio）：Scoop `main/android-clt`（`ANDROID_HOME` = `~\scoop\apps\android-clt\current`），adb、sdkmanager 已在 PATH
-- 签名：`~\.android\readio.jks`，备份在 `OneDrive\Backups\readio\`；路径与密码在 `local.properties`（路径里的 `:` 要写成 `\:`，否则 lint 报错）。debug/release 同一把钥匙，CI 用 secrets `READIO_KEYSTORE_B64` / `READIO_KEYSTORE_PASSWORD`
+- 签名：`~\.android\readio.jks`，备份在 `OneDrive\Backups\readio\`；路径与密码在 `local.properties`（路径里的 `:` 要写成 `\:`，否则 lint 报错）。debug/release 同一把钥匙，`local.properties` 的键是 `BAYBOOK_KEYSTORE` / `BAYBOOK_KEYSTORE_PASSWORD`；钥匙文件名和里面的别名 `readio`、CI secrets `READIO_KEYSTORE_B64` / `READIO_KEYSTORE_PASSWORD` 沿用改名前的，不要改（改了旧钥匙对不上）
 - 原生构建（朗读与翻译从源码编译）：sdkmanager 装的 NDK `30.0.16248370` 与 CMake `4.1.2`；Scoop `python`（ggml 配置时要）、`mingw-mstorsjo-llvm-ucrt`（ggml 的着色器生成器要一个本机 C++ 编译器）、`ninja`。在 PowerShell 里把 `~\scoop\apps\python\current`、`~\scoop\apps\mingw-mstorsjo-llvm-ucrt\current\bin`、`~\scoop\shims` 加到 `Path` 前面再跑 gradle。源码是子模块：`git submodule update --init --recursive`。
 - GitHub：gh 已登录；网络偶尔连不上 GitHub 附件存储（下载 Actions artifact 会超时），失败先重试。
 - 若 shell 里没有 `JAVA_HOME`/`ANDROID_HOME`（刚装完、终端没重开），从用户环境变量读：PowerShell 里 `$env:JAVA_HOME = [Environment]::GetEnvironmentVariable("JAVA_HOME","User")`，`ANDROID_HOME`、`Path` 同理。
@@ -41,8 +41,8 @@
 adb pair <IP>:<配对端口> <六位码>        # 仅首次
 adb connect <IP>:<端口>
 adb install -r app/build/outputs/apk/debug/app-debug.apk
-adb push <模型>.gguf /sdcard/Android/data/com.example.readio/files/models/   # 开发时免下载
-adb logcat -v time *:W | grep -i readio   # 崩溃与告警
+adb push <模型>.gguf /sdcard/Android/data/app.baybook/files/models/   # 开发时免下载
+adb logcat -v time *:W | grep -i baybook   # 崩溃与告警
 adb exec-out screencap -p > shot.png      # 看手机当前屏幕
 ```
 
@@ -55,11 +55,11 @@ adb exec-out screencap -p > shot.png      # 看手机当前屏幕
 - 能在 JVM 上验证的逻辑就写成纯函数：`domain/text`（分句/分组）、`domain/reader/ReaderMachine`（阅读器状态机）、`data/epub/EpubPaths`。改它们先改测试。
 - 阅读页交互：点一句从那句读起；没有上一章/下一章按钮（换章走标题下拉的章节列表）；每章各记进度，书库显示整本书百分比（按句数算）。分段目标约 100 字、按原书段落走（`ChapterText.group`），不是设置项。音色、语速、定时都在播放栏右侧的「朗读」面板；语言、删除在书库的「⋯」（阅读页不再有书籍详情入口）。阅读页所有按钮只遵守 `ReaderMachine` 开头的三条规则：①一个位置两个把手（滚轮、进度条），按下时声音暂停，松手从新位置继续（原来在读就接着读）；②译文和朗读不同时存在，「译」暂停并显示当前段，再点收起并恢复原状；③声音一开始或位置一变，译文就收起（在 `on()` 里统一执行，不靠各个按钮记得）。加新控件先想它属于哪条规则，并让 `ReaderMachineTest` 里「每种状态 × 每个事件」的穷举测试覆盖它。程序触发的移动（朗读换段、点句、跳转）用约 1.2 秒、两头缓的滑动；段内不动。播放时声码器整句占 GPU、屏幕画不出帧（实测 30 秒 24 帧），所以朗读到每段最后一句时合成器不接新句（`SpeechSynthesizer.Hold`，听众在等声音时例外），换段滑动期间全停，滑完再放开——别去调动画参数，调了也看不见，不要直接跳。播放时顶栏收成只含书名的胶囊。译文卡在顶栏下方。系统控件（灵动岛、锁屏、通知、耳机）只有播放/暂停（`SystemControls`）：一个播放项只是一句，进度条和上一首/下一首在那里没有意义；封面没有图的书用 `generatedCoverFile` 生成同款封面图交给系统。离开阅读页（返回书库）就停止朗读；回桌面、锁屏继续读。同一时刻只有一个声音：音色试听的播放器也申请音频焦点，系统会自动暂停正在朗读的书，不要另写协调代码。音色只列本书语言的（千问内置，写明语言和方言）。
 - 实时朗读：一章 = 一张播放列表，每句一个 `speech://` URI（`SpeechRequest`）；`PlaybackService` 的 ExoPlayer 通过 `SpeechDataSource` 向 `SpeechSynthesizer` 要声音（缓存命中读文件，否则一条边生成边读的流）。不写预取：ExoPlayer 自己的缓冲往后读就是抢跑。合成器单线程、最新请求优先。声音缓存按内容寻址（`SpeechCache`，2 GB LRU）；改模型文件或合成参数要提升 `SpeechRequest.ENGINE_VERSION`。
-- 原生层两个库：`libreadio_tts.so`（qwentts + 它自带的 ggml 分支，声码器走 Vulkan）与 `libreadio_mt.so`（上游 llama.cpp，只用 CPU）。不合并成一份 ggml：上游 Vulkan 在 Adreno 上报 device lost、拆批后慢两成（见实现文档）。**GPU 结果必须先和 CPU 数值比对**（相关系数）再交给用户听——Q8_0 声码器在 Adreno 上全是杂音的教训；`SpeechEngine` 首次运行自检，不过就只用 CPU。
+- 原生层两个库：`libbaybook_tts.so`（qwentts + 它自带的 ggml 分支，声码器走 Vulkan）与 `libbaybook_mt.so`（上游 llama.cpp，只用 CPU）。不合并成一份 ggml：上游 Vulkan 在 Adreno 上报 device lost、拆批后慢两成（见 `docs/design.md`）。**GPU 结果必须先和 CPU 数值比对**（相关系数）再交给用户听——Q8_0 声码器在 Adreno 上全是杂音的教训；`SpeechEngine` 首次运行自检，不过就只用 CPU。
 - 句子是唯一的位置单位（进度、音频、高亮都按句索引）。改分句/清洗规则必须同步提升 `TextPipeline.VERSION`，否则已导入的书高亮会漂移（分组不影响句子，不用提升）。
-- **Room 改表结构必须写 Migration**（现有 `MIGRATION_6_7`）；只有 6 之前的旧版本允许重建。没有 Migration 时会直接报错，而不是清空用户的书库。
+- **Room 改表结构必须写 Migration**（当前版本 1，没有破坏性回退）。没有 Migration 时会直接报错，而不是清空用户的书库。
 - 翻译：`Translator`（Hy-MT 1.8B），带上一段作背景、结果存盘缓存、闲置 2 分钟卸载模型；与朗读轮流用 CPU、绝不并行（`InferenceGate` 双向互斥；并行实测两边都慢数倍），所以不预翻、不跟随朗读。模型由 `ModelStore` 用系统下载管理器下载（仅 Wi-Fi，HF 失败转 hf-mirror，校验 SHA-256）。
-- 错误：抛 `ReadioException(code, detail)`；错误码在 `ui/error/ErrorText.kt` 一处映射成文案（字符串资源），从不显示异常原文。
+- 错误：抛 `AppException(code, detail)`；错误码在 `ui/error/ErrorText.kt` 一处映射成文案（字符串资源），从不显示异常原文。
 - 界面中英双语：所有给人看的字都在 `res/values/strings.xml`（中文，默认）与 `res/values-en/strings.xml`（英文），代码里不写中文字面量；两份缺一条 lint 会报错。ViewModel 只传 `@StringRes Int`，到界面再 `stringResource`。切换在设置页顶部，用系统的按应用语言（Android 13+，`AppLanguage`），不自己存。界面语言和书的语言是两回事：书的语言决定朗读和翻译方向。音色的名字和介绍也在资源里（`VoicePicker` 的 `Speaker.words`），`domain` 不碰 Android 资源。截图测试默认中文，`_en` 结尾的是英文版。
 
 ## 视觉（单一主题：黑色烟熏磨砂玻璃）

@@ -1,0 +1,306 @@
+package app.baybook.ui.library
+
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts.GetContent
+import androidx.annotation.StringRes
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.MoreHoriz
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.baybook.R
+import app.baybook.domain.model.EpubBook
+import app.baybook.ui.design.ButtonKind
+import app.baybook.ui.design.CoverArt
+import app.baybook.ui.design.Feedback
+import app.baybook.ui.design.FeedbackOverlay
+import app.baybook.ui.design.FeedbackTone
+import app.baybook.ui.design.GlassIconButton
+import app.baybook.ui.design.GlassScaffold
+import app.baybook.ui.design.GlassTopBar
+import app.baybook.ui.design.LargeTitle
+import app.baybook.ui.design.PillButton
+import app.baybook.ui.design.card
+import app.baybook.ui.design.pressable
+import app.baybook.ui.theme.Palette
+
+/**
+ * The shelf: covers in a grid, as a shelf of books looks.
+ *
+ * A cover is the fastest way to find a book — faster than reading titles down a list —
+ * so covers are large and everything else is small. The card itself opens the book; its
+ * details (language, voice, deletion) are one tap away behind ⋯ or a long press.
+ */
+@Composable
+fun LibraryScreen(
+    onBookOpen: (String) -> Unit,
+    onBookDetails: (String) -> Unit,
+    onSettingsOpen: () -> Unit,
+    viewModel: LibraryViewModel = hiltViewModel()
+) {
+    val books by viewModel.books.collectAsStateWithLifecycle()
+    val progress by viewModel.progress.collectAsStateWithLifecycle()
+    val importing by viewModel.importing.collectAsStateWithLifecycle()
+    val error by viewModel.error.collectAsStateWithLifecycle()
+    val needsVoice by viewModel.needsVoice.collectAsStateWithLifecycle()
+
+    val launcher = rememberLauncherForActivityResult(GetContent()) { uri ->
+        uri?.let { viewModel.import(it) }
+    }
+
+    LibraryContent(
+        books = books,
+        progress = progress,
+        importing = importing,
+        error = error,
+        needsVoice = needsVoice,
+        onImport = { if (!importing) launcher.launch("application/epub+zip") },
+        onBookOpen = onBookOpen,
+        onBookDetails = onBookDetails,
+        onSettingsOpen = onSettingsOpen,
+        onDismissError = viewModel::clearError,
+    )
+}
+
+/** The shelf as a function of its state, so it can be rendered without a device. */
+@Composable
+fun LibraryContent(
+    books: List<EpubBook>?,
+    /** Book id to how far through the whole book, 0 to 1. */
+    progress: Map<String, Float> = emptyMap(),
+    importing: Boolean,
+    @StringRes error: Int?,
+    needsVoice: Boolean = false,
+    onImport: () -> Unit,
+    onBookOpen: (String) -> Unit,
+    onBookDetails: (String) -> Unit,
+    onSettingsOpen: () -> Unit,
+    onDismissError: () -> Unit,
+) {
+    GlassScaffold(
+        topBar = {
+            GlassTopBar(
+                actions = {
+                    ImportButton(importing, onClick = onImport)
+                    GlassIconButton(Icons.Rounded.Settings, stringResource(R.string.settings), onSettingsOpen)
+                },
+            )
+        },
+        overlay = { padding ->
+            FeedbackOverlay(
+                error?.let { Feedback(stringResource(it), FeedbackTone.Alarm) },
+                onDismiss = onDismissError,
+                padding = padding,
+            )
+        },
+    ) { padding ->
+        val shelf = books
+        when {
+            shelf == null -> Unit
+            shelf.isEmpty() -> EmptyLibrary(
+                needsVoice = needsVoice,
+                onImport = onImport,
+                onSetup = onSettingsOpen,
+                modifier = Modifier.padding(padding),
+            )
+            else -> LazyVerticalGrid(
+                columns = GridCells.Adaptive(minSize = 150.dp),
+                contentPadding = PaddingValues(
+                    start = 20.dp, end = 20.dp,
+                    top = padding.calculateTopPadding(),
+                    bottom = padding.calculateBottomPadding() + 40.dp,
+                ),
+                horizontalArrangement = Arrangement.spacedBy(20.dp),
+                verticalArrangement = Arrangement.spacedBy(28.dp),
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    // The grid already insets its content; the title lines up with the covers.
+                    LargeTitle(stringResource(R.string.library), inset = 0.dp)
+                }
+                if (needsVoice) {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        VoiceSetupRow(onSettingsOpen)
+                    }
+                }
+                items(shelf, key = { it.id }) { book ->
+                    BookTile(
+                        book = book,
+                        progress = progress[book.id] ?: 0f,
+                        onOpen = { onBookOpen(book.id) },
+                        onDetails = { onBookDetails(book.id) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ImportButton(importing: Boolean, onClick: () -> Unit) {
+    if (!importing) {
+        GlassIconButton(Icons.Rounded.Add, stringResource(R.string.import_book), onClick)
+    } else {
+        val label = stringResource(R.string.importing)
+        Box(
+            Modifier.size(44.dp)
+                .semantics { contentDescription = label },
+            contentAlignment = Alignment.Center,
+        ) {
+            CircularProgressIndicator(Modifier.size(20.dp), color = Palette.Label, strokeWidth = 2.dp)
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun BookTile(book: EpubBook, progress: Float, onOpen: () -> Unit, onDetails: () -> Unit) {
+    val details = stringResource(R.string.book_details)
+    Column {
+        CoverArt(
+            title = book.title,
+            path = book.coverImagePath,
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(2f / 3f)
+                .clip(androidx.compose.foundation.shape.RoundedCornerShape(8.dp))
+                .combinedClickable(
+                    onClickLabel = stringResource(R.string.start_listening),
+                    onLongClickLabel = details,
+                    onLongClick = onDetails,
+                    onClick = onOpen,
+                ),
+        )
+        Spacer(Modifier.height(10.dp))
+        Row(verticalAlignment = Alignment.Top) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    book.title,
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                // Where the book was left is the one thing worth saying on a shelf: how
+                // far through the whole of it, and which chapter that is.
+                Text(
+                    if (book.chapterInProgress > 0) {
+                        stringResource(R.string.book_progress, (progress * 100).toInt(), book.chapterInProgress, book.chapterCount)
+                    } else {
+                        pluralStringResource(R.plurals.book_not_started, book.chapterCount, book.chapterCount)
+                    },
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Palette.SecondaryLabel,
+                    maxLines = 1,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+            }
+            Box(
+                Modifier
+                    .padding(start = 4.dp)
+                    .size(28.dp)
+                    .pressable(label = details, onClick = onDetails)
+                    .semantics { contentDescription = details },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.Rounded.MoreHoriz, null, tint = Palette.SecondaryLabel, modifier = Modifier.size(20.dp))
+            }
+        }
+    }
+}
+
+/**
+ * The one step before anything can be heard. A row, not a wizard: the shelf stays
+ * usable, and the download goes on in the system's hands while the reader imports.
+ */
+@Composable
+private fun VoiceSetupRow(onSetup: () -> Unit, modifier: Modifier = Modifier) {
+    Column(
+        modifier
+            .fillMaxWidth()
+            .card(RoundedCornerShape(20.dp))
+            .pressable(label = stringResource(R.string.get_voice_model), onClick = onSetup)
+            .padding(horizontal = 18.dp, vertical = 14.dp),
+    ) {
+        Text(stringResource(R.string.get_voice_model), style = MaterialTheme.typography.bodyLarge, color = Palette.Accent)
+        Text(
+            stringResource(R.string.voice_model_hint),
+            style = MaterialTheme.typography.bodySmall,
+            color = Palette.SecondaryLabel,
+            modifier = Modifier.padding(top = 2.dp),
+        )
+    }
+}
+
+@Composable
+private fun EmptyLibrary(
+    needsVoice: Boolean,
+    onImport: () -> Unit,
+    onSetup: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier.fillMaxSize()) {
+        LargeTitle(stringResource(R.string.library))
+        if (needsVoice) VoiceSetupRow(onSetup, Modifier.padding(horizontal = 20.dp))
+        Column(
+            Modifier.fillMaxWidth().weight(1f).padding(horizontal = 40.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Icon(
+                Icons.AutoMirrored.Rounded.MenuBook, null,
+                tint = Palette.TertiaryLabel,
+                modifier = Modifier.size(56.dp),
+            )
+            Spacer(Modifier.height(16.dp))
+            Text(stringResource(R.string.library_empty), style = MaterialTheme.typography.headlineSmall)
+            Spacer(Modifier.height(6.dp))
+            Text(
+                stringResource(R.string.library_empty_hint),
+                style = MaterialTheme.typography.bodyMedium,
+                color = Palette.SecondaryLabel,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(Modifier.height(24.dp))
+            PillButton(stringResource(R.string.import_epub), onImport, kind = ButtonKind.Tinted, modifier = Modifier.width(200.dp))
+            Spacer(Modifier.height(80.dp))
+        }
+    }
+}

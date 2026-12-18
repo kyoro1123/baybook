@@ -25,8 +25,8 @@ jobs:
     env:
       # The signing key lives in repository secrets, never in the tree. Without them
       # (a fork, say) builds fall back to the runner's debug key and still pass.
-      READIO_KEYSTORE_PASSWORD: ${{ secrets.READIO_KEYSTORE_PASSWORD }}
-      READIO_KEY_ALIAS: readio
+      BAYBOOK_KEYSTORE_PASSWORD: ${{ secrets.READIO_KEYSTORE_PASSWORD }}
+      BAYBOOK_KEY_ALIAS: readio
     steps:
       - uses: actions/checkout@v7
         with:
@@ -47,8 +47,8 @@ jobs:
           KEYSTORE_B64: ${{ secrets.READIO_KEYSTORE_B64 }}
         if: env.KEYSTORE_B64 != ''
         run: |
-          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/readio.jks"
-          echo "READIO_KEYSTORE=$RUNNER_TEMP/readio.jks" >> "$GITHUB_ENV"
+          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/baybook.jks"
+          echo "BAYBOOK_KEYSTORE=$RUNNER_TEMP/baybook.jks" >> "$GITHUB_ENV"
 
       - name: Test, lint, build
         run: ./gradlew testDebugUnitTest lintDebug assembleDebug --stacktrace
@@ -56,7 +56,7 @@ jobs:
       - name: Upload APKs
         uses: actions/upload-artifact@v7
         with:
-          name: readio-debug-${{ github.sha }}
+          name: baybook-debug-${{ github.sha }}
           path: app/build/outputs/apk/debug/*.apk
           retention-days: 14
 

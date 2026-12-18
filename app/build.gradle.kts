@@ -42,11 +42,11 @@ fun secret(name: String): String? =
     localProperties.getProperty(name)?.takeIf { it.isNotBlank() }
         ?: System.getenv(name)?.takeIf { it.isNotBlank() }
 
-val keystorePath = secret("READIO_KEYSTORE")
+val keystorePath = secret("BAYBOOK_KEYSTORE")
 val hasReleaseKey = keystorePath != null && file(keystorePath).exists()
 
 android {
-    namespace = "com.example.readio"
+    namespace = "app.baybook"
     compileSdk {
         version = release(36) {
             minorApiLevel = 1
@@ -54,15 +54,13 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.example.readio"
+        applicationId = "app.baybook"
         // 12 brings the CPU features the voice needs to every phone fast enough to run it.
         minSdk = 31
         targetSdk = 36
         versionCode = commitCount
-        versionName = "3.0 ($commitHash)"
+        versionName = "1.0 ($commitHash)"
         buildConfigField("String", "COMMIT", "\"$commitHash\"")
-
-        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         // The voice and the translator run on 64-bit ARM with dot-product and i8mm
         // instructions; nothing else could keep up with speech in real time.
@@ -84,21 +82,22 @@ android {
 
     signingConfigs {
         if (hasReleaseKey) {
-            create("readio") {
+            create("release") {
                 storeFile = file(keystorePath!!)
-                storePassword = secret("READIO_KEYSTORE_PASSWORD")
-                keyAlias = secret("READIO_KEY_ALIAS") ?: "readio"
-                keyPassword = secret("READIO_KEY_PASSWORD") ?: secret("READIO_KEYSTORE_PASSWORD")
+                storePassword = secret("BAYBOOK_KEYSTORE_PASSWORD")
+                // The alias inside the existing key file, which predates the name Baybook.
+                keyAlias = secret("BAYBOOK_KEY_ALIAS") ?: "readio"
+                keyPassword = secret("BAYBOOK_KEY_PASSWORD") ?: secret("BAYBOOK_KEYSTORE_PASSWORD")
             }
         }
     }
 
     buildTypes {
         debug {
-            if (hasReleaseKey) signingConfig = signingConfigs.getByName("readio")
+            if (hasReleaseKey) signingConfig = signingConfigs.getByName("release")
         }
         release {
-            if (hasReleaseKey) signingConfig = signingConfigs.getByName("readio")
+            if (hasReleaseKey) signingConfig = signingConfigs.getByName("release")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(
@@ -131,7 +130,7 @@ android {
                 secret("ROBOLECTRIC_REPO")?.let {
                     test.systemProperty("robolectric.dependency.repo.url", it)
                 }
-                test.systemProperty("readio.screenshots", layout.buildDirectory.dir("screenshots").get().asFile.path)
+                test.systemProperty("baybook.screenshots", layout.buildDirectory.dir("screenshots").get().asFile.path)
             }
         }
     }
@@ -142,9 +141,7 @@ dependencies {
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.ui.graphics)
-    implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.compose.material3)
-    implementation(libs.androidx.compose.material.icons.core)
     implementation(libs.androidx.compose.material.icons.extended)
 
     // AndroidX core
@@ -155,7 +152,6 @@ dependencies {
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)
-    implementation(libs.androidx.lifecycle.process)
 
     // Navigation
     implementation(libs.navigation.compose)
@@ -188,10 +184,5 @@ dependencies {
     testImplementation(libs.robolectric)
     testImplementation(platform(libs.androidx.compose.bom))
     testImplementation(libs.androidx.compose.ui.test.junit4)
-    androidTestImplementation(platform(libs.androidx.compose.bom))
-    androidTestImplementation(libs.androidx.compose.ui.test.junit4)
-    androidTestImplementation(libs.androidx.espresso.core)
-    androidTestImplementation(libs.androidx.junit)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
-    debugImplementation(libs.androidx.compose.ui.tooling)
 }

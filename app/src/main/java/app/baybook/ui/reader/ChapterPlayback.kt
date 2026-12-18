@@ -1,0 +1,147 @@
+package app.baybook.ui.reader
+
+import android.content.ComponentName
+import android.content.Context
+import androidx.annotation.OptIn
+import androidx.core.content.ContextCompat
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
+import app.baybook.PlaybackService
+import app.baybook.data.speech.SpeechRequest
+import app.baybook.data.speech.cleanForTts
+import app.baybook.domain.model.Chapter
+import app.baybook.domain.model.VoiceSpec
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
+
+/** What the player has to say for itself. Everything else it does, it is told to do. */
+sealed interface PlaybackEvent {
+    /** The player moved on to this sentence by itself. */
+    data class Advanced(val sentence: Int) : PlaybackEvent
+
+    data object Ended : PlaybackEvent
+
+    /** Started or stopped by something other than this screen: a call, the lock screen. */
+    data class Toggled(val playing: Boolean) : PlaybackEvent
+
+    /** True while the voice is wanted but its audio is still being made. */
+    data class Waiting(val waiting: Boolean) : PlaybackEvent
+
+    data object Failed : PlaybackEvent
+}
+
+/**
+ * A chapter as a playlist: one item per sentence, item i is sentence i.
+ *
+ * Each item's URI carries its sentence's text, voice and language; the playback
+ * service's data source turns that into sound when the player reaches for it, so the
+ * whole chapter is "loaded" at once without a byte of audio existing yet. A jump is a
+ * seek to an item, the current sentence is the current item, the end of the playlist
+ * is the end of the chapter. Nothing here knows the audio is made on the spot.
+ */
+class ChapterPlayback private constructor(
+    private val player: MediaController,
+    private val emit: (PlaybackEvent) -> Unit,
+) {
+    private var retried = false
+
+    private val listener = object : Player.Listener {
+        override fun onMediaItemTransition(item: MediaItem?, reason: Int) {
+            if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED) return
+            retried = false
+            emit(PlaybackEvent.Advanced(player.currentMediaItemIndex))
+        }
+
+        override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            if (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM) return
+            emit(PlaybackEvent.Toggled(playWhenReady))
+        }
+
+        override fun onPlaybackStateChanged(state: Int) {
+            emit(PlaybackEvent.Waiting(state == Player.STATE_BUFFERING))
+            if (state == Player.STATE_ENDED && player.mediaItemCount > 0) emit(PlaybackEvent.Ended)
+        }
+
+        override fun onPlayerError(error: PlaybackException) {
+            android.util.Log.w("ChapterPlayback", "player error ${error.errorCodeName}", error)
+            // One quiet retry from where it stopped: a sentence cancelled at the wrong
+            // moment, or the model reloading after a long pause, deserves another go
+            // before the reader hears about it.
+            if (!retried && player.mediaItemCount > 0) {
+                retried = true
+                player.prepare()
+                return
+            }
+            emit(PlaybackEvent.Failed)
+        }
+    }
+
+    init {
+        player.addListener(listener)
+    }
+
+    fun play() {
+        if (player.playbackState == Player.STATE_IDLE) player.prepare()
+        player.play()
+    }
+
+    fun pause() = player.pause()
+
+    fun setSpeed(rate: Float) = player.setPlaybackSpeed(rate)
+
+    fun stop() {
+        player.stop()
+        player.clearMediaItems()
+    }
+
+    fun release() {
+        player.removeListener(listener)
+        player.release()
+    }
+
+    fun seekToSentence(sentence: Int) {
+        if (player.mediaItemCount == 0) return
+        player.seekTo(sentence.coerceIn(0, player.mediaItemCount - 1), 0L)
+    }
+
+    /** The whole chapter, positioned at [from]. Starts sounding only if [play] is true. */
+    fun load(chapter: Chapter, voice: VoiceSpec, from: Int, play: Boolean, metadata: MediaMetadata) {
+        retried = false
+        val items = (0 until chapter.text.sentenceCount).map { index ->
+            val request = SpeechRequest(cleanForTts(chapter.text.sentence(index)), voice.speaker, voice.language)
+            MediaItem.Builder()
+                .setMediaId("${chapter.id}#$index")
+                .setUri(request.toUri())
+                .setMediaMetadata(metadata)
+                .build()
+        }
+        player.playWhenReady = play
+        player.setMediaItems(items, from.coerceIn(0, (items.size - 1).coerceAtLeast(0)), 0L)
+        player.prepare()
+    }
+
+    companion object {
+        /**
+         * Null when the media session cannot be reached, so that the caller holds either
+         * a working player or nothing — never an object that is unsafe to use.
+         */
+        @OptIn(UnstableApi::class)
+        suspend fun connect(context: Context, emit: (PlaybackEvent) -> Unit): ChapterPlayback? {
+            val token = SessionToken(context, ComponentName(context, PlaybackService::class.java))
+            val controller = suspendCancellableCoroutine<MediaController?> { cont ->
+                val future = MediaController.Builder(context, token).buildAsync()
+                future.addListener(
+                    { cont.resume(runCatching { future.get() }.getOrNull()) },
+                    ContextCompat.getMainExecutor(context),
+                )
+                cont.invokeOnCancellation { future.cancel(false) }
+            } ?: return null
+            return ChapterPlayback(controller, emit)
+        }
+    }
+}

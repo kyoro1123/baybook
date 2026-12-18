@@ -22,8 +22,7 @@ captures/
 
 # macOS
 .DS_Store
+
+# Local agent state
 .claude/
 
-# Scripts: test outputs and Python virtualenv
-scripts/*.mp3
-scripts/venv/
