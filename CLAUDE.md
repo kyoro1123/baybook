@@ -68,6 +68,7 @@ adb exec-out screencap -p > shot.png      # 看手机当前屏幕
 - 颜色只用 `ui/theme/Palette`：近黑微暖底 `#141311` + 暖浅灰正文 `#D9D4CB`（约 12:1；纯白配纯黑 21:1 会产生光晕、久读刺眼，是调研后定的，不要改回纯黑纯白）、层级靠同一文字色的透明度；唯一强调色是暖琥珀 `Palette.Accent`，只给可点的东西，实心琥珀按钮上的字用 `Palette.OnAccent`。
 - 组件在 `ui/design/`：`GlassScaffold`（底色 + 浮动栏，`overlay` 拿到栏高）、`GlassTopBar`（悬浮胶囊，可选 `onTitleClick`、`quiet` 自动淡出）、`GlassIconButton`（默认无底，`filled` 为卡片内的浅底圆）、`Section`/`ListRow`/`RowDivider`、`SegmentedControl`、`Stepper`、`PillButton`、`GlassSheet`、`GlassAlert`、`FeedbackOverlay`、`CoverArt`。不要直接用 Material 的 Scaffold/TopAppBar/AlertDialog/Card。
 - 真模糊（`glass()` / `panel()`，同一种中性黑烟熏：模糊 10dp、压暗 25%）只用于压在内容上的东西：顶栏、播放面板、提示条；随内容滚动的卡片用 `card()`（纯色），省 GPU。玻璃要透得出东西：滚轮文字只在屏幕最边缘 5% 淡出，必须延伸到栏底下；模糊半径别调大，大了细笔画会被抹成一片灰。
+- 字体：界面和中文正文用系统黑体（深色底上宋体细横画发虚）；英文书正文用 Literata（`ReadingSerif`，`res/font`，OFL 许可证在 `assets/licenses`），只一个常规字重——强调靠亮度不靠加粗。正文字距 0、行距 1.6。
 - 圆角只用 12（按钮、分段控件）/ 20（设置页分组卡片，带同样的细边）/ 24（提示条）/ 28（所有面板：顶栏、播放器、译文卡、弹出面板、对话框）/ 全圆（播放键、图标按钮）。动效 ~200ms 缓出，不用弹簧。
 - 唯一例外：译文卡是琥珀烟熏玻璃（`GlassStyle.Amber`：同样的面板，混约两成强调色、压暗更重，边线带琥珀），靠色相而不是亮度和正文、播放面板区分——用户试过浅色卡，清楚但和面板不搭。别的东西不要用它。
 - 选中用对勾，状态用形状区分（不只靠颜色），点击反馈用 `pressable()`：按下瞬间一层浅色高光、抬起淡出，不缩放；放在 `clip(shape)` 之后。

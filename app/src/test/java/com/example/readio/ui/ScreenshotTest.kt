@@ -87,6 +87,26 @@ class ScreenshotTest {
     fun reader_playing() = shoot("reader_playing") { Reader(ReaderFixture) }
 
     @Test
+    fun reader_english() = shoot("reader_english") {
+        val text = ChapterText.of(
+            listOf(
+                "It was the best of times, it was the worst of times, it was the age of wisdom, it was the age of foolishness.",
+                "It was the epoch of belief, it was the epoch of incredulity, it was the season of Light, it was the season of Darkness.",
+                "We had everything before us, we had nothing before us, we were all going direct to Heaven, we were all going direct the other way.",
+                "There were a king with a large jaw and a queen with a plain face, on the throne of England.",
+            )
+        )
+        Reader(
+            ReaderFixture.copy(
+                bookTitle = "A Tale of Two Cities",
+                language = Language.EN,
+                chapter = Chapter("c1", "b1", "Book the First", 0, text, text.group(150)),
+                reader = ReaderState(sentence = 2, playing = true),
+            )
+        )
+    }
+
+    @Test
     fun reader_translation() = shoot("reader_translation") {
         Reader(
             ReaderFixture.copy(

@@ -71,6 +71,8 @@ import com.example.readio.ui.design.Feedback
 import com.example.readio.ui.design.FeedbackOverlay
 import com.example.readio.ui.design.FeedbackTone
 import com.example.readio.ui.design.GlassSheet
+import com.example.readio.domain.model.Language
+import com.example.readio.ui.theme.ReadingSerif
 import com.example.readio.ui.design.GlassStyle
 import com.example.readio.ui.design.GlassTopBar
 import com.example.readio.ui.design.GlassScaffold
@@ -256,6 +258,7 @@ fun ReaderContent(
                     onScrolledTo = onScrolledToChunk,
                     onTouchUp = onTouchUp,
                     onTap = onTapText,
+                    fontFamily = if (state.language == Language.EN) ReadingSerif else null,
                     // A finger on the progress bar: the page keeps up with it at once
                     // rather than animating toward each place the finger has already left.
                     instant = state.reader.scrubbing,

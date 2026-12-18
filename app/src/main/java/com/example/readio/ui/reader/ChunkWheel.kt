@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.TextUnit
 
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.platform.LocalDensity
 import kotlin.math.abs
 
@@ -93,6 +94,8 @@ fun ChunkWheel(
     afterGlide: () -> Unit = {},
     modifier: Modifier = Modifier,
     fontSize: TextUnit = 16.sp,
+    /** The face the book is set in; the UI's own when null. */
+    fontFamily: FontFamily? = null,
 ) {
     if (chunkCount == 0) return
 
@@ -342,6 +345,7 @@ fun ChunkWheel(
                                 // already holds its own space), and squeezed Latin tires
                                 // the eye over a chapter.
                                 letterSpacing = 0.sp,
+                                fontFamily = fontFamily ?: MaterialTheme.typography.bodyLarge.fontFamily,
                             ),
                             color = paragraph,
                             // One alignment for every line in the column. Centring

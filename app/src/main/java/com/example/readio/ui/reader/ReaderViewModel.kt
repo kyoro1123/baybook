@@ -15,6 +15,7 @@ import com.example.readio.data.repository.SettingsStore
 import com.example.readio.data.speech.SpeechSynthesizer
 import com.example.readio.data.translation.Translator
 import com.example.readio.domain.error.Codes
+import com.example.readio.domain.model.Language
 import com.example.readio.domain.model.Chapter
 import com.example.readio.domain.model.EpubBook
 import com.example.readio.domain.model.ReadingPosition
@@ -68,6 +69,8 @@ data class TranslationState(
 data class ReaderUiState(
     val bookTitle: String = "",
     val coverPath: String? = null,
+    /** The book's language, which picks the face its text is set in. */
+    val language: Language = Language.ZH,
     val chapterTitle: String = "",
     val chapter: Chapter? = null,
     val reader: ReaderState = ReaderState(),
@@ -184,7 +187,9 @@ class ReaderViewModel @Inject constructor(
                 val previous = book
                 book = loaded
                 voice = loaded.voice
-                _uiState.update { it.copy(bookTitle = loaded.title, coverPath = loaded.coverImagePath) }
+                _uiState.update {
+                    it.copy(bookTitle = loaded.title, coverPath = loaded.coverImagePath, language = loaded.language)
+                }
                 when {
                     // Import refuses an empty spine, but a book indexed before that rule
                     // could still have none; it gets a sentence instead of a crash.

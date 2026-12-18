@@ -1,6 +1,8 @@
 package com.example.readio.ui.theme
 
 import androidx.compose.material3.Typography
+import androidx.compose.ui.text.font.Font
+import com.example.readio.R
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -29,6 +31,17 @@ import androidx.compose.ui.unit.sp
  *   labelSmall     Caption 2     11
  */
 private val Face = FontFamily.SansSerif
+
+/**
+ * The page of an English book, and nothing else. Literata was drawn for Google Play
+ * Books to be read at length on a phone: a book face, but with sturdy serifs and little
+ * contrast between thick and thin, so it does not shimmer light-on-dark the way a
+ * classic book face's hairlines do. One weight is all prose needs — emphasis on the page
+ * is brightness, never bold. Chinese stays in the system sans: a song-style face's thin
+ * horizontals blur on a dark page, and none small enough to ship reads better.
+ * SIL Open Font License; the text ships in assets/licenses.
+ */
+val ReadingSerif = FontFamily(Font(R.font.literata_regular))
 
 val Typography = Typography(
     displaySmall = TextStyle(
