@@ -200,12 +200,16 @@ fun ReaderContent(
                 // Under the top bar, not over the player: reading runs downward, so the
                 // paragraph just read sits above the middle and the one coming up below it.
                 // The upper half is the part of the page the eye has finished with.
+                // The card is cleared the moment it is put away, but the fade-out still
+                // needs something to fade: keep drawing the last translation until it is gone.
+                var shown by remember { mutableStateOf(state.translation) }
+                state.translation?.let { shown = it }
                 AnimatedVisibility(
                     visible = state.translation != null,
                     enter = fadeIn(tween(200)) + expandVertically(tween(200), expandFrom = Alignment.Top),
                     exit = fadeOut(tween(200)) + shrinkVertically(tween(200), shrinkTowards = Alignment.Top),
                 ) {
-                    state.translation?.let { TranslationCard(it) }
+                    shown?.let { TranslationCard(it) }
                 }
             }
         },
