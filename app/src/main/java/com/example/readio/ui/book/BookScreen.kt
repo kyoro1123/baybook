@@ -177,9 +177,14 @@ fun BookScreen(
                     footer = if (!state.voicesReachable) "连不上朗读服务器，暂时只能列出这本书正在用的音色。"
                     else "克隆音色由朗读服务器合成，章节需要先缓存才能收听。",
                 ) {
+                    // The preview slot is held open only to line names up with rows that
+                    // have a preview button. With no clone voices listed there is nothing to
+                    // line up with, and the slot was just a hole before "系统朗读".
+                    val aligned = state.voiceOptions.isNotEmpty()
                     VoiceRow(
                         name = "系统朗读",
                         detail = "随取随读，不占空间",
+                        reserveSlot = aligned,
                         selected = book.voiceId.isEmpty(),
                         onClick = { if (book.voiceId.isNotEmpty()) pendingVoice = "" },
                     )
@@ -238,22 +243,24 @@ private fun VoiceRow(
     onClick: () -> Unit,
     onPreview: (() -> Unit)? = null,
     previewing: Boolean = false,
+    reserveSlot: Boolean = true,
 ) {
+    val slot: @Composable () -> Unit = {
+        Box(Modifier.size(32.dp), contentAlignment = Alignment.Center) {
+            when {
+                onPreview == null -> Unit
+                previewing -> CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Palette.Accent)
+                else -> GlassIconButton(
+                    Icons.Rounded.PlayArrow, "试听 $name", onPreview,
+                    size = 32.dp, tint = Palette.Accent, filled = true,
+                )
+            }
+        }
+    }
     ListRow(
         title = name,
         subtitle = detail,
-        leading = {
-            Box(Modifier.size(32.dp), contentAlignment = Alignment.Center) {
-                when {
-                    onPreview == null -> Unit
-                    previewing -> CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Palette.Accent)
-                    else -> GlassIconButton(
-                        Icons.Rounded.PlayArrow, "试听 $name", onPreview,
-                        size = 32.dp, tint = Palette.Accent, filled = true,
-                    )
-                }
-            }
-        },
+        leading = if (!reserveSlot && onPreview == null) null else slot,
         trailing = {
             Row(Modifier.width(24.dp), horizontalArrangement = Arrangement.End) {
                 if (selected) Icon(Icons.Rounded.Check, "已选", tint = Palette.Accent, modifier = Modifier.size(20.dp))
