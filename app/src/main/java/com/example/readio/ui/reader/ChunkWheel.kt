@@ -3,7 +3,7 @@ package com.example.readio.ui.reader
 import android.os.Build
 import android.view.HapticFeedbackConstants
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.EaseInOutCubic
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -206,7 +206,7 @@ fun ChunkWheel(
             val item = measured() ?: return@LaunchedEffect listState.scrollToItem(chunk)
             listState.animateScrollBy(
                 (item.offset - wanted(item.size)).toFloat(),
-                tween(GLIDE_MS, easing = FastOutSlowInEasing),
+                tween(GLIDE_MS, easing = EaseInOutCubic),
             )
         }
 
@@ -381,13 +381,16 @@ fun ChunkWheel(
 private val GAP = 30.dp
 
 /**
- * A programmatic move, as long as a flick of the finger takes to settle: slow enough to
- * follow with the eye, quick enough to finish before the next sentence asks for another.
+ * A programmatic move. Most paragraphs are a sentence or two, so the creep above rarely
+ * has room and the whole move falls on the change of paragraph. At 600ms with a
+ * front-loaded curve that still read as a cut; this long, starting and ending gently,
+ * the eye follows the old paragraph up and away. Still well under the shortest
+ * sentence, so one glide finishes before the next is asked for.
  */
-private const val GLIDE_MS = 600
+private const val GLIDE_MS = 1200
 
 /** How long a change of emphasis takes: long enough to read as a fade, short enough to keep up with speech. */
-private const val EMPHASIS_MS = 350
+private const val EMPHASIS_MS = 600
 
 /** The rest of the paragraph while one sentence in it is lit. */
 private const val SENTENCE_REST = 0.5f
