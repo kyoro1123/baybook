@@ -7,6 +7,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -67,7 +68,6 @@ import com.example.readio.ui.design.RowDivider
 import com.example.readio.ui.design.Section
 import com.example.readio.ui.design.SegmentedControl
 import com.example.readio.ui.design.Stepper
-import com.example.readio.ui.design.barGlass
 import com.example.readio.ui.design.glass
 import com.example.readio.ui.design.pressable
 import com.example.readio.ui.theme.Palette
@@ -260,8 +260,8 @@ private enum class Sheet { Typography, Playback, Chapters }
 // ── Player ────────────────────────────────────────────────────────────────────
 
 /**
- * The player: a bar of the same smoked glass as the top one, edge to edge along the
- * bottom. Its top edge is the chapter's progress, so the bar needs no other border.
+ * The player: a floating pane of smoked glass (see [PlayerShape]), with the chapter's
+ * progress across its top.
  *
  * The play button keeps its shape in every state — when a chapter is not cached it is
  * simply disabled, and the line above it says what to do instead. A control that
@@ -278,15 +278,23 @@ private fun PlayerBar(
     onPlayback: () -> Unit,
     onCache: () -> Unit,
 ) {
-    Column(Modifier.fillMaxWidth().barGlass(LocalHazeState.current)) {
-        ProgressRule(state.progress)
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = 12.dp)
+            .padding(bottom = 8.dp),
+    ) {
         Column(
             Modifier
                 .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(horizontal = 16.dp)
-                .padding(top = 10.dp, bottom = 8.dp),
+                .glass(LocalHazeState.current, PlayerShape)
+                .border(1.dp, Palette.GlassEdge, PlayerShape)
+                .padding(horizontal = 12.dp)
+                .padding(top = 14.dp, bottom = 10.dp),
         ) {
+            ProgressRule(state.progress, Modifier.padding(horizontal = 8.dp))
+            Spacer(Modifier.height(10.dp))
             if (state.needsCaching) {
                 Row(
                     Modifier
@@ -367,25 +375,34 @@ private fun PlainControl(icon: ImageVector, label: String, onClick: () -> Unit) 
 }
 
 /**
- * How far through the chapter, drawn as the player's top edge. Read-only: the wheel is
+ * How far through the chapter, across the top of the player. Read-only: the wheel is
  * the one way to move, so a draggable bar would be a second writer for the same position.
  */
 @Composable
-private fun ProgressRule(progress: Float) {
+private fun ProgressRule(progress: Float, modifier: Modifier = Modifier) {
     Box(
-        Modifier
+        modifier
             .fillMaxWidth()
-            .height(2.dp)
+            .height(3.dp)
+            .clip(CircleShape)
             .background(Palette.SecondaryFill),
     ) {
         Box(
             Modifier
                 .fillMaxHeight()
                 .fillMaxWidth(progress.coerceIn(0f, 1f))
+                .clip(CircleShape)
                 .background(Palette.SecondaryLabel),
         )
     }
 }
+
+/**
+ * The player floats: inset from the edges and rounded, so it reads as a thing resting on
+ * the page rather than a strip cut off the bottom of it. Plain smoked glass with one even
+ * hairline to hold its outline against black — no catch-light, no spring.
+ */
+private val PlayerShape = RoundedCornerShape(28.dp)
 
 private fun rateLabel(rate: Float): String {
     val text = if (rate % 1f == 0f) rate.toInt().toString() else rate.toString().trimEnd('0')

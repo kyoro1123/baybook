@@ -49,7 +49,7 @@ object Palette {
     val Caution = Color(0xFFFFD25F)
 
     /** Glass tint: what the blur is darkened toward. Light enough that the text beneath shows. */
-    val GlassTint = Color(0x66000000)
+    val GlassTint = Color(0x40000000)
     /** Where blur is unavailable (Android 11 and below), a near-opaque pane instead. */
     val GlassFallback = Color(0xF20E0E0F)
     /** The one hairline glass gets, on the edge that meets the content. */
