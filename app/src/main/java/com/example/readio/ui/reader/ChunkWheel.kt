@@ -329,13 +329,14 @@ fun ChunkWheel(
 private val GAP = 30.dp
 
 /**
- * Opaque through the middle, clear at the edges. The top fade is longer because the
- * glass bar sits there and text should be gone before it reaches the buttons.
+ * Opaque almost to the edges, so the text runs on under both bars and the glass has
+ * something to frost. Fading it out before the bars left them over plain black, where
+ * glass cannot look like anything but a grey slab. Only the last sliver dissolves.
  */
 private val EdgeMask = Brush.verticalGradient(
     0.00f to Color.Transparent,
-    0.16f to Color.Black,
-    0.80f to Color.Black,
+    0.05f to Color.Black,
+    0.95f to Color.Black,
     1.00f to Color.Transparent,
 )
 

@@ -56,8 +56,8 @@ val LocalBlurEnabled = staticCompositionLocalOf { true }
 /**
  * Smoked glass: one material, used for everything that sits over the page.
  *
- * Deliberately plain. The blur is pulled most of the way to black and given a trace of
- * grain, so the text sliding underneath reads as shadow rather than as colour. No edge
+ * Deliberately plain. A small blur radius keeps the text underneath recognisable as text,
+ * just soft; a large one smears thin strokes into flat grey and the glass reads as a slab. No edge
  * highlights, no tinted light behind it — glass that tries to catch the light is a
  * different look, and a busier one than a reading app wants.
  */
@@ -65,7 +65,7 @@ object GlassStyle {
     val Smoke = HazeStyle(
         backgroundColor = Palette.Background,
         tints = listOf(HazeTint(Palette.GlassTint)),
-        blurRadius = 24.dp,
+        blurRadius = 10.dp,
         noiseFactor = 0.04f,
         fallbackTint = HazeTint(Palette.GlassFallback),
     )

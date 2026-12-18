@@ -18,8 +18,8 @@ import androidx.compose.ui.graphics.Color
  *  - One warm amber accent, for things that can be pressed and nothing else. Blue is the
  *    harshest light to read by in the dark; amber sits with the text instead of over it.
  *
- * Glass is neutral and dark — a blur pulled most of the way to black — with no coloured
- * light behind it and no highlights on its edges. See [com.example.readio.ui.design.GlassStyle].
+ * Glass is neutral and dark — a light blur, darkened, so the text under it still shows as
+ * soft shapes — with no coloured light behind it and no edge highlights. See [com.example.readio.ui.design.GlassStyle].
  */
 object Palette {
     val Background = Color(0xFF000000)
@@ -48,8 +48,8 @@ object Palette {
     val Positive = Color(0xFF4CD07D)
     val Caution = Color(0xFFFFD25F)
 
-    /** Glass tint: what the blur is pulled toward. Neutral, and most of the way to black. */
-    val GlassTint = Color(0xB8000000)
+    /** Glass tint: what the blur is darkened toward. Light enough that the text beneath shows. */
+    val GlassTint = Color(0x66000000)
     /** Where blur is unavailable (Android 11 and below), a near-opaque pane instead. */
     val GlassFallback = Color(0xF20E0E0F)
     /** The one hairline glass gets, on the edge that meets the content. */
