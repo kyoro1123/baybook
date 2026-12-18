@@ -3,7 +3,9 @@ package com.example.readio.ui.reader
 import android.os.Build
 import android.view.HapticFeedbackConstants
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.snapping.SnapPosition
@@ -172,30 +174,40 @@ fun ChunkWheel(
         // which arrives at the same position by a nicer road; running this as well would
         // be a second opinion delivered a moment too late.
         LaunchedEffect(chunk, withinChunk, dragging, instant) {
-            if (dragging || listState.isScrollInProgress) return@LaunchedEffect
+            if (dragging) return@LaunchedEffect
             val drift = ((withinChunk - HOLD) / (1f - HOLD)).coerceIn(0f, 1f)
-            // Twice: a paragraph that was off screen cannot be measured, so the first
-            // pass brings it into view on an estimate and the second centres it on its
-            // real height. When the estimate was already right the second move is zero.
-            var applied = -1
-            repeat(2) {
+
+            // Where the paragraph's top must sit for it to be centred, drift included.
+            // Item offsets are measured so that the middle of the viewport is the
+            // midpoint of its two ends — zero, with half a viewport of padding each side.
+            fun wanted(height: Int): Int {
                 val info = listState.layoutInfo
-                // Where the eye looks, in the same coordinates the items report. With
-                // half a viewport of padding at each end this is zero rather than the
-                // middle of the screen — which is the whole reason the offset below is
-                // not simply half the viewport.
                 val middle = (info.viewportStartOffset + info.viewportEndOffset) / 2
-                val height = info.visibleItemsInfo.firstOrNull { it.index == chunk }?.size
-                    ?: ((info.viewportEndOffset - info.viewportStartOffset) / 3)
-                if (height == applied) return@repeat
-                applied = height
-                // A scroll offset of zero puts the paragraph's *top* on that middle, so
-                // it still has to come up by half its own height to sit centred on it.
-                val centring = height / 2 - middle
-                val offset = centring + (drift * height).roundToInt()
-                if (instant) listState.scrollToItem(chunk, offset)
-                else listState.animateScrollToItem(chunk, offset)
+                return middle - height / 2 - (drift * height).roundToInt()
             }
+            fun measured() = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == chunk }
+
+            // Before the first layout there is nothing to glide from: opening a chapter
+            // lands on its place rather than sweeping in from a neighbour.
+            if (instant || listState.layoutInfo.visibleItemsInfo.isEmpty()) {
+                // A finger on the progress bar: keep up with it, no animation to lag behind.
+                listState.scrollToItem(chunk)
+                measured()?.let { listState.scrollToItem(chunk, -wanted(it.size)) }
+                return@LaunchedEffect
+            }
+            // Everything else — the voice moving on, a tap, a jump — glides there the way
+            // a flick of the finger does, rather than cutting. A paragraph out of sight is
+            // first brought to just beyond the edge it will come in from, so the jump
+            // happens off screen and the last stretch is still a glide.
+            if (measured() == null) {
+                val forward = chunk > listState.firstVisibleItemIndex
+                listState.scrollToItem((if (forward) chunk - 1 else chunk + 1).coerceIn(0, chunkCount - 1))
+            }
+            val item = measured() ?: return@LaunchedEffect listState.scrollToItem(chunk)
+            listState.animateScrollBy(
+                (item.offset - wanted(item.size)).toFloat(),
+                tween(GLIDE_MS, easing = FastOutSlowInEasing),
+            )
         }
 
         Box(Modifier.fillMaxSize()) {
@@ -367,6 +379,12 @@ fun ChunkWheel(
  * paragraph turns out to be.
  */
 private val GAP = 30.dp
+
+/**
+ * A programmatic move, as long as a flick of the finger takes to settle: slow enough to
+ * follow with the eye, quick enough to finish before the next sentence asks for another.
+ */
+private const val GLIDE_MS = 600
 
 /** How long a change of emphasis takes: long enough to read as a fade, short enough to keep up with speech. */
 private const val EMPHASIS_MS = 350

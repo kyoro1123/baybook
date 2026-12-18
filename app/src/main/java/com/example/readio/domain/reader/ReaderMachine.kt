@@ -3,7 +3,24 @@ package com.example.readio.domain.reader
 /**
  * The reader's whole interaction model, as a pure function.
  *
- * Two facts live here: where the reader is, and whether audio is meant to be running.
+ * Three rules, and every control on the reading screen follows from them:
+ *
+ *  1. One position, two handles. The text and the progress bar both move it. While a
+ *     finger is down the voice holds its breath; when it lifts, the voice carries on
+ *     from the new place if it was speaking before. A tap on a sentence reads from it.
+ *  2. Translation and voice are never on together. The translate button stops the
+ *     voice and shows the paragraph's translation; pressed again it puts the card away
+ *     and puts things back as they were — speaking again if it was speaking.
+ *  3. The moment the voice starts or the position moves, by any control at all, the
+ *     translation goes. Enforced once, in [on], after every transition — not by each
+ *     control remembering to do it.
+ *
+ * So "a card for one paragraph while the voice reads the next" cannot be reached, and
+ * pressing translate twice always shows the same paragraph: nothing can move while
+ * the card is up.
+ *
+ * The facts: where the reader is, whether audio is meant to be running, and whether a
+ * translation is showing.
  * Position has exactly one writer at any instant — the finger while it is down, the
  * player the rest of the time — and ownership changes on a physical event (touch
  * begins, touch ends) rather than on an inferred mode. That is what keeps the wheel
@@ -23,8 +40,13 @@ data class ReaderState(
     val playing: Boolean = false,
     /** True only while a finger is on the wheel or the progress bar. */
     val scrubbing: Boolean = false,
-    /** Whether the voice was speaking when the finger came down, and so goes on when it lifts. */
+    /**
+     * Whether the voice was speaking before a finger or the translate button stopped it,
+     * and so goes on when the finger lifts or the card is put away.
+     */
     val resume: Boolean = false,
+    /** A translation of the paragraph at [sentence] is on screen. */
+    val translating: Boolean = false,
 )
 
 sealed interface ReaderEvent {
@@ -42,6 +64,7 @@ sealed interface ReaderEvent {
     data class Tap(val sentence: Int) : ReaderEvent
 
     data object PlayPause : ReaderEvent
+    data object ToggleTranslation : ReaderEvent
     data object ChapterEnded : ReaderEvent
 
     /**
@@ -65,11 +88,26 @@ sealed interface ReaderCommand {
     data class SeekTo(val sentence: Int) : ReaderCommand
     data class SaveProgress(val sentence: Int) : ReaderCommand
     data object NextChapter : ReaderCommand
+    /** Translate the paragraph at the current sentence and show it. */
+    data object ShowTranslation : ReaderCommand
+    data object HideTranslation : ReaderCommand
 }
 
 data class Transition(val state: ReaderState, val commands: List<ReaderCommand> = emptyList())
 
-fun ReaderState.on(event: ReaderEvent): Transition = when (event) {
+fun ReaderState.on(event: ReaderEvent): Transition {
+    val (next, commands) = step(event)
+    // Rule 3, for every event at once.
+    val stale = next.translating && (next.playing || next.scrubbing || next.sentence != sentence)
+    return when {
+        stale -> Transition(next.copy(translating = false), commands + ReaderCommand.HideTranslation)
+        translating && !next.translating && ReaderCommand.HideTranslation !in commands ->
+            Transition(next, commands + ReaderCommand.HideTranslation)
+        else -> Transition(next, commands)
+    }
+}
+
+private fun ReaderState.step(event: ReaderEvent): Transition = when (event) {
 
     // While a finger owns the position, the player's own advance is discarded. This
     // single branch is the whole of "ownership transfers on touch".
@@ -120,13 +158,30 @@ fun ReaderState.on(event: ReaderEvent): Transition = when (event) {
             ),
         )
 
-    ReaderEvent.PlayPause ->
-        if (playing) {
+    ReaderEvent.PlayPause -> when {
+        // Under a finger the button answers for the moment it lifts (rule 1): the voice
+        // never runs beneath a drag, but the press is not lost either.
+        scrubbing -> Transition(copy(resume = !resume))
+        playing ->
             Transition(copy(playing = false), listOf(ReaderCommand.Pause))
-        } else {
-            // Seek first: after scrubbing the player sits wherever it was paused.
-            Transition(copy(playing = true), listOf(ReaderCommand.SeekTo(sentence), ReaderCommand.Play))
-        }
+        // Seek first: after scrubbing the player sits wherever it was paused.
+        else -> Transition(copy(playing = true), listOf(ReaderCommand.SeekTo(sentence), ReaderCommand.Play))
+    }
+
+    // Rule 2. Put away, the card restores what showing it took away; a finger cannot be
+    // reading a translation and scrubbing at once.
+    ReaderEvent.ToggleTranslation -> when {
+        scrubbing -> Transition(this)
+        translating -> Transition(
+            copy(translating = false, playing = resume, resume = false),
+            listOf(ReaderCommand.HideTranslation) +
+                if (resume) listOf(ReaderCommand.SeekTo(sentence), ReaderCommand.Play) else emptyList(),
+        )
+        else -> Transition(
+            copy(translating = true, playing = false, resume = playing),
+            (if (playing) listOf(ReaderCommand.Pause) else emptyList()) + ReaderCommand.ShowTranslation,
+        )
+    }
 
     ReaderEvent.ChapterEnded -> Transition(copy(playing = false), listOf(ReaderCommand.NextChapter))
 

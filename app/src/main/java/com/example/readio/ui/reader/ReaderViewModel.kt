@@ -145,14 +145,6 @@ class ReaderViewModel @Inject constructor(
     private var voice: VoiceSpec? = null
     private var sleepJob: Job? = null
     private var translateJob: Job? = null
-    /**
-     * The paragraph the translate button is about: set when it is first pressed, kept
-     * while the card is put away and brought back, forgotten when the reader goes
-     * somewhere else. The voice moving on does not move it.
-     */
-    private var translating: Pair<String, Int>? = null
-    /** The translate button stopped the voice, so putting the card away starts it again. */
-    private var resumeAfterTranslation = false
 
     /**
   * Null until the media session answers, and null for good if it never does.
@@ -249,17 +241,12 @@ class ReaderViewModel @Inject constructor(
 
     // ── Events in ─────────────────────────────────────────────────────────────
 
-    // Going somewhere else yourself puts the translation away; the voice moving on does not.
-    fun onTouchDown() {
-        forgetTranslation()
-        send(ReaderEvent.TouchDown)
-    }
+    fun onTouchDown() = send(ReaderEvent.TouchDown)
     fun onTouchUp() = send(ReaderEvent.TouchUp)
-    fun onPlayPause() {
-        // The reader has taken charge of the voice; putting the card away leaves it be.
-        resumeAfterTranslation = false
-        send(ReaderEvent.PlayPause)
-    }
+    fun onPlayPause() = send(ReaderEvent.PlayPause)
+
+    /** The rules for what it does to the voice live in the state machine (rule 2). */
+    fun toggleTranslation() = send(ReaderEvent.ToggleTranslation)
 
     fun onScrolledToChunk(chunk: Int) {
         val grouping = _uiState.value.chapter?.grouping ?: return
@@ -284,7 +271,6 @@ class ReaderViewModel @Inject constructor(
     fun onTapText(chunk: Int, offset: Int) {
         val grouping = _uiState.value.chapter?.grouping ?: return
         val sentence = grouping.sentenceAt(chunk, offset)
-        forgetTranslation()
         send(if (_uiState.value.needsVoice) ReaderEvent.Jump(sentence) else ReaderEvent.Tap(sentence))
     }
 
@@ -306,7 +292,6 @@ class ReaderViewModel @Inject constructor(
      * glancing at an earlier one and coming back loses nothing.
      */
     fun openChapter(chapterId: String) {
-        forgetTranslation()
         val playing = _uiState.value.reader.playing
         viewModelScope.launch { loadChapter(chapterId, autoPlay = playing) }
     }
@@ -329,37 +314,6 @@ class ReaderViewModel @Inject constructor(
             _sleep.value = SleepOption.OFF
             send(ReaderEvent.SleepReached)
         }
-    }
-
-    /**
-     * The translate button: the paragraph's translation, shown or put away. Checking a
-     * detail means flipping between the two, so it keeps coming back to the same
-     * paragraph; a different one only after the reader has gone somewhere else.
-     *
-     * Showing it stops the voice, and putting it away starts it again. A voice that read
-     * on would move the page on under the card, and the translation would belong to a
-     * paragraph that had left the middle of the screen. Stopping also leaves the model
-     * the whole CPU, so the translation comes sooner.
-     */
-    fun toggleTranslation() {
-        if (_uiState.value.translation != null) {
-            dismissTranslation()
-            if (resumeAfterTranslation && !_uiState.value.reader.playing) send(ReaderEvent.PlayPause)
-            resumeAfterTranslation = false
-        } else {
-            if (_uiState.value.reader.playing) {
-                resumeAfterTranslation = true
-                send(ReaderEvent.PlayPause)
-            }
-            showTranslation()
-        }
-    }
-
-    /** Going elsewhere: the card goes, and the voice stays as the reader now leaves it. */
-    private fun forgetTranslation() {
-        translating = null
-        resumeAfterTranslation = false
-        dismissTranslation()
     }
 
     /** Putting the card away also stops the model, if it was still working on it. */
@@ -408,6 +362,8 @@ class ReaderViewModel @Inject constructor(
         is ReaderCommand.SeekTo -> player.seekToSentence(command.sentence)
         is ReaderCommand.SaveProgress -> saveProgress(command.sentence)
         ReaderCommand.NextChapter -> advance()
+        ReaderCommand.ShowTranslation -> showTranslation()
+        ReaderCommand.HideTranslation -> dismissTranslation()
     }
 
     private fun saveProgress(sentence: Int) {
@@ -491,8 +447,8 @@ class ReaderViewModel @Inject constructor(
     private fun showTranslation() {
         val state = _uiState.value
         val chapter = state.chapter ?: return
-        val chunk = translating?.takeIf { it.first == chapter.id }?.second ?: state.chunk
-        translating = chapter.id to chunk
+        // Nothing can move while the card is up (rule 3), so this is the paragraph on screen.
+        val chunk = state.chunk
         val text = paragraph(chapter, chunk) ?: return
         _uiState.update { it.copy(translation = TranslationState(source = text)) }
         translateJob = viewModelScope.launch {

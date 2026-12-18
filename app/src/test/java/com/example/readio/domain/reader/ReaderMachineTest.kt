@@ -197,6 +197,105 @@ class ReaderMachineTest {
         assertTrue(commands.isEmpty())
     }
 
+    @Test
+    fun `play pressed under a finger plays when the finger lifts`() {
+        val held = paused.on(ReaderEvent.TouchDown).state
+        val (pressed, none) = held.on(ReaderEvent.PlayPause)
+        assertFalse(pressed.playing)
+        assertTrue(none.isEmpty())
+        assertTrue(pressed.on(ReaderEvent.TouchUp).state.playing)
+    }
+
+    // ── Translation ───────────────────────────────────────────────────────────
+
+    @Test
+    fun `translating while listening stops the voice, putting it away starts it again`() {
+        val (looking, open) = playing.on(ReaderEvent.ToggleTranslation)
+        assertTrue(looking.translating)
+        assertFalse(looking.playing)
+        assertEquals(listOf(ReaderCommand.Pause, ReaderCommand.ShowTranslation), open)
+
+        val (back, close) = looking.on(ReaderEvent.ToggleTranslation)
+        assertFalse(back.translating)
+        assertTrue(back.playing)
+        assertEquals(listOf(ReaderCommand.HideTranslation, ReaderCommand.SeekTo(10), ReaderCommand.Play), close)
+    }
+
+    @Test
+    fun `translating while paused stays paused both ways`() {
+        val looking = paused.on(ReaderEvent.ToggleTranslation).state
+        val (back, close) = looking.on(ReaderEvent.ToggleTranslation)
+        assertFalse(back.playing)
+        assertEquals(listOf(ReaderCommand.HideTranslation), close)
+    }
+
+    @Test
+    fun `pressing play while a translation shows puts it away`() {
+        // The bug: play pressed by hand, the voice read on, the card stayed behind.
+        val looking = playing.on(ReaderEvent.ToggleTranslation).state
+        val (state, commands) = looking.on(ReaderEvent.PlayPause)
+        assertTrue(state.playing)
+        assertFalse(state.translating)
+        assertTrue(ReaderCommand.HideTranslation in commands)
+    }
+
+    @Test
+    fun `moving the position in any way puts the translation away`() {
+        val looking = paused.on(ReaderEvent.ToggleTranslation).state
+        listOf(
+            ReaderEvent.TouchDown,
+            ReaderEvent.Tap(3),
+            ReaderEvent.Jump(3),
+            ReaderEvent.PlaybackAdvanced(11),
+            ReaderEvent.PlayerToggled(true),
+            ReaderEvent.ChapterLoaded(0),
+        ).forEach { event ->
+            val (state, commands) = looking.on(event)
+            assertFalse("$event", state.translating)
+            assertTrue("$event", ReaderCommand.HideTranslation in commands)
+        }
+    }
+
+    // ── Every state, every event ──────────────────────────────────────────────
+
+    @Test
+    fun `the rules hold for every event from every state`() {
+        val states = buildList {
+            for (playing in listOf(false, true)) for (scrubbing in listOf(false, true))
+                for (resume in listOf(false, true)) for (translating in listOf(false, true)) {
+                    // Only the states the rules themselves allow.
+                    if (scrubbing && playing) continue
+                    if (translating && (playing || scrubbing)) continue
+                    add(ReaderState(10, playing, scrubbing, resume, translating))
+                }
+        }
+        val events = listOf(
+            ReaderEvent.PlaybackAdvanced(10), ReaderEvent.PlaybackAdvanced(11),
+            ReaderEvent.TouchDown, ReaderEvent.Scrolled(20), ReaderEvent.TouchUp,
+            ReaderEvent.Jump(5), ReaderEvent.Tap(5), ReaderEvent.PlayPause,
+            ReaderEvent.ToggleTranslation, ReaderEvent.ChapterEnded,
+            ReaderEvent.PlayerToggled(true), ReaderEvent.PlayerToggled(false),
+            ReaderEvent.SleepReached, ReaderEvent.ChapterLoaded(0, false), ReaderEvent.ChapterLoaded(0, true),
+        )
+        for (before in states) for (event in events) {
+            val (after, commands) = before.on(event)
+            val case = "$before + $event -> $after $commands"
+            assertFalse("voice under a finger: $case", after.scrubbing && after.playing)
+            assertFalse("translation with the voice on: $case", after.translating && after.playing)
+            assertFalse("translation under a finger: $case", after.translating && after.scrubbing)
+            if (after.translating && before.translating) {
+                assertEquals("translation of a paragraph that moved: $case", before.sentence, after.sentence)
+            }
+            if (ReaderCommand.Play in commands) assertTrue("play without playing: $case", after.playing)
+            if (ReaderCommand.Pause in commands) assertFalse("pause while playing: $case", after.playing)
+            if (ReaderCommand.ShowTranslation in commands) assertTrue("shown but not translating: $case", after.translating)
+            if (before.translating && !after.translating) {
+                assertEquals("card left behind: $case", 1, commands.count { it == ReaderCommand.HideTranslation })
+            }
+            if (!before.translating) assertFalse("hide with nothing shown: $case", ReaderCommand.HideTranslation in commands)
+        }
+    }
+
     // ── Invariant ─────────────────────────────────────────────────────────────
 
     @Test
@@ -215,6 +314,7 @@ class ReaderMachineTest {
             ReaderEvent.ChapterEnded,
             ReaderEvent.PlayerToggled(true),
             ReaderEvent.SleepReached,
+            ReaderEvent.ToggleTranslation,
         ).forEach {
             assertEquals("$it must not move the position", 10, paused.on(it).state.sentence)
         }

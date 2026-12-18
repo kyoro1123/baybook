@@ -339,7 +339,7 @@ private fun PlayerBar(
                         enabled = !state.needsVoice,
                         onClick = onPlayPause,
                     )
-                    TranslateToggle(on = state.translation != null, onClick = onToggleTranslation)
+                    TranslateToggle(on = state.reader.translating, onClick = onToggleTranslation)
                 }
                 SheetButton(
                     // Just the word: "1×" beside it made the button look like a speed
