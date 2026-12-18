@@ -1,20 +1,14 @@
 package com.example.readio.domain.error
 
 /**
- * A stable identifier shared with the server and with the log.
- *
- * The user never sees this, and never sees the server's own message either: the server
- * returns `{ code, message, detail }` and the client keeps only `code` and `detail`.
- * Otherwise a backend release would silently change what the user reads, and English
- * technical text would end up on screen.
+ * A stable identifier for what went wrong. The user never sees it: the message shown is
+ * looked up from it in `ui/error/ErrorText.kt`, so wording lives in one place and no
+ * exception text ever reaches the screen.
  */
 @JvmInline
 value class ErrorCode(val value: String)
 
-/**
- * Carries [detail] for the log and nothing else for the screen — the message shown to
- * the reader is looked up from [code] at the UI layer.
- */
+/** Carries [detail] for the log and nothing else for the screen. */
 class ReadioException(
     val code: ErrorCode,
     val detail: String? = null,
@@ -22,28 +16,15 @@ class ReadioException(
 ) : Exception(buildString { append(code.value); detail?.let { append(": ").append(it) } }, cause)
 
 object Codes {
-    val NET_UNREACHABLE = ErrorCode("NET_UNREACHABLE")
-    val NET_TIMEOUT = ErrorCode("NET_TIMEOUT")
-    val NET_AUTH = ErrorCode("NET_AUTH")
-
-    val SRV_VOICE_MISSING = ErrorCode("SRV_VOICE_MISSING")
-    /** The server has no record of this job — restarted, or cleaned up. Recoverable. */
-    val SRV_JOB_MISSING = ErrorCode("SRV_JOB_MISSING")
-    val SRV_INTERNAL = ErrorCode("SRV_INTERNAL")
-    val SRV_BUSY = ErrorCode("SRV_BUSY")
-
-    val TTS_EMPTY_TEXT = ErrorCode("TTS_EMPTY_TEXT")
-    val TTS_CHAPTER_TOO_LARGE = ErrorCode("TTS_CHAPTER_TOO_LARGE")
+    /** The model files for this feature are not on the phone yet. */
+    val MODEL_MISSING = ErrorCode("MODEL_MISSING")
+    /** The CPU lacks the instructions the native libraries are built for. */
+    val ENGINE_UNSUPPORTED = ErrorCode("ENGINE_UNSUPPORTED")
+    val TTS_FAILED = ErrorCode("TTS_FAILED")
+    val TRN_FAILED = ErrorCode("TRN_FAILED")
 
     val EPUB_DRM = ErrorCode("EPUB_DRM")
     val EPUB_MALFORMED = ErrorCode("EPUB_MALFORMED")
-
-    val TRN_MODEL_MISSING = ErrorCode("TRN_MODEL_MISSING")
-    val TRN_CREDENTIALS = ErrorCode("TRN_CREDENTIALS")
-    /** The online account ran out of balance — the key is right, the wallet is empty. */
-    val TRN_QUOTA = ErrorCode("TRN_QUOTA")
-    /** The request is malformed for this provider: a wrong model name or base URL. */
-    val TRN_CONFIG = ErrorCode("TRN_CONFIG")
 
     val DSK_FULL = ErrorCode("DSK_FULL")
 

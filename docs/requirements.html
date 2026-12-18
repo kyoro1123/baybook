@@ -1,0 +1,224 @@
+<title>Readio 3.0 需求</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&family=Noto+Serif+SC:wght@600&display=swap">
+
+<style>
+:root {
+  --ground:#F6F5F2; --surface:#FFFFFF; --surface-2:#EDEBE6;
+  --line:#DEDAD2; --line-soft:#E9E5DE;
+  --ink:#1A1815; --ink-2:#4C4842; --ink-3:#7A756C;
+  --accent:#9A6B2F; --accent-wash:#F4EDE1;
+  --good:#2F6B52; --good-wash:#E3EFE8;
+  --warn:#8A6520; --warn-wash:#F5EDDC;
+  --crit:#A8452C; --crit-wash:#F7E8E3;
+  --serif:"Noto Serif SC",Georgia,serif;
+  --sans:"Instrument Sans",system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --ground:#151412; --surface:#1D1B18; --surface-2:#252320;
+    --line:#332F2A; --line-soft:#2A2724;
+    --ink:#EDEAE4; --ink-2:#B5AFA5; --ink-3:#847E74;
+    --accent:#D5A45E; --accent-wash:#2A2318;
+    --good:#6FB995; --good-wash:#18261F;
+    --warn:#D0A055; --warn-wash:#2A2417;
+    --crit:#DE8B72; --crit-wash:#2C1B16;
+  }
+}
+:root[data-theme="dark"] {
+  --ground:#151412; --surface:#1D1B18; --surface-2:#252320;
+  --line:#332F2A; --line-soft:#2A2724;
+  --ink:#EDEAE4; --ink-2:#B5AFA5; --ink-3:#847E74;
+  --accent:#D5A45E; --accent-wash:#2A2318;
+  --good:#6FB995; --good-wash:#18261F;
+  --warn:#D0A055; --warn-wash:#2A2417;
+  --crit:#DE8B72; --crit-wash:#2C1B16;
+}
+* { box-sizing:border-box; }
+body { margin:0; background:var(--ground); color:var(--ink); font-family:var(--sans); font-size:15.5px; line-height:1.7; -webkit-font-smoothing:antialiased; }
+.shell { max-width:1120px; margin:0 auto; padding:0 28px 100px; display:grid; grid-template-columns:1fr; }
+@media (min-width:1040px) { .shell { grid-template-columns:190px minmax(0,1fr); column-gap:52px; } .masthead { grid-column:1/-1; } }
+.masthead { padding:64px 0 32px; border-bottom:1px solid var(--line); margin-bottom:48px; }
+.eyebrow { font-family:var(--mono); font-size:11px; letter-spacing:.14em; text-transform:uppercase; color:var(--accent); margin:0 0 18px; }
+h1 { font-family:var(--serif); font-weight:600; font-size:clamp(34px,5vw,52px); line-height:1.08; letter-spacing:-.02em; margin:0 0 18px; }
+.lede { font-size:18px; line-height:1.65; color:var(--ink-2); max-width:56ch; margin:0; }
+.lede strong { color:var(--ink); font-weight:600; }
+.rail { display:none; }
+@media (min-width:1040px) {
+  .rail { display:block; position:sticky; top:32px; align-self:start; max-height:calc(100vh - 64px); overflow-y:auto; }
+  .rail ol { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:1px; counter-reset:t; }
+  .rail a { display:grid; grid-template-columns:20px 1fr; gap:8px; padding:5px 8px; border-radius:5px; color:var(--ink-2); text-decoration:none; font-size:13px; line-height:1.4; }
+  .rail a::before { counter-increment:t; content:counter(t,decimal-leading-zero); font-family:var(--mono); font-size:10px; color:var(--ink-3); padding-top:2px; }
+  .rail a:hover { background:var(--surface-2); color:var(--ink); }
+  .rail a:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
+}
+main { min-width:0; }
+section { margin-bottom:64px; scroll-margin-top:24px; }
+h2 { font-family:var(--serif); font-weight:600; font-size:26px; line-height:1.25; letter-spacing:-.01em; margin:0 0 5px; }
+.note { color:var(--ink-3); font-size:14px; margin:0 0 24px; padding-bottom:14px; border-bottom:1px solid var(--line-soft); }
+h3 { font-size:16px; font-weight:600; margin:32px 0 10px; }
+h4 { font-size:14.5px; font-weight:600; margin:22px 0 8px; color:var(--ink-2); }
+p { max-width:68ch; margin:0 0 14px; }
+ul { max-width:68ch; padding-left:19px; margin:0 0 16px; }
+li { margin-bottom:6px; }
+code { font-family:var(--mono); font-size:.86em; background:var(--surface-2); padding:.08em .32em; border-radius:3px; }
+.tbl { overflow-x:auto; border:1px solid var(--line); border-radius:8px; background:var(--surface); margin-bottom:18px; }
+table { border-collapse:collapse; width:100%; min-width:600px; font-size:14px; }
+th,td { text-align:left; padding:10px 14px; border-bottom:1px solid var(--line-soft); vertical-align:top; }
+thead th { font-family:var(--mono); font-size:10px; letter-spacing:.1em; text-transform:uppercase; color:var(--ink-3); font-weight:500; background:var(--surface-2); border-bottom:1px solid var(--line); }
+tbody tr:last-child td { border-bottom:0; }
+td.id { font-family:var(--mono); color:var(--ink-3); width:44px; white-space:nowrap; }
+td code { white-space:normal; }
+.box { border-left:2px solid var(--accent); background:var(--accent-wash); padding:14px 18px; border-radius:0 6px 6px 0; margin:0 0 18px; }
+.box p { margin:0; color:var(--ink-2); font-size:14.5px; max-width:none; }
+.box p + p { margin-top:8px; }
+.box strong { color:var(--ink); }
+.flow { font-family:var(--mono); font-size:12.5px; line-height:1.75; background:var(--surface); border:1px solid var(--line); border-radius:8px; padding:16px 18px; overflow-x:auto; white-space:pre; color:var(--ink-2); margin:0 0 18px; }
+@media (prefers-reduced-motion: reduce) { * { animation:none!important; transition:none!important; } }
+</style>
+
+
+<div class="shell">
+<header class="masthead">
+  <p class="eyebrow">功能需求 · 唯一参考</p>
+  <h1>Readio 3.0 需求</h1>
+  <p class="lede">
+    像音乐播放器一样用的电子书：<strong>可以读，也可以听，两者随时切换、位置始终一致。</strong>
+    所有朗读和翻译都在手机上完成，不需要电脑、服务器或账号。
+    这份文档只说要做什么；怎么做见《实现设计》。
+  </p>
+</header>
+
+<nav class="rail" aria-label="目录">
+  <ol>
+    <li><a href="#pillars">三根支柱</a></li>
+    <li><a href="#terms">术语</a></li>
+    <li><a href="#features">功能</a></li>
+    <li><a href="#ui">界面</a></li>
+    <li><a href="#rules">交互规则</a></li>
+    <li><a href="#errors">出错时说什么</a></li>
+    <li><a href="#not">不做</a></li>
+  </ol>
+</nav>
+
+<main>
+
+<section id="pillars">
+  <h2>一、三根支柱</h2>
+  <p class="note">不服务于其中之一的功能不做。</p>
+  <ol>
+    <li><strong>读与听的平衡。</strong>屏幕上的文字按段落呈现，朗读时当前句高亮、页面跟着声音走；
+      手指一碰就由手指接管。分段既要像书本身的节奏（读），又要适合一口气念完（听）。</li>
+    <li><strong>实时朗读。</strong>点一句就从那句开始念，不需要提前缓存。声音由手机上的千问
+      （Qwen3-TTS）模型边生成边播放，锁屏、熄屏照常继续。</li>
+    <li><strong>简单的中英文学习。</strong>长按一段，在顶部看到它的译文（中→英或英→中），
+      由手机上的混元翻译（Hy-MT）完成，不联网。</li>
+  </ol>
+</section>
+
+<section id="terms">
+  <h2>二、术语</h2>
+  <div class="tbl"><table>
+    <thead><tr><th>词</th><th>含义</th></tr></thead>
+    <tbody>
+      <tr><td>句</td><td>位置的唯一单位。进度、声音、高亮都按句计。</td></tr>
+      <tr><td>段（块）</td><td>屏幕上的一块文字，由若干句组成，尽量对齐原书的自然段。长按翻译的单位。</td></tr>
+      <tr><td>章</td><td>EPUB 目录里的一项。每章各自记住读到哪一句。</td></tr>
+      <tr><td>音色</td><td>千问内置的预设声音（不做声音克隆）。每本书选一个。</td></tr>
+      <tr><td>模型</td><td>朗读模型约 0.86 GB、翻译模型约 1.35 GB，首次使用时下载到手机。</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section id="features">
+  <h2>三、功能</h2>
+
+  <h3>A 书库与导入</h3>
+  <ul>
+    <li>导入 EPUB；书库显示封面、书名、整本书进度（「37% · 第 3/12 章」）。</li>
+    <li>每本书设定语言（中文 / English），决定朗读语言和翻译方向。</li>
+    <li>删除一本书同时删除它的进度。</li>
+  </ul>
+
+  <h3>B 朗读</h3>
+  <ul>
+    <li>播放 / 暂停；点一句从那句读起；读完一章自动进入下一章。</li>
+    <li>点一句后应在约 1 秒内出声（以真机实测为准）。正常连续收听不应出现停顿。</li>
+    <li>音色：按书的语言列出合适的预设声音，每个都能试听。</li>
+    <li>语速 0.75× / 1× / 1.5× / 2×，变速不变调，不需要重新生成。</li>
+    <li>定时停止：15 / 30 / 60 分钟、本章结束。</li>
+    <li>锁屏与通知栏：显示书名和章名，可播放 / 暂停；上一首 / 下一首（含耳机按键）跳到上一段 / 下一段。
+      不显示按秒的进度条。</li>
+    <li>来电、其他 App 播放时自动暂停；拔耳机暂停。</li>
+  </ul>
+
+  <h3>C 阅读与分段</h3>
+  <ul>
+    <li>文字以段为单位竖向滚动，当前句高亮，朗读时自动跟随。</li>
+    <li>分段尊重原书自然段：几行短对话可合为一段；长段按句均匀切开，不出现「一大段加一小尾巴」。</li>
+    <li>字号可调。</li>
+  </ul>
+
+  <h3>D 翻译</h3>
+  <ul>
+    <li>长按一段：暂停朗读，译文卡出现在顶栏下方；点卡片收起。</li>
+    <li>翻译参考上一段，让人名、称呼前后一致。</li>
+    <li>翻过的段落记住，再长按立即显示。</li>
+  </ul>
+
+  <h3>E 进度</h3>
+  <ul>
+    <li>每章记住读到的句；书库显示整本书百分比（按句数算）。</li>
+    <li>打开一本书回到上次的章和句；已读完的章再打开从头开始。</li>
+  </ul>
+
+  <h3>F 模型与存储</h3>
+  <ul>
+    <li>首次打开有一页说明，可一键下载两个模型（约 2.2 GB，只用 Wi-Fi，可断点续传），下载时可以先读书。</li>
+    <li>生成过的声音保存在手机上，回看同一处直接播放；总量上限 2 GB，满了自动清掉最久没听的。</li>
+    <li>设置里显示模型状态、声音缓存占用，可一键清除缓存。</li>
+  </ul>
+
+  <h3>G 设置</h3>
+  <p>只有三组：模型、存储、关于。音色、语速、定时在阅读页的「朗读」面板；语言和删除在书籍详情。</p>
+</section>
+
+<section id="ui">
+  <h2>四、界面</h2>
+  <ul>
+    <li>单一主题：黑色烟熏磨砂玻璃，所有浮层是同一种「面板」（细节见 CLAUDE.md 的视觉一节）。</li>
+    <li>阅读页：顶部悬浮标题胶囊（点开章节列表），中间段落滚轮，底部悬浮播放面板（Aa · 播放 · 语速）。</li>
+    <li>章节列表：标题 + 「已听 xx%」，不再有缓存状态。</li>
+    <li>朗读面板：语速、音色（带试听）、定时停止、书籍详情。</li>
+  </ul>
+</section>
+
+<section id="rules">
+  <h2>五、交互规则</h2>
+  <h3>一个按钮只做一件事</h3>
+  <p>播放键永远是播放键；声音还没生成出来时它显示转圈，而不是变成别的按钮。</p>
+  <h3>所有权在触摸开始时移交</h3>
+  <p>手指按下滚轮即暂停并接管位置；松手后从手指停留的句继续（如果之前在播放）。声音从不和手指抢位置。</p>
+  <h3>反馈的层级</h3>
+  <p>一次性的消息用底部提示条；需要用户决定的事用对话框；状态写在它所属的地方（例如播放键的转圈）。</p>
+</section>
+
+<section id="errors">
+  <h2>六、出错时说什么</h2>
+  <p>用户看到的文字只来自一张表，每句都说明可以做什么：模型没下载、设备不支持、朗读出错、翻译出错、
+    EPUB 有版权保护或损坏、存储空间不足。从不显示异常原文。</p>
+</section>
+
+<section id="not">
+  <h2>七、不做</h2>
+  <ul>
+    <li>电脑 / 局域网朗读服务器、声音克隆、在线翻译、系统自带 TTS 与系统翻译。</li>
+    <li>上一句 / 下一句按钮、跟读式逐句翻译（用户明确不要）。</li>
+    <li>主题、封面取色等个性化选项。</li>
+  </ul>
+</section>
+
+</main>
+</div>

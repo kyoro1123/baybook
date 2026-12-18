@@ -2,8 +2,6 @@ package com.example.readio.data.repository
 
 import android.content.Context
 import android.net.Uri
-import com.example.readio.data.audio.cache.AudioCache
-import com.example.readio.data.audio.cleanForTts
 import com.example.readio.data.db.dao.BookDao
 import com.example.readio.data.db.dao.ChapterIndexDao
 import com.example.readio.data.db.entity.BookEntity
@@ -34,7 +32,6 @@ class EpubRepositoryImpl @Inject constructor(
     private val bookDao: BookDao,
     private val chapterIndexDao: ChapterIndexDao,
     private val epubParser: EpubParser,
-    private val audioCache: AudioCache,
     @param:ApplicationContext private val context: Context
 ) : EpubRepository {
 
@@ -102,14 +99,9 @@ class EpubRepositoryImpl @Inject constructor(
     }
 
     /**
-     * Counting a book's chapters again under the current pipeline.
-     *
-     * Its cached audio goes with them. The cache is addressed by chapter and voice,
-     * not by what was said, so audio synthesised against the old split would still
-     * look ready while its per-sentence durations describe sentences that no longer
-     * exist — a chapter that plays with the highlight sliding further out of step the
-     * longer it runs. Losing the audio costs synthesis time; keeping it costs trust in
-     * every chapter the reader has already paid for.
+     * Counting a book's chapters again under the current pipeline. Spoken audio needs
+     * no clearing: it is addressed by the text it says, so a sentence that changed is
+     * simply a different sentence.
      */
     private suspend fun reindex(book: BookEntity) {
         val file = epubFileFor(book.id)
@@ -121,15 +113,9 @@ class EpubRepositoryImpl @Inject constructor(
                 chapter.copy(sentenceCount = ChapterText.of(texts[i]).sentenceCount)
             }
         )
-        chapters.forEach { audioCache.clearChapterEverywhere(it.id) }
         synchronized(cache) { cache.keys.removeIf { it.startsWith("${book.id}_") } }
         bookDao.setParseVersion(book.id, TextPipeline.VERSION)
     }
-
-    override suspend fun booksUsingVoice(voiceId: String): List<EpubBook> =
-        withContext(Dispatchers.IO) {
-            bookDao.usingVoice(voiceId).map { it.toDomain(chapterIndexDao.getByBookId(it.id)) }
-        }
 
     override suspend fun setVoice(bookId: String, voiceId: String) =
         withContext(Dispatchers.IO) { bookDao.setVoice(bookId, voiceId) }
@@ -197,21 +183,6 @@ class EpubRepositoryImpl @Inject constructor(
                 text = text,
                 grouping = text.group(chunkSize),
             )
-        }
-
-    /**
-     * The chapter as it will be spoken — one entry per sentence, cleaned.
-     *
-     * One entry per sentence whatever the sentence turns out to be. A scene divider
-     * cleans away to nothing and stays in the list anyway: it is a real sentence to a
-     * reader scrolling past it, and the server answers it with a duration like any
-     * other. Dropping it would move every index after it, and the index is how audio,
-     * highlight and reading position all find each other.
-     */
-    override suspend fun chapterSentences(bookId: String, chapterId: String): List<String> =
-        withContext(Dispatchers.IO) {
-            val entity = chapterIndexDao.getById(chapterId) ?: return@withContext emptyList()
-            parsed(bookId, chapterId, entity.href).sentences().map(::cleanForTts)
         }
 
     private fun parsed(bookId: String, chapterId: String, href: String): ChapterText =

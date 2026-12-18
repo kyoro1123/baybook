@@ -152,6 +152,44 @@ class ChapterTextTest {
         assertEquals(chinese.group(20).chunkCount, english.group(20).chunkCount)
     }
 
+    @Test
+    fun `a paragraph a little over the target stays whole`() {
+        val text = text("一二三四五六七八九十。一二三四五六七八九十。一二三四五六七八九十。")
+        // 33 units against a target of 25: under 1.6 times, so one block.
+        assertEquals(1, text.group(25).chunkCount)
+    }
+
+    @Test
+    fun `blocks never straddle a paragraph break`() {
+        val text = text("一二三四五六七八。九十一二三四五六。", "七八九十一二三四。五六七八九十一二。")
+        val grouping = text.group(20)
+        assertEquals(2, grouping.chunkCount)
+        assertEquals(0..1, grouping.sentenceRange(0))
+        assertEquals(2..3, grouping.sentenceRange(1))
+    }
+
+    @Test
+    fun `short paragraphs in a row are gathered up to the target`() {
+        val lines = List(10) { "“好的。”" }
+        val grouping = text(*lines.toTypedArray()).group(20)
+        assertTrue(grouping.chunkCount in 2..4)
+        // Never a sliver of one line at a time.
+        for (chunk in 0 until grouping.chunkCount - 1) {
+            assertTrue(grouping.sentenceRange(chunk).count() >= 2)
+        }
+    }
+
+    @Test
+    fun `a long paragraph is cut into nearly equal blocks`() {
+        // Eleven sentences of ten units: greedily at 30 that is 30/30/30/20 with a
+        // stub; balanced it is four blocks within one sentence of each other.
+        val text = text(List(11) { "一二三四五六七八九。" }.joinToString(""))
+        val grouping = text.group(30)
+        assertEquals(4, grouping.chunkCount)
+        val sizes = (0 until grouping.chunkCount).map { grouping.sentenceRange(it).count() }
+        assertTrue(sizes.max() - sizes.min() <= 1)
+    }
+
     // ── Highlighting ──────────────────────────────────────────────────────────
 
     @Test

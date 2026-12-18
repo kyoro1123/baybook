@@ -19,9 +19,11 @@ import com.example.readio.domain.model.EpubBook
 import com.example.readio.domain.model.Language
 import com.example.readio.domain.reader.ReaderState
 import com.example.readio.domain.text.ChapterText
-import com.example.readio.domain.translation.TranslationSource
+import com.example.readio.data.model.ModelPack
+import com.example.readio.data.model.PackState
 import com.example.readio.ui.design.ButtonKind
 import com.example.readio.ui.design.Feedback
+import com.example.readio.ui.design.FeedbackTone
 import com.example.readio.ui.design.GlassScaffold
 import com.example.readio.ui.design.GlassTopBar
 import com.example.readio.ui.design.BackButton
@@ -36,6 +38,7 @@ import com.example.readio.ui.library.LibraryContent
 import com.example.readio.ui.reader.ReaderContent
 import com.example.readio.ui.reader.ReaderUiState
 import com.example.readio.ui.reader.TranslationState
+import com.example.readio.ui.settings.SettingsContent
 import com.example.readio.ui.theme.Palette
 import com.example.readio.ui.theme.ReadioTheme
 import org.junit.Rule
@@ -75,7 +78,7 @@ class ScreenshotTest {
     @Test
     fun library_empty() = shoot("library_empty") {
         LibraryContent(
-            books = emptyList(), importing = false, error = null,
+            books = emptyList(), importing = false, error = null, needsVoice = true,
             onImport = {}, onBookOpen = {}, onBookDetails = {}, onSettingsOpen = {}, onDismissError = {},
         )
     }
@@ -91,15 +94,32 @@ class ScreenshotTest {
                     source = "…",
                     translated = "It was the best of times, it was the worst of times; the age of wisdom and the age of foolishness alike.",
                     loading = false,
-                    engine = TranslationSource.ONLINE,
                 ),
             )
         )
     }
 
     @Test
-    fun reader_not_cached() = shoot("reader_not_cached") {
-        Reader(ReaderFixture.copy(needsCaching = true, reader = ReaderState(sentence = 0)), Feedback("已加入队列 · 3 章"))
+    fun reader_no_voice() = shoot("reader_no_voice") {
+        Reader(ReaderFixture.copy(needsVoice = true, reader = ReaderState(sentence = 0)))
+    }
+
+    @Test
+    fun reader_error() = shoot("reader_error") {
+        Reader(ReaderFixture.copy(reader = ReaderState(sentence = 4)), Feedback("朗读出错了，再点一次播放试试", FeedbackTone.Alarm))
+    }
+
+    @Test
+    fun settings() = shoot("settings") {
+        SettingsContent(
+            packs = mapOf(ModelPack.SPEECH to PackState.Ready, ModelPack.TRANSLATION to PackState.Downloading(0.42f)),
+            packBytes = mapOf(ModelPack.SPEECH to 859_852_832L, ModelPack.TRANSLATION to 1_348_432_160L),
+            supported = true,
+            cacheBytes = 312L * 1024 * 1024,
+            accelerator = "处理器 + 图形芯片",
+            version = "3.0 (abc1234)",
+            onBack = {}, onDownload = {}, onClearCache = {},
+        )
     }
 
     @Test
@@ -110,7 +130,7 @@ class ScreenshotTest {
                     SegmentedControl(listOf("中文", "English"), 0, {}, Modifier.padding(12.dp))
                 }
                 Section(header = "行", footer = "注释文字落在卡片下方。") {
-                    ListRow("已连接 · 3 个音色", subtitle = "192.168.1.8:8090")
+                    ListRow("朗读模型", subtitle = "已就绪 · 820 MB")
                     RowDivider()
                     ListRow("字号", value = "17", trailing = { Stepper({}, {}, true, true) })
                     RowDivider()
@@ -118,7 +138,7 @@ class ScreenshotTest {
                     RowDivider()
                     ListRow("删除本书", titleColor = Palette.Destructive, onClick = {})
                 }
-                Box(Modifier.padding(16.dp)) { PillButton("开始缓存", {}) }
+                Box(Modifier.padding(16.dp)) { PillButton("下载", {}) }
                 Box(Modifier.padding(horizontal = 16.dp)) { PillButton("导入 EPUB", {}, kind = ButtonKind.Tinted) }
             }
         }
@@ -128,7 +148,7 @@ class ScreenshotTest {
     private fun Reader(state: ReaderUiState, feedback: Feedback? = null) {
         ReaderContent(
             state = state, feedback = feedback, fontSize = 17, rate = 1.5f,
-            onBack = {}, onChapters = {}, onTypography = {}, onPlayback = {},
+            onBack = {}, onChapters = {}, onTypography = {}, onPlayback = {}, onModels = {},
             onPlayPause = {}, onTapText = { _, _ -> },
             onTouchDown = {}, onScrolledToChunk = {}, onTouchUp = {}, onLongPressChunk = {},
             onDismissTranslation = {}, onDismissFeedback = {},
@@ -183,7 +203,6 @@ class ScreenshotTest {
             chapter = Chapter("c1", "b1", "第一章 时代", 0, Text, Text.group(150)),
             reader = ReaderState(sentence = 4, playing = true),
             isLoading = false,
-            remainingMs = 12 * 60_000L,
         )
     }
 }

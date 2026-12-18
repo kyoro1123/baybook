@@ -1,9 +1,9 @@
 # Readio
 
-安卓 EPUB 有声书阅读器：用克隆音色（局域网 GPT-SoVITS 服务器）或系统 TTS 朗读，逐句高亮的分段滚轮让文字跟着声音走。
+安卓 EPUB 阅读器，像音乐播放器一样既能读也能听：Qwen3-TTS 在手机上实时生成朗读（不联网、不需要服务器），逐句高亮的分段滚轮让文字跟着声音走；长按一段用 Hy-MT 在手机上翻译（中英互译）。
 
-- 需求：`docs/readio-2.0.html`（做什么）· 实现设计：`docs/implementation.html`（怎么做）
-- 后端（readio-tts）不在本仓库；协议见 `data/tts/SynthesisApi.kt` 与其测试。
+- 需求：`docs/requirements.html`（做什么）· 实现设计：`docs/implementation.html`（怎么做）
+- 三根支柱：读听之间的分段（`domain/text`）、实时朗读（`data/speech` + `app/src/main/cpp`）、简单的中英学习（长按翻译）。不加别的。
 
 ## 工作方式
 
@@ -21,13 +21,14 @@
 - JDK 21：Scoop `java/temurin21-jdk`（`JAVA_HOME` = `~\scoop\apps\temurin21-jdk\current`）
 - Android SDK（命令行版，无 Android Studio）：Scoop `main/android-clt`（`ANDROID_HOME` = `~\scoop\apps\android-clt\current`），adb、sdkmanager 已在 PATH
 - 签名：`~\.android\readio.jks`，备份在 `OneDrive\Backups\readio\`；路径与密码在 `local.properties`（路径里的 `:` 要写成 `\:`，否则 lint 报错）。debug/release 同一把钥匙，CI 用 secrets `READIO_KEYSTORE_B64` / `READIO_KEYSTORE_PASSWORD`
+- 原生构建（朗读与翻译从源码编译）：sdkmanager 装的 NDK `30.0.16248370` 与 CMake `4.1.2`；Scoop `python`（ggml 配置时要）、`mingw-mstorsjo-llvm-ucrt`（ggml 的着色器生成器要一个本机 C++ 编译器）、`ninja`。在 PowerShell 里把 `~\scoop\apps\python\current`、`~\scoop\apps\mingw-mstorsjo-llvm-ucrt\current\bin`、`~\scoop\shims` 加到 `Path` 前面再跑 gradle。源码是子模块：`git submodule update --init --recursive`。
 - GitHub：gh 已登录；网络偶尔连不上 GitHub 附件存储（下载 Actions artifact 会超时），失败先重试。
 - 若 shell 里没有 `JAVA_HOME`/`ANDROID_HOME`（刚装完、终端没重开），从用户环境变量读：PowerShell 里 `$env:JAVA_HOME = [Environment]::GetEnvironmentVariable("JAVA_HOME","User")`，`ANDROID_HOME`、`Path` 同理。
 
 ## 命令
 
 ```bash
-./gradlew assembleDebug                 # APK → app/build/outputs/apk/debug/app-arm64-v8a-debug.apk
+./gradlew assembleDebug                 # APK → app/build/outputs/apk/debug/app-debug.apk（首次含原生编译，约 10 分钟）
 ./gradlew testDebugUnitTest             # 单测 + 截图渲染（约 1 分钟）
 ./gradlew testDebugUnitTest --tests "*ScreenshotTest*"   # 只渲染截图 → app/build/screenshots/*.png
 ./gradlew lintDebug                     # 报告 → app/build/reports/lint-results-debug.html
@@ -39,7 +40,8 @@
 ```bash
 adb pair <IP>:<配对端口> <六位码>        # 仅首次
 adb connect <IP>:<端口>
-adb install -r app/build/outputs/apk/debug/app-arm64-v8a-debug.apk
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+adb push <模型>.gguf /sdcard/Android/data/com.example.readio/files/models/   # 开发时免下载
 adb logcat -v time *:W | grep -i readio   # 崩溃与告警
 adb exec-out screencap -p > shot.png      # 看手机当前屏幕
 ```
@@ -51,11 +53,12 @@ adb exec-out screencap -p > shot.png      # 看手机当前屏幕
 ## 架构要点
 
 - 能在 JVM 上验证的逻辑就写成纯函数：`domain/text`（分句/分组）、`domain/reader/ReaderMachine`（阅读器状态机）、`data/epub/EpubPaths`。改它们先改测试。
-- 阅读页交互：点一句从那句读起；没有上一章/下一章按钮（换章走标题下拉的章节列表）；每章各记进度，书库显示整本书百分比（按句数算）。分段固定约 100 字，不是设置项。音色、语速、定时都在播放栏右侧的「朗读」面板；书籍详情只管语言、存储、删除。译文卡在顶栏下方。
-- 系统朗读：`SystemTts` 的完成回调必须核对 utteranceId——换章时引擎还在收尾上一句，串号会让后面整串句子变成 0 字节文件，播放器报「格式无法识别」。
-- 句子是唯一的位置单位（进度、音频、高亮都按句索引）。改分句/清洗规则必须同步提升 `TextPipeline.VERSION`，否则已导入的书高亮会漂移。
-- **Room 用的是 `fallbackToDestructiveMigration`：数据库 version 一变，用户的书库和进度全部清空。** 改表结构前先问用户，或写 Migration。
-- 翻译：`SmartTranslator` 路由在线（`LlmTranslationEngine`，OpenAI 兼容协议：DeepSeek/硅基流动/通义/自定义）与设备内（ML Kit），失败回落、会话缓存。
+- 阅读页交互：点一句从那句读起；没有上一章/下一章按钮（换章走标题下拉的章节列表）；每章各记进度，书库显示整本书百分比（按句数算）。分段目标约 100 字、按原书段落走（`ChapterText.group`），不是设置项。音色、语速、定时都在播放栏右侧的「朗读」面板；书籍详情只管语言、删除。译文卡在顶栏下方。锁屏/耳机的上一首/下一首跳段。
+- 实时朗读：一章 = 一张播放列表，每句一个 `speech://` URI（`SpeechRequest`）；`PlaybackService` 的 ExoPlayer 通过 `SpeechDataSource` 向 `SpeechSynthesizer` 要声音（缓存命中读文件，否则一条边生成边读的流）。不写预取：ExoPlayer 自己的缓冲往后读就是抢跑。合成器单线程、最新请求优先。声音缓存按内容寻址（`SpeechCache`，2 GB LRU）；改模型文件或合成参数要提升 `SpeechRequest.ENGINE_VERSION`。
+- 原生层两个库：`libreadio_tts.so`（qwentts + 它自带的 ggml 分支，声码器走 Vulkan）与 `libreadio_mt.so`（上游 llama.cpp，只用 CPU）。不合并成一份 ggml：上游 Vulkan 在 Adreno 上报 device lost、拆批后慢两成（见实现文档）。**GPU 结果必须先和 CPU 数值比对**（相关系数）再交给用户听——Q8_0 声码器在 Adreno 上全是杂音的教训；`SpeechEngine` 首次运行自检，不过就只用 CPU。
+- 句子是唯一的位置单位（进度、音频、高亮都按句索引）。改分句/清洗规则必须同步提升 `TextPipeline.VERSION`，否则已导入的书高亮会漂移（分组不影响句子，不用提升）。
+- **Room 改表结构必须写 Migration**（现有 `MIGRATION_6_7`）；只有 6 之前的旧版本允许重建。没有 Migration 时会直接报错，而不是清空用户的书库。
+- 翻译：`Translator`（Hy-MT 1.8B），带上一段作背景、结果存盘缓存、闲置 2 分钟卸载模型；翻译时朗读让路（`InferenceGate`）。模型由 `ModelStore` 用系统下载管理器下载（仅 Wi-Fi，HF 失败转 hf-mirror，校验 SHA-256）。
 - 错误：抛 `ReadioException(code, detail)`；用户看到的文案只来自 `ui/error/ErrorText.kt`，从不显示异常原文。
 
 ## 视觉（单一主题：黑色烟熏磨砂玻璃）

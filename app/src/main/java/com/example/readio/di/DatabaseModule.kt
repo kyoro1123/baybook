@@ -6,7 +6,6 @@ import com.example.readio.data.db.ReadioDatabase
 import com.example.readio.data.db.dao.BookDao
 import com.example.readio.data.db.dao.ChapterIndexDao
 import com.example.readio.data.db.dao.ReadingProgressDao
-import com.example.readio.data.db.dao.SynthesisJobDao
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -18,11 +17,17 @@ import javax.inject.Singleton
 @InstallIn(SingletonComponent::class)
 object DatabaseModule {
 
+    /**
+     * Every version from 6 on has a written migration. Only the pre-release schemas
+     * before it may be rebuilt from scratch; a version bump without a migration now
+     * fails loudly in development instead of quietly emptying someone's library.
+     */
     @Provides
     @Singleton
     fun provideDatabase(@ApplicationContext context: Context): ReadioDatabase =
         Room.databaseBuilder(context, ReadioDatabase::class.java, "readio.db")
-            .fallbackToDestructiveMigration(true)
+            .addMigrations(ReadioDatabase.MIGRATION_6_7)
+            .fallbackToDestructiveMigrationFrom(true, 1, 2, 3, 4, 5)
             .build()
 
     @Provides
@@ -33,7 +38,4 @@ object DatabaseModule {
 
     @Provides
     fun provideReadingProgressDao(db: ReadioDatabase): ReadingProgressDao = db.readingProgressDao()
-
-    @Provides
-    fun provideSynthesisJobDao(db: ReadioDatabase): SynthesisJobDao = db.synthesisJobDao()
 }

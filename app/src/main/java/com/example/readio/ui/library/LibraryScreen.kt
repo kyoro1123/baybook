@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -53,6 +54,7 @@ import com.example.readio.ui.design.GlassScaffold
 import com.example.readio.ui.design.GlassTopBar
 import com.example.readio.ui.design.LargeTitle
 import com.example.readio.ui.design.PillButton
+import com.example.readio.ui.design.card
 import com.example.readio.ui.design.pressable
 import com.example.readio.ui.theme.Palette
 
@@ -74,6 +76,7 @@ fun LibraryScreen(
     val progress by viewModel.progress.collectAsStateWithLifecycle()
     val importing by viewModel.importing.collectAsStateWithLifecycle()
     val error by viewModel.error.collectAsStateWithLifecycle()
+    val needsVoice by viewModel.needsVoice.collectAsStateWithLifecycle()
 
     val launcher = rememberLauncherForActivityResult(GetContent()) { uri ->
         uri?.let { viewModel.import(it) }
@@ -84,6 +87,7 @@ fun LibraryScreen(
         progress = progress,
         importing = importing,
         error = error,
+        needsVoice = needsVoice,
         onImport = { if (!importing) launcher.launch("application/epub+zip") },
         onBookOpen = onBookOpen,
         onBookDetails = onBookDetails,
@@ -100,6 +104,7 @@ fun LibraryContent(
     progress: Map<String, Float> = emptyMap(),
     importing: Boolean,
     error: String?,
+    needsVoice: Boolean = false,
     onImport: () -> Unit,
     onBookOpen: (String) -> Unit,
     onBookDetails: (String) -> Unit,
@@ -127,7 +132,12 @@ fun LibraryContent(
         val shelf = books
         when {
             shelf == null -> Unit
-            shelf.isEmpty() -> EmptyLibrary(onImport = import, modifier = Modifier.padding(padding))
+            shelf.isEmpty() -> EmptyLibrary(
+                needsVoice = needsVoice,
+                onImport = import,
+                onSetup = onSettingsOpen,
+                modifier = Modifier.padding(padding),
+            )
             else -> LazyVerticalGrid(
                 columns = GridCells.Adaptive(minSize = 150.dp),
                 contentPadding = PaddingValues(
@@ -142,6 +152,11 @@ fun LibraryContent(
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     // The grid already insets its content; the title lines up with the covers.
                     LargeTitle("书库", inset = 0.dp)
+                }
+                if (needsVoice) {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        VoiceSetupRow(onSettingsOpen, Modifier.padding(horizontal = 0.dp))
+                    }
                 }
                 items(shelf, key = { it.id }) { book ->
                     BookTile(
@@ -224,10 +239,39 @@ private fun BookTile(book: EpubBook, progress: Float, onOpen: () -> Unit, onDeta
     }
 }
 
+/**
+ * The one step before anything can be heard. A row, not a wizard: the shelf stays
+ * usable, and the download goes on in the system's hands while the reader imports.
+ */
 @Composable
-private fun EmptyLibrary(onImport: () -> Unit, modifier: Modifier = Modifier) {
+private fun VoiceSetupRow(onSetup: () -> Unit, modifier: Modifier = Modifier) {
+    Column(
+        modifier
+            .fillMaxWidth()
+            .card(RoundedCornerShape(20.dp))
+            .pressable(label = "去下载朗读模型", onClick = onSetup)
+            .padding(horizontal = 18.dp, vertical = 14.dp),
+    ) {
+        Text("下载朗读模型", style = MaterialTheme.typography.bodyLarge, color = Palette.Accent)
+        Text(
+            "约 820 MB，只需一次。之后听书完全离线。",
+            style = MaterialTheme.typography.bodySmall,
+            color = Palette.SecondaryLabel,
+            modifier = Modifier.padding(top = 2.dp),
+        )
+    }
+}
+
+@Composable
+private fun EmptyLibrary(
+    needsVoice: Boolean,
+    onImport: () -> Unit,
+    onSetup: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     Column(modifier.fillMaxSize()) {
         LargeTitle("书库")
+        if (needsVoice) VoiceSetupRow(onSetup, Modifier.padding(horizontal = 20.dp))
         Column(
             Modifier.fillMaxWidth().weight(1f).padding(horizontal = 40.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -242,7 +286,7 @@ private fun EmptyLibrary(onImport: () -> Unit, modifier: Modifier = Modifier) {
             Text("还没有书", style = MaterialTheme.typography.headlineSmall)
             Spacer(Modifier.height(6.dp))
             Text(
-                "导入一本 EPUB，用你选的声音把它读出来。",
+                "导入一本 EPUB，可以读，也可以听。",
                 style = MaterialTheme.typography.bodyMedium,
                 color = Palette.SecondaryLabel,
                 textAlign = TextAlign.Center,

@@ -30,9 +30,6 @@ interface BookDao {
     @Query("SELECT * FROM books WHERE id = :id")
     suspend fun getById(id: String): BookEntity?
 
-    @Query("SELECT * FROM books WHERE voiceId = :voiceId")
-    suspend fun usingVoice(voiceId: String): List<BookEntity>
-
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(book: BookEntity)
 

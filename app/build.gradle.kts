@@ -5,7 +5,6 @@ plugins {
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.ksp)
     alias(libs.plugins.hilt)
-    alias(libs.plugins.kotlin.serialization)
 }
 
 // local.properties is not exposed as project properties by default —
@@ -56,15 +55,31 @@ android {
 
     defaultConfig {
         applicationId = "com.example.readio"
-        minSdk = 24
+        // 12 brings the CPU features the voice needs to every phone fast enough to run it.
+        minSdk = 31
         targetSdk = 36
         versionCode = commitCount
-        versionName = "2.1 ($commitHash)"
+        versionName = "3.0 ($commitHash)"
         buildConfigField("String", "COMMIT", "\"$commitHash\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
-        // TTS credentials are user-provided via Settings, not baked into the build.
+        // The voice and the translator run on 64-bit ARM with dot-product and i8mm
+        // instructions; nothing else could keep up with speech in real time.
+        ndk { abiFilters += "arm64-v8a" }
+        externalNativeBuild {
+            cmake {
+                arguments += listOf("-DANDROID_STL=c++_static", "-DCMAKE_BUILD_TYPE=Release")
+            }
+        }
+    }
+
+    ndkVersion = "30.0.16248370"
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "4.1.2"
+        }
     }
 
     signingConfigs {
@@ -75,17 +90,6 @@ android {
                 keyAlias = secret("READIO_KEY_ALIAS") ?: "readio"
                 keyPassword = secret("READIO_KEY_PASSWORD") ?: secret("READIO_KEYSTORE_PASSWORD")
             }
-        }
-    }
-
-    // ML Kit ships a 15 MB native translation library per ABI. Bundling all four puts
-    // 60 MB of native code in one APK, of which a device uses a quarter.
-    splits {
-        abi {
-            isEnable = true
-            reset()
-            include("arm64-v8a", "armeabi-v7a")
-            isUniversalApk = false
         }
     }
 
@@ -166,15 +170,6 @@ dependencies {
     implementation(libs.room.ktx)
     ksp(libs.room.compiler)
 
-    // Background work
-    implementation(libs.work.runtime)
-    implementation(libs.hilt.work)
-    ksp(libs.hilt.work.compiler)
-
-    // Network
-    implementation(libs.okhttp)
-    implementation(libs.kotlinx.serialization.json)
-
     // DataStore
     implementation(libs.datastore.preferences)
 
@@ -188,12 +183,8 @@ dependencies {
     // Frosted glass: backdrop blur over the content behind bars and cards
     implementation(libs.haze)
 
-    // ML Kit Translation (offline, ~15 MB per language pair, downloaded on demand)
-    implementation("com.google.mlkit:translate:17.0.3")
-
     // Test
     testImplementation(libs.junit)
-    testImplementation(libs.okhttp.mockwebserver)
     testImplementation(libs.robolectric)
     testImplementation(platform(libs.androidx.compose.bom))
     testImplementation(libs.androidx.compose.ui.test.junit4)

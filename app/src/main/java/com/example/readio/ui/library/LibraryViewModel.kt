@@ -13,7 +13,12 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.combine
+import com.example.readio.data.device.DeviceProfile
+import com.example.readio.data.model.ModelPack
+import com.example.readio.data.model.ModelStore
+import com.example.readio.data.model.PackState
 import com.example.readio.data.repository.ProgressStore
+import kotlinx.coroutines.flow.map
 import com.example.readio.domain.model.EpubBook
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -22,7 +27,16 @@ import javax.inject.Inject
 class LibraryViewModel @Inject constructor(
     private val epubRepository: EpubRepository,
     progressStore: ProgressStore,
+    models: ModelStore,
 ) : ViewModel() {
+
+    /**
+     * The voice is not on the phone yet. The shelf says so first thing — it is the
+     * first screen of a fresh install, and nothing can be heard until this is done.
+     */
+    val needsVoice: StateFlow<Boolean> = models.state
+        .map { DeviceProfile.supportsLocalModels && it[ModelPack.SPEECH] != PackState.Ready }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
     /** Null until the first read from the database, so the empty state never flashes. */
     val books: StateFlow<List<EpubBook>?> = epubRepository.observeBooks()

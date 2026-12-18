@@ -26,8 +26,6 @@ interface EpubRepository {
      */
     suspend fun refreshLibrary()
 
-    suspend fun booksUsingVoice(voiceId: String): List<EpubBook>
-
     suspend fun setVoice(bookId: String, voiceId: String)
 
     suspend fun setLanguage(bookId: String, language: com.example.readio.domain.model.Language)
@@ -37,7 +35,4 @@ interface EpubRepository {
      * alone — grouping is derived, so changing the size costs an array, not a re-parse.
      */
     suspend fun loadChapter(bookId: String, chapterId: String, chunkSize: Int): Chapter
-
-    /** Just the sentences — the queue has no use for display grouping. */
-    suspend fun chapterSentences(bookId: String, chapterId: String): List<String>
 }

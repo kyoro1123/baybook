@@ -67,6 +67,7 @@ fun ReadioNavGraph(navController: NavHostController = rememberNavController()) {
             ReaderScreen(
                 onBack = { navController.popBackStack() },
                 onBookDetails = { bookId -> navController.navigate(Screen.Book.createRoute(bookId)) },
+                onModels = { navController.navigate(Screen.Settings.route) },
             )
         }
 

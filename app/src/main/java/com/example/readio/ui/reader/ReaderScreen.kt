@@ -50,7 +50,6 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
-import com.example.readio.domain.translation.TranslationSource
 import com.example.readio.ui.design.BackButton
 import com.example.readio.ui.design.Feedback
 import com.example.readio.ui.design.FeedbackOverlay
@@ -76,6 +75,7 @@ import com.example.readio.ui.theme.Palette
 fun ReaderScreen(
     onBack: () -> Unit,
     onBookDetails: (String) -> Unit,
+    onModels: () -> Unit,
     viewModel: ReaderViewModel = hiltViewModel(),
     voices: VoicePickerViewModel = hiltViewModel(),
 ) {
@@ -85,11 +85,7 @@ fun ReaderScreen(
     val rate by viewModel.speechRate.collectAsStateWithLifecycle()
     var sheet by remember { mutableStateOf<Sheet?>(null) }
 
-    // One channel. An error and a notice are the same thing to a reader — a sentence
-    // that appears, is read, and goes away — so they arrive the same way and only the
-    // dot distinguishes the rare one worth alarm.
     val feedback = state.error?.let { Feedback(it, FeedbackTone.Alarm) }
-        ?: state.notice?.let { Feedback(it) }
 
     when (sheet) {
         Sheet.Typography -> TypographySheet(
@@ -108,13 +104,7 @@ fun ReaderScreen(
         Sheet.Chapters -> ChapterSheet(
             chapters = chapters,
             currentId = state.chapter?.id,
-            cacheCount = state.cacheCount,
-            cacheCeiling = state.cacheCeiling,
-            cacheMegabytes = state.cacheMegabytes,
-            onCacheCount = viewModel::setCacheCount,
-            onCache = viewModel::cacheNext,
             onOpen = viewModel::openChapter,
-            onCancel = viewModel::cancelChapterCache,
             onDismiss = { sheet = null },
         )
 
@@ -127,9 +117,10 @@ fun ReaderScreen(
         fontSize = prefs.fontSize,
         rate = rate,
         onBack = onBack,
-        onChapters = { sheet = Sheet.Chapters },
+        onChapters = { viewModel.refreshChapters(); sheet = Sheet.Chapters },
         onTypography = { sheet = Sheet.Typography },
         onPlayback = { sheet = Sheet.Playback },
+        onModels = onModels,
         onPlayPause = viewModel::onPlayPause,
         onTouchDown = viewModel::onTouchDown,
         onTapText = viewModel::onTapText,
@@ -137,10 +128,7 @@ fun ReaderScreen(
         onTouchUp = viewModel::onTouchUp,
         onLongPressChunk = viewModel::onLongPressChunk,
         onDismissTranslation = viewModel::dismissTranslation,
-        onDismissFeedback = {
-            viewModel.dismissError()
-            viewModel.dismissNotice()
-        },
+        onDismissFeedback = viewModel::dismissError,
     )
 }
 
@@ -155,6 +143,7 @@ fun ReaderContent(
     onChapters: () -> Unit,
     onTypography: () -> Unit,
     onPlayback: () -> Unit,
+    onModels: () -> Unit,
     onPlayPause: () -> Unit,
     onTouchDown: () -> Unit,
     onTapText: (chunk: Int, offset: Int) -> Unit,
@@ -210,7 +199,7 @@ fun ReaderContent(
                 onTypography = onTypography,
                 onPlayPause = onPlayPause,
                 onPlayback = onPlayback,
-                onCache = onChapters,
+                onModels = onModels,
             )
         },
         overlay = { padding ->
@@ -263,8 +252,8 @@ private enum class Sheet { Typography, Playback, Chapters }
  * The player: a floating [panel] of smoked glass, with the chapter's
  * progress across its top.
  *
- * The play button keeps its shape in every state — when a chapter is not cached it is
- * simply disabled, and the line above it says what to do instead. A control that
+ * The play button keeps its shape in every state — before the voice is downloaded it
+ * is simply disabled, and the line above it says what to do instead. A control that
  * changes meaning is a control the reader has to relearn.
  */
 @Composable
@@ -274,7 +263,7 @@ private fun PlayerBar(
     onTypography: () -> Unit,
     onPlayPause: () -> Unit,
     onPlayback: () -> Unit,
-    onCache: () -> Unit,
+    onModels: () -> Unit,
 ) {
     Box(
         Modifier
@@ -292,17 +281,17 @@ private fun PlayerBar(
         ) {
             ProgressRule(state.progress, Modifier.padding(horizontal = 8.dp))
             Spacer(Modifier.height(10.dp))
-            if (state.needsCaching) {
+            if (state.needsVoice) {
                 Row(
                     Modifier
                         .align(Alignment.CenterHorizontally)
                         .clip(RoundedCornerShape(8.dp))
-                        .pressable(label = "缓存这一章", onClick = onCache)
+                        .pressable(label = "下载朗读模型", onClick = onModels)
                         .padding(horizontal = 10.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("尚未缓存 · ", style = MaterialTheme.typography.labelMedium, color = Palette.SecondaryLabel)
-                    Text("去缓存", style = MaterialTheme.typography.labelMedium, color = Palette.Accent)
+                    Text("朗读模型未下载 · ", style = MaterialTheme.typography.labelMedium, color = Palette.SecondaryLabel)
+                    Text("去下载", style = MaterialTheme.typography.labelMedium, color = Palette.Accent)
                 }
                 Spacer(Modifier.height(6.dp))
             }
@@ -314,8 +303,8 @@ private fun PlayerBar(
                 GlassTextButton("Aa", "排版", onTypography)
                 PlayButton(
                     playing = state.reader.playing,
-                    busy = state.synthesising,
-                    enabled = !state.needsCaching,
+                    busy = state.waiting,
+                    enabled = !state.needsVoice,
                     onClick = onPlayPause,
                 )
                 GlassTextButton(rateLabel(rate), "朗读设置：语速、音色、定时", onPlayback)
@@ -402,7 +391,7 @@ private fun TranslationCard(state: TranslationState, onDismiss: () -> Unit) {
     ) {
         Box(Modifier.heightIn(max = 200.dp).verticalScroll(rememberScrollState())) {
             when {
-                // The paragraph is still on screen above; a placeholder would be a
+                // The paragraph is still on screen below; a placeholder would be a
                 // second thing to read while waiting to read the first.
                 state.loading -> Text("…", style = MaterialTheme.typography.bodyMedium, color = Palette.SecondaryLabel)
                 state.failure != null -> Text(
@@ -412,20 +401,6 @@ private fun TranslationCard(state: TranslationState, onDismiss: () -> Unit) {
                 )
                 else -> Text(state.translated.orEmpty(), style = MaterialTheme.typography.bodyMedium)
             }
-        }
-        val caption = when {
-            state.notice != null -> state.notice
-            state.engine == TranslationSource.ONLINE -> "在线翻译"
-            state.engine == TranslationSource.ON_DEVICE -> "设备内翻译"
-            else -> null
-        }
-        if (caption != null) {
-            Text(
-                caption,
-                style = MaterialTheme.typography.labelMedium,
-                color = if (state.notice != null) Palette.Caution else Palette.TertiaryLabel,
-                modifier = Modifier.padding(top = 10.dp),
-            )
         }
     }
 }
@@ -508,7 +483,7 @@ private fun PlaybackSheet(
             }
 
             Section(Modifier.padding(bottom = 28.dp)) {
-                ListRow(title = "书籍详情", subtitle = "语言 · 存储", chevron = true, onClick = onBookDetails)
+                ListRow(title = "书籍详情", subtitle = "语言 · 删除", chevron = true, onClick = onBookDetails)
             }
         }
     }

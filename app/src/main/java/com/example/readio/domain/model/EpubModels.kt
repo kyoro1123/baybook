@@ -12,7 +12,7 @@ data class EpubBook(
     val importedAt: Long,
     /** Set by the user; the single source of language for synthesis and translation. */
     val language: Language,
-    /** Empty means the built-in on-device voice. */
+    /** The model's speaker name; blank or unknown means the language's default voice. */
     val voiceId: String,
     /** Where "continue listening" lands. */
     val lastChapterId: String?,
@@ -23,7 +23,7 @@ data class EpubBook(
     val chapterInProgress: Int
         get() = if (lastChapterId == null) 0
         else chapters.indexOfFirst { it.id == lastChapterId } + 1
-    val voice: VoiceSpec get() = VoiceSpec(voiceId, language)
+    val voice: VoiceSpec get() = VoiceSpec(Speaker.resolve(voiceId, language), language)
 
     /**
      * How far through the whole book the resume point is, 0 to 1: every sentence of the
