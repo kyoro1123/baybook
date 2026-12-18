@@ -1,105 +1,105 @@
 <div align="center">
 
-<img src="docs/images/icon.png" width="128" alt="Baybook 图标：一只惊讶的比格" />
+<img src="docs/images/icon.png" width="128" alt="Baybook icon: a startled beagle" />
 
 # Baybook
 
-**能读，也能听的电子书。一只比格，在你手机里给你念书。**
+**Your e-books, read aloud. No cloud, no account — just a beagle in your phone.**
 
-*The e-book reader that reads aloud — entirely on your phone.*
+**English** · [简体中文](README.zh-CN.md)
 
-[![Android 12+](https://img.shields.io/badge/Android-12%2B-3DDC84?logo=android&logoColor=white)](#适用设备)
-[![离线](https://img.shields.io/badge/朗读与翻译-完全离线-E5A55D)](#隐私)
-[![中文 · English](https://img.shields.io/badge/界面-中文%20·%20English-D9D4CB)](#)
+[![Android 12+](https://img.shields.io/badge/Android-12%2B-3DDC84?logo=android&logoColor=white)](#will-it-run-on-my-phone)
+[![100% on-device](https://img.shields.io/badge/voice%20%26%20translation-100%25%20on--device-E5A55D)](#privacy)
+[![English · 中文](https://img.shields.io/badge/UI-English%20·%20中文-D9D4CB)](#)
 [![Build](https://github.com/kyoro1123/baybook/actions/workflows/android.yml/badge.svg)](https://github.com/kyoro1123/baybook/actions/workflows/android.yml)
 
-[**下载 APK**](https://github.com/kyoro1123/baybook/releases/latest) · [设计文档](docs/design.md)
+[**Download the APK**](https://github.com/kyoro1123/baybook/releases/latest) · [How it works](docs/design.md)
 
 <br />
 
-<img src="docs/images/library.png" width="200" alt="书库" />&nbsp;
-<img src="docs/images/reader_playing.png" width="200" alt="边听边读" />&nbsp;
-<img src="docs/images/reader_translation.png" width="200" alt="点「译」看译文" />&nbsp;
-<img src="docs/images/settings.png" width="200" alt="设置" />
+<img src="docs/images/library_en.png" width="200" alt="Library" />&nbsp;
+<img src="docs/images/reader_en.png" width="200" alt="Listening with the text following along" />&nbsp;
+<img src="docs/images/reader_translation_en.png" width="200" alt="Tap translate to see the paragraph in English" />&nbsp;
+<img src="docs/images/settings_en.png" width="200" alt="Settings" />
 
 </div>
 
 ---
 
-## 像听歌一样听书
+## Any EPUB is now an audiobook
 
-导入一本 EPUB，按下播放。Baybook 用手机上的 **Qwen3-TTS** 模型现场生成朗读：不用提前转换整本书，不用联网，也不用服务器。点哪一句，就从哪一句读起。
+Drop in an EPUB and hit play. Baybook turns the text into speech right there on your phone, sentence by sentence, as you listen. There's nothing to convert ahead of time and nothing to upload. Tap any sentence and it starts reading from there.
 
-### 🎧 读与听，永远在同一个位置
+### 🎧 Read a page, listen a chapter, never lose your place
 
-- 朗读时当前句高亮，页面跟着声音平滑地翻到下一段。
-- 手指一碰滚轮，声音就停下来等你；松手，从你停下的地方接着读。
-- 锁屏、熄屏、耳机线控照常工作；灵动岛和锁屏上显示书的封面。
+- The sentence being read lights up, and the page glides along with the voice.
+- Touch the text and the voice waits for you. Let go and it picks up right where you stopped.
+- Keeps going with the screen off. Play/pause from your lock screen, notification shade or headphones, with the book's cover on show.
 
-### 🗣️ 七种声音，配合书的语言
+### 🗣️ Real voices, not robot voices
 
-- 中文五种：普通话、北京话、四川话；英文两种：英式、美式口音。
-- 每本书各自选音色，选之前可以先试听。
-- 语速 0.75× 到 2×，变速不变调；可以定时，到时间或本章读完就停。
+- Five Chinese voices, including Beijing and Sichuan accents, plus British and American English.
+- Each book keeps its own narrator, and you can preview a voice before you pick it.
+- Speed it up to 2× without the chipmunk effect, or set a sleep timer that stops at the end of the chapter.
 
-### 🌏 点「译」，中英对照
+### 🌏 Stuck on a paragraph? Tap translate
 
-- 读到一段看不懂，点一下「译」：朗读暂停，这一段的译文出现在顶部。
-- 再点一下，译文收起，接着往下读。
-- 翻译由手机上的 **混元 Hy-MT** 完成，会参考上一段，人名、称呼前后一致。
+- Learning Chinese or English? Tap the translate button and the paragraph you're on shows up in the other language, right at the top of the page.
+- Tap again and it gets out of your way, and the reading picks up where it left off.
+- The translator reads the paragraph before too, so names and forms of address stay consistent.
 
-### 🌙 为夜里读书而做
+### 🌙 Made for reading in bed
 
-- 安静的黑色磨砂玻璃界面。暖灰色文字配近黑的底色，长时间阅读不刺眼。
-- 中文用黑体，英文正文用专为屏幕长读设计的 Literata。
-- 段落按原书的自然段排列，不会切成半句。
+- A quiet, smoky-glass dark theme. Warm grey text on near-black, so it doesn't glare at 1 a.m.
+- English books are set in Literata, a typeface designed for long reads on screens.
+- Text flows in the book's own paragraphs, never chopped mid-thought.
 
-## 隐私
+## Privacy
 
-朗读和翻译都在你的手机上完成。书、进度、声音缓存都只存在本机，没有账号，没有统计，没有广告。唯一的联网是第一次下载模型（只在 Wi-Fi 下）。
+Everything happens on your phone: the voice, the translation, your library, your progress. No account, no analytics, no ads. The only time Baybook touches the internet is the one-time model download, and only over Wi-Fi.
 
-## 适用设备
+## Will it run on my phone?
 
 | | |
 |---|---|
-| 系统 | Android 12 及以上（界面语言切换需要 Android 13） |
-| 处理器 | 64 位 ARM，支持 i8mm 指令：近两三年的骁龙 8 系、天玑 9000 系旗舰 |
-| 空间 | 模型约 2.2 GB（朗读 0.86 GB + 翻译 1.35 GB），声音缓存最多 2 GB |
+| Android | 12 or newer (switching the app's language needs 13) |
+| Chip | 64-bit ARM with i8mm, which covers most flagships from the last couple of years (Snapdragon 8 Gen 1 and up, Dimensity 9000 and up) |
+| Storage | About 2.2 GB for the models (voice 0.86 GB, translator 1.35 GB), plus up to 2 GB of cached audio |
 
-不支持的手机会直接提示「无法在本机朗读」，仍然可以正常看书。
+On a phone that can't keep up, Baybook tells you up front instead of crashing, and you can still read normally.
 
-## 安装
+## Getting started
 
-1. 在 [Releases](https://github.com/kyoro1123/baybook/releases/latest) 下载最新的 `.apk`，在手机上打开安装。
-2. 第一次打开时点「下载朗读模型」，连着 Wi-Fi 等它下载完。下载期间可以先看书。
-3. 点右上角的 **＋** 导入 EPUB，开始听吧。
+1. Grab the latest `.apk` from [Releases](https://github.com/kyoro1123/baybook/releases/latest) and install it.
+2. Open the app and tap **Download the voice model**. Stay on Wi-Fi; you can start reading while it downloads.
+3. Tap **＋** to import an EPUB, then press play.
 
-> 想自动收到更新？把这个仓库的地址添加到 [Obtainium](https://github.com/ImranR98/Obtainium)。
+> Want automatic updates? Add this repo to [Obtainium](https://github.com/ImranR98/Obtainium).
 
 <details>
-<summary><b>从源码构建</b></summary>
+<summary><b>Building from source</b></summary>
 
 <br />
 
 ```bash
 git clone --recursive https://github.com/kyoro1123/baybook.git
 cd baybook
-./gradlew assembleDebug          # 首次含原生编译，约 10 分钟
-./gradlew testDebugUnitTest      # 单元测试 + 界面截图（app/build/screenshots）
+./gradlew assembleDebug          # the first build compiles the native engines: ~10 min
+./gradlew testDebugUnitTest      # unit tests + UI screenshots (app/build/screenshots)
 ./gradlew lintDebug
 ```
 
-需要 JDK 21、Android SDK、NDK `30.0.16248370`、CMake `4.1.2`，以及一个本机 C++ 编译器和 Python（编译 GPU 着色器时用）。签名可选：在 `local.properties` 写 `BAYBOOK_KEYSTORE` 与 `BAYBOOK_KEYSTORE_PASSWORD`，没有就用调试签名。推送 `v*` 标签时，CI 会构建并发布签名的 APK。
+You'll need JDK 21, the Android SDK, NDK `30.0.16248370`, CMake `4.1.2`, plus a host C++ compiler and Python (used to build the GPU shaders). Signing is optional: put `BAYBOOK_KEYSTORE` and `BAYBOOK_KEYSTORE_PASSWORD` in `local.properties`, or the debug key is used. Pushing a `v*` tag makes CI build and publish a signed release.
 
-技术细节（原生层、实时合成、分段算法）见 [`docs/design.md`](docs/design.md)；开发约定见 [`CLAUDE.md`](CLAUDE.md)。
+The internals (native layer, streaming synthesis, paragraph splitting) are written up in [`docs/design.md`](docs/design.md), in Chinese.
 
 </details>
 
-## 致谢
+## Credits
 
-- [Qwen3-TTS](https://github.com/QwenLM/Qwen3-TTS)（阿里通义）与 [qwentts.cpp](https://github.com/ServeurpersoCom/qwentts.cpp)：朗读
-- [Hy-MT](https://huggingface.co/tencent/Hy-MT3-1.8B-GGUF)（腾讯混元）与 [llama.cpp](https://github.com/ggml-org/llama.cpp)：翻译
-- [Literata](https://github.com/googlefonts/literata)：英文正文字体，SIL Open Font License
-- [Haze](https://github.com/chrisbanes/haze)：磨砂玻璃效果
+- [Qwen3-TTS](https://github.com/QwenLM/Qwen3-TTS) by Alibaba Qwen and [qwentts.cpp](https://github.com/ServeurpersoCom/qwentts.cpp): the voice
+- [Hy-MT](https://huggingface.co/tencent/Hy-MT3-1.8B-GGUF) by Tencent Hunyuan and [llama.cpp](https://github.com/ggml-org/llama.cpp): the translator
+- [Literata](https://github.com/googlefonts/literata): English body text, SIL Open Font License
+- [Haze](https://github.com/chrisbanes/haze): the frosted glass
 
-模型与字体的版权归各自作者所有。
+Models and fonts belong to their respective authors.

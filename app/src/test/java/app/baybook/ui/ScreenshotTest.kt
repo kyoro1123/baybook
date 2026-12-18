@@ -120,18 +120,20 @@ class ScreenshotTest {
     }
 
     @Test
-    fun reader_translation() = shoot("reader_translation") {
-        Reader(
-            ReaderFixture.copy(
-                reader = ReaderState(sentence = 4, translating = true),
-                translation = TranslationState(
-                    source = "…",
-                    translated = "It was the best of times, it was the worst of times; it was the age of wisdom, it was the age of foolishness; it was the epoch of belief, it was the epoch of incredulity; it was the season of Light, it was the season of Darkness; it was the spring of hope, it was the winter of despair.",
-                    loading = false,
-                ),
-            )
-        )
-    }
+    fun reader_translation() = shoot("reader_translation") { Reader(TranslationFixture) }
+
+    @Test
+    @Config(qualifiers = "+en")
+    fun reader_translation_en() = shoot("reader_translation_en") { Reader(TranslationFixture) }
+
+    private val TranslationFixture get() = ReaderFixture.copy(
+        reader = ReaderState(sentence = 4, translating = true),
+        translation = TranslationState(
+            source = "…",
+            translated = "It was the best of times, it was the worst of times; it was the age of wisdom, it was the age of foolishness; it was the epoch of belief, it was the epoch of incredulity; it was the season of Light, it was the season of Darkness; it was the spring of hope, it was the winter of despair.",
+            loading = false,
+        ),
+    )
 
     @Test
     fun reader_no_voice() = shoot("reader_no_voice") {

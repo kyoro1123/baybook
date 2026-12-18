@@ -1,0 +1,105 @@
+<div align="center">
+
+<img src="docs/images/icon.png" width="128" alt="Baybook 图标：一只惊讶的比格" />
+
+# Baybook
+
+**能读，也能听的电子书。一只比格，在你手机里给你念书。**
+
+[English](README.md) · **简体中文**
+
+[![Android 12+](https://img.shields.io/badge/Android-12%2B-3DDC84?logo=android&logoColor=white)](#适用设备)
+[![离线](https://img.shields.io/badge/朗读与翻译-完全离线-E5A55D)](#隐私)
+[![中文 · English](https://img.shields.io/badge/界面-中文%20·%20English-D9D4CB)](#)
+[![Build](https://github.com/kyoro1123/baybook/actions/workflows/android.yml/badge.svg)](https://github.com/kyoro1123/baybook/actions/workflows/android.yml)
+
+[**下载 APK**](https://github.com/kyoro1123/baybook/releases/latest) · [设计文档](docs/design.md)
+
+<br />
+
+<img src="docs/images/library.png" width="200" alt="书库" />&nbsp;
+<img src="docs/images/reader_playing.png" width="200" alt="边听边读" />&nbsp;
+<img src="docs/images/reader_translation.png" width="200" alt="点「译」看译文" />&nbsp;
+<img src="docs/images/settings.png" width="200" alt="设置" />
+
+</div>
+
+---
+
+## 像听歌一样听书
+
+导入一本 EPUB，按下播放。Baybook 用手机上的 **Qwen3-TTS** 模型现场生成朗读：不用提前转换整本书，不用联网，也不用服务器。点哪一句，就从哪一句读起。
+
+### 🎧 读与听，永远在同一个位置
+
+- 朗读时当前句高亮，页面跟着声音平滑地翻到下一段。
+- 手指一碰滚轮，声音就停下来等你；松手，从你停下的地方接着读。
+- 锁屏、熄屏、耳机线控照常工作；灵动岛和锁屏上显示书的封面。
+
+### 🗣️ 七种声音，配合书的语言
+
+- 中文五种：普通话、北京话、四川话；英文两种：英式、美式口音。
+- 每本书各自选音色，选之前可以先试听。
+- 语速 0.75× 到 2×，变速不变调；可以定时，到时间或本章读完就停。
+
+### 🌏 点「译」，中英对照
+
+- 读到一段看不懂，点一下「译」：朗读暂停，这一段的译文出现在顶部。
+- 再点一下，译文收起，接着往下读。
+- 翻译由手机上的 **混元 Hy-MT** 完成，会参考上一段，人名、称呼前后一致。
+
+### 🌙 为夜里读书而做
+
+- 安静的黑色磨砂玻璃界面。暖灰色文字配近黑的底色，长时间阅读不刺眼。
+- 中文用黑体，英文正文用专为屏幕长读设计的 Literata。
+- 段落按原书的自然段排列，不会切成半句。
+
+## 隐私
+
+朗读和翻译都在你的手机上完成。书、进度、声音缓存都只存在本机，没有账号，没有统计，没有广告。唯一的联网是第一次下载模型（只在 Wi-Fi 下）。
+
+## 适用设备
+
+| | |
+|---|---|
+| 系统 | Android 12 及以上（界面语言切换需要 Android 13） |
+| 处理器 | 64 位 ARM，支持 i8mm 指令：近两三年的骁龙 8 系、天玑 9000 系旗舰 |
+| 空间 | 模型约 2.2 GB（朗读 0.86 GB + 翻译 1.35 GB），声音缓存最多 2 GB |
+
+不支持的手机会直接提示「无法在本机朗读」，仍然可以正常看书。
+
+## 安装
+
+1. 在 [Releases](https://github.com/kyoro1123/baybook/releases/latest) 下载最新的 `.apk`，在手机上打开安装。
+2. 第一次打开时点「下载朗读模型」，连着 Wi-Fi 等它下载完。下载期间可以先看书。
+3. 点右上角的 **＋** 导入 EPUB，开始听吧。
+
+> 想自动收到更新？把这个仓库的地址添加到 [Obtainium](https://github.com/ImranR98/Obtainium)。
+
+<details>
+<summary><b>从源码构建</b></summary>
+
+<br />
+
+```bash
+git clone --recursive https://github.com/kyoro1123/baybook.git
+cd baybook
+./gradlew assembleDebug          # 首次含原生编译，约 10 分钟
+./gradlew testDebugUnitTest      # 单元测试 + 界面截图（app/build/screenshots）
+./gradlew lintDebug
+```
+
+需要 JDK 21、Android SDK、NDK `30.0.16248370`、CMake `4.1.2`，以及一个本机 C++ 编译器和 Python（编译 GPU 着色器时用）。签名可选：在 `local.properties` 写 `BAYBOOK_KEYSTORE` 与 `BAYBOOK_KEYSTORE_PASSWORD`，没有就用调试签名。推送 `v*` 标签时，CI 会构建并发布签名的 APK。
+
+技术细节（原生层、实时合成、分段算法）见 [`docs/design.md`](docs/design.md)；开发约定见 [`CLAUDE.md`](CLAUDE.md)。
+
+</details>
+
+## 致谢
+
+- [Qwen3-TTS](https://github.com/QwenLM/Qwen3-TTS)（阿里通义）与 [qwentts.cpp](https://github.com/ServeurpersoCom/qwentts.cpp)：朗读
+- [Hy-MT](https://huggingface.co/tencent/Hy-MT3-1.8B-GGUF)（腾讯混元）与 [llama.cpp](https://github.com/ggml-org/llama.cpp)：翻译
+- [Literata](https://github.com/googlefonts/literata)：英文正文字体，SIL Open Font License
+- [Haze](https://github.com/chrisbanes/haze)：磨砂玻璃效果
+
+模型与字体的版权归各自作者所有。
