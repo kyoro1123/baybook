@@ -31,6 +31,8 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -79,21 +81,6 @@ data class ReaderUiState(
 ) {
     val chunk: Int get() = chapter?.grouping?.chunkOf(reader.sentence) ?: 0
 
-    /**
-     * How far the voice has got through the paragraph on screen, from 0 to 1.
-     *
-     * The wheel needs this because a paragraph takes half a minute to read aloud, and a
-     * wheel that only moves when one ends does not turn — it sits still and then
-     * teleports. With a fraction it can creep, which is what makes it a wheel rather
-     * than a slideshow.
-     */
-    val withinChunk: Float
-        get() {
-            val range = chapter?.grouping?.sentenceRange(chunk) ?: return 0f
-            val span = range.last - range.first + 1
-            if (span <= 1) return 0f
-            return ((reader.sentence - range.first).toFloat() / span).coerceIn(0f, 1f)
-        }
     /**
      * Where in the chapter, by sentence. Not minutes: the voice is made as it plays, so
      * any time figure before it has spoken would be invented.
@@ -145,6 +132,10 @@ class ReaderViewModel @Inject constructor(
     private var voice: VoiceSpec? = null
     private var sleepJob: Job? = null
     private var translateJob: Job? = null
+    /** The voice has just carried the page into a new paragraph, and the page is to follow it. */
+    private var turning = false
+    /** Ends a turn the wheel never finished — the screen was off, so nothing drew. */
+    private var turnJob: Job? = null
 
     /**
   * Null until the media session answers, and null for good if it never does.
@@ -349,9 +340,62 @@ class ReaderViewModel @Inject constructor(
         // Events can arrive from the UI before the media session connection completes;
         // the reader is still showing its spinner then, so dropping them is safe.
         val player = playback ?: return
+        val before = _uiState.value.chunk
         val (next, commands) = _uiState.value.reader.on(event)
         _uiState.update { it.copy(reader = next) }
+        // Only the voice's own turn of the page waits for the GPU. After a tap or a jump
+        // the voice is waiting on that very synthesis, and holding it back would be a
+        // silence of seconds instead of a glide.
+        when {
+            event is ReaderEvent.PlaybackAdvanced && next.playing && _uiState.value.chunk != before -> {
+                turning = true
+                turnJob?.cancel()
+                turnJob = viewModelScope.launch { delay(TURN_MAX_MS); afterGlide() }
+            }
+            // The next sentence within the glide is still the same turn; anything else ends it.
+            event !is ReaderEvent.PlaybackAdvanced || !next.playing -> turning = false
+        }
         commands.forEach { run(it, player) }
+        updateHold()
+    }
+
+    // ── The page turn ─────────────────────────────────────────────────────────
+
+    /**
+     * Keeps the GPU free for the page to move. On a paragraph's last sentence nothing new
+     * starts, so the GPU is idle by the time the voice reaches the next one; while the
+     * page glides there, nothing at all. Holding back costs at most a short pause
+     * before the next paragraph — a breath where one belongs.
+     */
+    private fun updateHold() {
+        val state = _uiState.value
+        val range = state.chapter?.grouping?.sentenceRange(state.chunk)
+        val lastSentence = range != null && state.reader.sentence == range.last
+        synthesizer.hold(
+            when {
+                turning -> SpeechSynthesizer.Hold.All
+                state.reader.playing && lastSentence -> SpeechSynthesizer.Hold.UnlessWaiting
+                else -> SpeechSynthesizer.Hold.None
+            }
+        )
+    }
+
+    /**
+     * The wheel, about to glide: if this is the voice turning the page, wait for the
+     * piece already on the GPU to finish. Capped, so a long piece costs a rougher glide
+     * rather than a longer silence.
+     */
+    suspend fun beforeGlide() {
+        if (!turning) return
+        withTimeoutOrNull(TURN_WAIT_MS) { synthesizer.busy.first { !it } }
+    }
+
+    /** The glide is over, or was overtaken: the GPU is the voice's again. */
+    fun afterGlide() {
+        turnJob?.cancel()
+        if (!turning) return
+        turning = false
+        updateHold()
     }
 
     // ── Commands out ──────────────────────────────────────────────────────────
@@ -489,8 +533,15 @@ class ReaderViewModel @Inject constructor(
     // ── Plumbing ──────────────────────────────────────────────────────────────
 
     override fun onCleared() {
+        synthesizer.hold(SpeechSynthesizer.Hold.None)
         translateJob?.cancel()
         sleepJob?.cancel()
         playback?.release()
     }
 }
+
+/** The longest the page waits for the GPU before gliding anyway. */
+private const val TURN_WAIT_MS = 4_000L
+
+/** The longest a page turn may hold the voice back, whatever happens to the screen. */
+private const val TURN_MAX_MS = 7_000L

@@ -59,7 +59,6 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalDensity
-import kotlin.math.roundToInt
 import kotlin.math.abs
 
 /** The sentence being spoken, as an offset range inside its chunk. */
@@ -80,8 +79,6 @@ fun ChunkWheel(
     chunkCount: Int,
     chunkText: (Int) -> String,
     chunk: Int,
-    /** How far the voice is through [chunk], 0 to 1. Turns the wheel between paragraphs. */
-    withinChunk: Float,
     spoken: SpokenSentence?,
     onTouchDown: () -> Unit,
     onScrolledTo: (Int) -> Unit,
@@ -90,6 +87,10 @@ fun ChunkWheel(
     onTap: (Int, Int) -> Unit,
     /** Follow [chunk] without animating: something else is dragging the position fast. */
     instant: Boolean = false,
+    /** Called before the wheel glides to [chunk]; may wait until the screen can draw it. */
+    beforeGlide: suspend () -> Unit = {},
+    /** The glide is over or was overtaken. */
+    afterGlide: () -> Unit = {},
     modifier: Modifier = Modifier,
     fontSize: TextUnit = 16.sp,
 ) {
@@ -165,49 +166,50 @@ fun ChunkWheel(
 
         // Playback owns the wheel whenever a finger does not.
         //
-        // Driven by the sentence rather than the paragraph. Moving only at paragraph
-        // boundaries meant the wheel stood still for half a minute and then jumped a
-        // whole item — the one motion a wheel never makes. Now it holds the paragraph
-        // centred while most of it is being read and then eases into the next, so by
-        // the time the paragraph changes the wheel has already gone most of the way.
-        // Only for playback. A finger's landing place is settled by the snap above,
-        // which arrives at the same position by a nicer road; running this as well would
-        // be a second opinion delivered a moment too late.
-        LaunchedEffect(chunk, withinChunk, dragging, instant) {
+        // A paragraph sits centred while it is read and the wheel moves only when the
+        // next one begins. It used to creep forward through the paragraph's second half
+        // so the change would not be a cut, but the cut was never the animation's doing:
+        // while the voice is made on the GPU the screen does not draw at all. Now the
+        // voice leaves the GPU free at a change of paragraph ([beforeGlide] waits for
+        // that), and one unhurried glide does what the creep could not.
+        //
+        // Only for the app's own moves. A finger's landing place is settled by the snap
+        // above, which arrives at the same position by a nicer road.
+        LaunchedEffect(chunk, dragging, instant) {
             if (dragging) return@LaunchedEffect
-            val drift = ((withinChunk - HOLD) / (1f - HOLD)).coerceIn(0f, 1f)
 
-            // Where the paragraph's top must sit for it to be centred, drift included.
-            // Item offsets are measured so that the middle of the viewport is the
-            // midpoint of its two ends — zero, with half a viewport of padding each side.
+            // Where the paragraph's top must sit for it to be centred.
             fun wanted(height: Int): Int {
                 val info = listState.layoutInfo
-                val middle = (info.viewportStartOffset + info.viewportEndOffset) / 2
-                return middle - height / 2 - (drift * height).roundToInt()
+                return (info.viewportStartOffset + info.viewportEndOffset) / 2 - height / 2
             }
             fun measured() = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == chunk }
 
             // Before the first layout there is nothing to glide from: opening a chapter
-            // lands on its place rather than sweeping in from a neighbour.
+            // lands on its place rather than sweeping in from a neighbour. And a finger on
+            // the progress bar is followed without animation, which would only lag it.
             if (instant || listState.layoutInfo.visibleItemsInfo.isEmpty()) {
-                // A finger on the progress bar: keep up with it, no animation to lag behind.
                 listState.scrollToItem(chunk)
                 measured()?.let { listState.scrollToItem(chunk, -wanted(it.size)) }
                 return@LaunchedEffect
             }
-            // Everything else — the voice moving on, a tap, a jump — glides there the way
-            // a flick of the finger does, rather than cutting. A paragraph out of sight is
-            // first brought to just beyond the edge it will come in from, so the jump
-            // happens off screen and the last stretch is still a glide.
-            if (measured() == null) {
-                val forward = chunk > listState.firstVisibleItemIndex
-                listState.scrollToItem((if (forward) chunk - 1 else chunk + 1).coerceIn(0, chunkCount - 1))
+            try {
+                beforeGlide()
+                // A paragraph out of sight is first brought to just beyond the edge it
+                // will come in from, so the jump happens off screen and the last stretch
+                // is still a glide.
+                if (measured() == null) {
+                    val forward = chunk > listState.firstVisibleItemIndex
+                    listState.scrollToItem((if (forward) chunk - 1 else chunk + 1).coerceIn(0, chunkCount - 1))
+                }
+                val item = measured() ?: return@LaunchedEffect listState.scrollToItem(chunk)
+                listState.animateScrollBy(
+                    (item.offset - wanted(item.size)).toFloat(),
+                    tween(GLIDE_MS, easing = EaseInOutCubic),
+                )
+            } finally {
+                afterGlide()
             }
-            val item = measured() ?: return@LaunchedEffect listState.scrollToItem(chunk)
-            listState.animateScrollBy(
-                (item.offset - wanted(item.size)).toFloat(),
-                tween(GLIDE_MS, easing = EaseInOutCubic),
-            )
         }
 
         Box(Modifier.fillMaxSize()) {
@@ -381,11 +383,9 @@ fun ChunkWheel(
 private val GAP = 30.dp
 
 /**
- * A programmatic move. Most paragraphs are a sentence or two, so the creep above rarely
- * has room and the whole move falls on the change of paragraph. At 600ms with a
- * front-loaded curve that still read as a cut; this long, starting and ending gently,
- * the eye follows the old paragraph up and away. Still well under the shortest
- * sentence, so one glide finishes before the next is asked for.
+ * One of the app's own moves: long enough, starting and ending gently, for the eye to
+ * follow the old paragraph up and away. It is also how long the voice holds off the GPU
+ * at a change of paragraph, so not longer.
  */
 private const val GLIDE_MS = 1200
 
@@ -406,16 +406,6 @@ private val EdgeMask = Brush.verticalGradient(
     0.95f to Color.Black,
     1.00f to Color.Transparent,
 )
-
-/**
- * How much of a paragraph is read before the wheel starts moving on.
- *
- * Below this the paragraph sits centred, which is what the reader is looking at; above
- * it the wheel eases toward the next one. Too low and the text drifts while you are
- * still reading it; too high and there is not enough of the paragraph left to spread
- * the movement over, and the jump comes back.
- */
-private const val HOLD = 0.55f
 
 /** Fixed rather than adjustable: one slider fewer, and 1.6 reads well at every size. */
 private const val LINE_HEIGHT = 1.6f

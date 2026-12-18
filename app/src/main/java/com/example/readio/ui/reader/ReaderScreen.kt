@@ -142,6 +142,8 @@ fun ReaderScreen(
         onScrub = viewModel::onScrub,
         onTouchUp = viewModel::onTouchUp,
         onDismissFeedback = viewModel::dismissError,
+        beforeGlide = viewModel::beforeGlide,
+        afterGlide = viewModel::afterGlide,
     )
 }
 
@@ -165,6 +167,8 @@ fun ReaderContent(
     onScrub: (Float) -> Unit,
     onTouchUp: () -> Unit,
     onDismissFeedback: () -> Unit,
+    beforeGlide: suspend () -> Unit = {},
+    afterGlide: () -> Unit = {},
 ) {
     // While the voice is reading and nobody is touching anything, the top bar steps back
     // and leaves the page to the text. Any touch on the page or the bar brings it back;
@@ -237,7 +241,6 @@ fun ReaderContent(
                     chunkCount = chapter.grouping.chunkCount,
                     chunkText = { chapter.grouping.chunkText(it) },
                     chunk = state.chunk,
-                    withinChunk = state.withinChunk,
                     // Shown whenever a finger is not on the wheel, not only while
                     // playing. Pausing to look at something is exactly when you need
                     // to see where the voice stopped. It does go during a drag, where
@@ -253,6 +256,8 @@ fun ReaderContent(
                     // A finger on the progress bar: the page keeps up with it at once
                     // rather than animating toward each place the finger has already left.
                     instant = state.reader.scrubbing,
+                    beforeGlide = beforeGlide,
+                    afterGlide = afterGlide,
                     fontSize = fontSize.sp,
                     modifier = Modifier.fillMaxSize(),
                 )
