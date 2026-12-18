@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -167,9 +168,11 @@ fun GlassAlert(
             Hairline()
             if (actions.size == 2) {
                 Row(Modifier.fillMaxWidth().height(48.dp)) {
-                    AlertButton(actions[0], Modifier.weight(1f))
-                    Box(Modifier.width(0.5.dp).height(48.dp).background(Palette.Separator))
-                    AlertButton(actions[1], Modifier.weight(1f))
+                    // Each button fills the row: sized to its text, the label sat at the
+                    // top of the row instead of centred against the divider.
+                    AlertButton(actions[0], Modifier.weight(1f).fillMaxHeight())
+                    Box(Modifier.width(0.5.dp).fillMaxHeight().background(Palette.Separator))
+                    AlertButton(actions[1], Modifier.weight(1f).fillMaxHeight())
                 }
             } else {
                 actions.forEachIndexed { index, action ->

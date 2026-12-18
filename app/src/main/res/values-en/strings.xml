@@ -32,8 +32,8 @@
     <string name="book_details">Book details</string>
     <string name="book_progress">%1$d%% · Ch. %2$d of %3$d</string>
     <plurals name="book_not_started">
-        <item quantity="one">%d chapter · Not started</item>
-        <item quantity="other">%d chapters · Not started</item>
+        <item quantity="one">%d chapter · New</item>
+        <item quantity="other">%d chapters · New</item>
     </plurals>
     <string name="get_voice_model">Download the voice model</string>
     <string name="voice_model_hint">About 820 MB, once. After that, listening works fully offline.</string>
@@ -56,6 +56,8 @@
     <string name="chapters">Chapters</string>
     <string name="now_listening">Now playing</string>
     <string name="chapter_no_text">No text</string>
+    <string name="untitled_chapter">Chapter %d</string>
+    <string name="untitled_book">Untitled</string>
     <string name="chapter_finished">Finished</string>
     <string name="chapter_listened">%d%% listened</string>
     <string name="read_from_here">Read aloud from here</string>

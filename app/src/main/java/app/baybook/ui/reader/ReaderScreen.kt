@@ -70,6 +70,8 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.baybook.R
+import app.baybook.ui.chapterTitle
+import app.baybook.ui.bookTitle
 import app.baybook.ui.design.BackButton
 import app.baybook.ui.design.Feedback
 import app.baybook.ui.design.FeedbackOverlay
@@ -192,9 +194,12 @@ fun ReaderContent(
         topBar = {
             Column(Modifier.fillMaxWidth()) {
                 GlassTopBar(
-                    title = state.bookTitle,
+                    title = bookTitle(state.bookTitle),
                     // "Chapter 3 · 120/480": which chapter, and how far into it.
-                    subtitle = listOf(state.chapterTitle, state.positionLabel)
+                    subtitle = listOf(
+                        state.chapter?.let { chapterTitle(state.chapterTitle, it.indexInBook) }.orEmpty(),
+                        state.positionLabel,
+                    )
                         .filter { it.isNotEmpty() }
                         .joinToString(" · "),
                     navigation = { BackButton(onBack) },

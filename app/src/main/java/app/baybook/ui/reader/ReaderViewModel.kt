@@ -8,6 +8,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.media3.common.MediaMetadata
 import app.baybook.R
+import app.baybook.ui.chapterTitle
+import app.baybook.ui.bookTitle
 import app.baybook.data.device.DeviceProfile
 import app.baybook.data.model.ModelPack
 import app.baybook.data.model.ModelStore
@@ -216,6 +218,7 @@ class ReaderViewModel @Inject constructor(
                 ChapterRow(
                     id = it.id,
                     title = it.title,
+                    index = it.indexInBook,
                     sentenceCount = it.sentenceCount,
                     sentencesRead = read[it.id] ?: 0,
                 )
@@ -486,8 +489,8 @@ class ReaderViewModel @Inject constructor(
             from = from,
             play = play,
             metadata = MediaMetadata.Builder()
-                .setTitle(chapter.title)
-                .setArtist(_uiState.value.bookTitle)
+                .setTitle(context.chapterTitle(chapter.title, chapter.indexInBook))
+                .setArtist(context.bookTitle(_uiState.value.bookTitle))
                 .setArtworkUri(artwork().toUri())
                 .build(),
         )
@@ -495,7 +498,7 @@ class ReaderViewModel @Inject constructor(
 
     private fun artwork(): File =
         book?.coverImagePath?.let(::File)?.takeIf { it.exists() }
-            ?: generatedCoverFile(_uiState.value.bookTitle, File(context.cacheDir, "covers"))
+            ?: generatedCoverFile(context.bookTitle(_uiState.value.bookTitle), File(context.cacheDir, "covers"))
 
     // ── Translation ───────────────────────────────────────────────────────────
 

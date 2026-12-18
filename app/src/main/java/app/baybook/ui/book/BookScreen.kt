@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.baybook.R
+import app.baybook.ui.bookTitle
 import app.baybook.domain.model.Language
 import app.baybook.ui.design.AlertAction
 import app.baybook.ui.design.AlertRole
@@ -58,7 +59,7 @@ fun BookScreen(
     if (confirmDelete) {
         GlassAlert(
             title = stringResource(R.string.delete_book_title),
-            message = stringResource(R.string.delete_book_message, book?.title.orEmpty()),
+            message = stringResource(R.string.delete_book_message, bookTitle(book?.title.orEmpty())),
             onDismiss = { confirmDelete = false },
             actions = listOf(
                 AlertAction(stringResource(R.string.cancel), AlertRole.Cancel) { confirmDelete = false },
@@ -84,13 +85,13 @@ fun BookScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     CoverArt(
-                        title = book.title,
+                        title = bookTitle(book.title),
                         path = book.coverImagePath,
                         modifier = Modifier.width(140.dp).height(210.dp),
                         elevation = 24.dp,
                     )
                     Spacer(Modifier.height(18.dp))
-                    Text(book.title, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
+                    Text(bookTitle(book.title), style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
                     book.author?.let {
                         Text(
                             it,

@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.baybook.R
+import app.baybook.ui.bookTitle
 import app.baybook.domain.model.EpubBook
 import app.baybook.ui.design.ButtonKind
 import app.baybook.ui.design.CoverArt
@@ -196,7 +197,7 @@ private fun BookTile(book: EpubBook, progress: Float, onOpen: () -> Unit, onDeta
     val details = stringResource(R.string.book_details)
     Column {
         CoverArt(
-            title = book.title,
+            title = bookTitle(book.title),
             path = book.coverImagePath,
             modifier = Modifier
                 .fillMaxWidth()
@@ -213,7 +214,7 @@ private fun BookTile(book: EpubBook, progress: Float, onOpen: () -> Unit, onDeta
         Row(verticalAlignment = Alignment.Top) {
             Column(Modifier.weight(1f)) {
                 Text(
-                    book.title,
+                    bookTitle(book.title),
                     style = MaterialTheme.typography.titleSmall,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
@@ -229,6 +230,7 @@ private fun BookTile(book: EpubBook, progress: Float, onOpen: () -> Unit, onDeta
                     style = MaterialTheme.typography.labelMedium,
                     color = Palette.SecondaryLabel,
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(top = 2.dp),
                 )
             }

@@ -159,12 +159,13 @@ class EpubParser @Inject constructor() {
             val hrefInZip = EpubPaths.resolve(opfDir, href)
             val title = titles[hrefInZip]
                 ?: firstLine(zip, hrefInZip)
-                ?: "第 ${index + 1} 章"
+                // Empty, not a made-up name: the screen names it in the reader's language.
+                ?: ""
             ChapterMeta(idref, title, hrefInZip, index)
         }
 
         return BookMetadata(
-            title = opf.getElementsByTag("dc:title").first()?.text()?.ifBlank { null } ?: "未命名",
+            title = opf.getElementsByTag("dc:title").first()?.text()?.ifBlank { null } ?: "",
             author = opf.getElementsByTag("dc:creator").first()?.text()?.ifBlank { null },
             language = opf.getElementsByTag("dc:language").first()?.text()?.ifBlank { null },
             chapters = chapters,

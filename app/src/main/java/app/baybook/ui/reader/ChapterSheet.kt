@@ -29,6 +29,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.baybook.R
+import app.baybook.ui.chapterTitle
 import app.baybook.ui.design.GlassSheet
 import app.baybook.ui.design.RowDivider
 import app.baybook.ui.design.pressable
@@ -39,6 +40,8 @@ import kotlin.math.roundToInt
 data class ChapterRow(
     val id: String,
     val title: String,
+    /** Place in the book, from zero; names the chapter when it has no title. */
+    val index: Int,
     /** Zero for a spine entry with nothing speakable on it — a cover, a divider. */
     val sentenceCount: Int,
     val sentencesRead: Int,
@@ -120,7 +123,7 @@ private fun ChapterRowItem(
         )
         Column(Modifier.weight(1f).padding(start = 17.dp)) {
             Text(
-                row.title,
+                chapterTitle(row.title, row.index),
                 style = MaterialTheme.typography.bodyLarge.copy(
                     fontWeight = if (current) FontWeight.SemiBold else FontWeight.Normal,
                 ),
