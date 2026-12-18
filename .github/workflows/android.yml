@@ -26,17 +26,17 @@ jobs:
       READIO_KEYSTORE_PASSWORD: ${{ secrets.READIO_KEYSTORE_PASSWORD }}
       READIO_KEY_ALIAS: readio
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           # The version code counts commits, so the whole history is needed.
           fetch-depth: 0
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "21"
 
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v5
 
       - name: Restore signing key
         env:
@@ -50,7 +50,7 @@ jobs:
         run: ./gradlew testDebugUnitTest lintDebug assembleDebug --stacktrace
 
       - name: Upload APKs
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: readio-debug-${{ github.sha }}
           path: app/build/outputs/apk/debug/*.apk
@@ -58,7 +58,7 @@ jobs:
 
       - name: Upload screenshots
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: screenshots-${{ github.sha }}
           path: app/build/screenshots/
@@ -67,7 +67,7 @@ jobs:
 
       - name: Upload reports on failure
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: reports-${{ github.sha }}
           path: |

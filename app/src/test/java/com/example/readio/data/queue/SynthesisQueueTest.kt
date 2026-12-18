@@ -22,6 +22,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import java.io.File
+import kotlin.io.path.createTempDirectory
 
 /**
  * The queue's own rules, with the database and the cache replaced by memory and a
@@ -51,7 +52,7 @@ class SynthesisQueueTest {
 
     @Before
     fun setUp() {
-        root = createTempDir("audio")
+        root = createTempDirectory("audio").toFile()
         cache = AudioCache(root)
         dao = FakeJobDao()
         queue = SynthesisQueue(dao, cache, FakeEpubRepository())
