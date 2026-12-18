@@ -79,6 +79,13 @@ class ModelStore @Inject constructor(
     @param:ApplicationContext private val context: Context,
 ) {
     private val dir: File = context.getExternalFilesDir("models") ?: File(context.filesDir, "models")
+
+    /**
+     * Also looked in: app-private storage. Nothing downloads there — the download manager
+     * cannot write to it — but `adb shell run-as` can, which is how a development build
+     * gets its models without a 2 GB download. Shared storage refuses files placed by adb.
+     */
+    private val sideloaded = File(context.filesDir, "models")
     private val downloads = context.getSystemService(DownloadManager::class.java)
     private val prefs = context.getSharedPreferences("model_downloads", Context.MODE_PRIVATE)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -95,8 +102,13 @@ class ModelStore @Inject constructor(
         if (ModelFile.entries.any { prefs.contains(it.name) }) track()
     }
 
-    /** The file, if it is fully present. Verified once when it arrived, by size thereafter. */
-    fun path(file: ModelFile): File? = File(dir, file.fileName).takeIf { it.length() == file.bytes }
+    /**
+     * The file, if it is fully present and readable. Verified once when it arrived, by
+     * size thereafter. Readable, because a file the app may not open is as good as none,
+     * and saying "not downloaded" beats a voice that fails without a reason.
+     */
+    fun path(file: ModelFile): File? = sequenceOf(File(dir, file.fileName), File(sideloaded, file.fileName))
+        .firstOrNull { it.length() == file.bytes && it.canRead() }
 
     fun isReady(pack: ModelPack): Boolean = ModelFile.entries.filter { it.pack == pack }.all { path(it) != null }
 

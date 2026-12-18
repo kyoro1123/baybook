@@ -99,7 +99,9 @@ class SpeechEngine @Inject constructor(
             gpu == null -> CPU
             else -> {
                 val similarity = correlation(cpu.pcm, gpu.pcm)
-                Log.i(TAG, "calibration: cpu ${cpu.ms} ms, gpu ${gpu.ms} ms, correlation $similarity")
+                // Warning level: some phones (MIUI) drop an app's info logs, and this line
+                // is the one that explains a slow voice.
+                Log.w(TAG, "calibration: cpu ${cpu.ms} ms, gpu ${gpu.ms} ms, correlation $similarity")
                 if (similarity >= MIN_CORRELATION && gpu.ms < cpu.ms) GPU else CPU
             }
         }
@@ -113,6 +115,10 @@ class SpeechEngine @Inject constructor(
         val h = NativeTts.init(talker, codec, device, threads)
         if (h == 0L) return null
         try {
+            // Untimed first: the GPU compiles its shaders on its first run, and timing that
+            // once-only cost made the GPU look slower than the CPU and lose every time.
+            if (NativeTts.synthesize(h, WARM_UP, Speaker.SERENA.id, Language.ZH.modelName, PROBE_SEED, false) { _, _ -> true }
+                != NativeTts.STATUS_OK) return null
             val out = ByteArrayOutputStream()
             val started = SystemClock.elapsedRealtime()
             val status = NativeTts.synthesize(h, PROBE, Speaker.SERENA.id, Language.ZH.modelName, PROBE_SEED, false) { pcm, n ->
@@ -128,8 +134,12 @@ class SpeechEngine @Inject constructor(
         }
     }
 
-    /** The run is invalidated by a new engine version or a new system build (new GPU driver). */
-    private val calibrationId: String get() = "${SpeechRequest.ENGINE_VERSION}|${Build.FINGERPRINT}"
+    /**
+     * The run is invalidated by a new engine version, a new system build (new GPU driver)
+     * or a change to the test itself.
+     */
+    private val calibrationId: String
+        get() = "${SpeechRequest.ENGINE_VERSION}.$CALIBRATION_VERSION|${Build.FINGERPRINT}"
 
     companion object {
         const val CPU = "CPU"
@@ -139,6 +149,9 @@ class SpeechEngine @Inject constructor(
         private const val KEY_FOR = "calibrated_for"
         private const val PROBE = "这是一段用来检查声音是否正确的测试。"
         private const val PROBE_SEED = 42L
+        private const val WARM_UP = "你好。"
+        /** 2: warm-up before timing. */
+        private const val CALIBRATION_VERSION = 2
         /** A correct GPU run measured 0.9995; the broken one was about zero. */
         private const val MIN_CORRELATION = 0.98
     }
