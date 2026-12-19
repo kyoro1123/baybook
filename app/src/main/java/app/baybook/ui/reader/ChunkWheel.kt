@@ -91,10 +91,6 @@ fun ChunkWheel(
     modifier: Modifier = Modifier,
     /** Follow [chunk] without animating: something else is dragging the position fast. */
     instant: Boolean = false,
-    /** Called before the wheel glides to [chunk]; may wait until the screen can draw it. */
-    beforeGlide: suspend () -> Unit = {},
-    /** The glide is over or was overtaken. */
-    afterGlide: () -> Unit = {},
     /** How the book's text is set: see [proseStyle]. */
     textStyle: TextStyle,
 ) {
@@ -172,11 +168,7 @@ fun ChunkWheel(
         // Playback owns the wheel whenever a finger does not.
         //
         // A paragraph sits centred while it is read and the wheel moves only when the
-        // next one begins. It used to creep forward through the paragraph's second half
-        // so the change would not be a cut, but the cut was never the animation's doing:
-        // while the voice is made on the GPU the screen does not draw at all. Now the
-        // voice leaves the GPU free at a change of paragraph ([beforeGlide] waits for
-        // that), and one unhurried glide does what the creep could not.
+        // next one begins, in one unhurried glide.
         //
         // Only for the app's own moves. A finger's landing place is settled by the snap
         // above, which arrives at the same position by a nicer road.
@@ -198,23 +190,18 @@ fun ChunkWheel(
                 measured()?.let { listState.scrollToItem(chunk, -wanted(it.size)) }
                 return@LaunchedEffect
             }
-            try {
-                beforeGlide()
-                // A paragraph out of sight is first brought to just beyond the edge it
-                // will come in from, so the jump happens off screen and the last stretch
-                // is still a glide.
-                if (measured() == null) {
-                    val forward = chunk > listState.firstVisibleItemIndex
-                    listState.scrollToItem((if (forward) chunk - 1 else chunk + 1).coerceIn(0, chunkCount - 1))
-                }
-                val item = measured() ?: return@LaunchedEffect listState.scrollToItem(chunk)
-                listState.animateScrollBy(
-                    (item.offset - wanted(item.size)).toFloat(),
-                    tween(GLIDE_MS, easing = EaseInOutCubic),
-                )
-            } finally {
-                afterGlide()
+            // A paragraph out of sight is first brought to just beyond the edge it
+            // will come in from, so the jump happens off screen and the last stretch
+            // is still a glide.
+            if (measured() == null) {
+                val forward = chunk > listState.firstVisibleItemIndex
+                listState.scrollToItem((if (forward) chunk - 1 else chunk + 1).coerceIn(0, chunkCount - 1))
             }
+            val item = measured() ?: return@LaunchedEffect listState.scrollToItem(chunk)
+            listState.animateScrollBy(
+                (item.offset - wanted(item.size)).toFloat(),
+                tween(GLIDE_MS, easing = EaseInOutCubic),
+            )
         }
 
         Box(Modifier.fillMaxSize()) {
@@ -385,8 +372,7 @@ private val GAP = 30.dp
 
 /**
  * One of the app's own moves: long enough, starting and ending gently, for the eye to
- * follow the old paragraph up and away. It is also how long the voice holds off the GPU
- * at a change of paragraph, so not longer.
+ * follow the old paragraph up and away.
  */
 private const val GLIDE_MS = 1200
 

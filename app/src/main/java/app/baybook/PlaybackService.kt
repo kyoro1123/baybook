@@ -9,7 +9,6 @@ import android.os.SystemClock
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
-import androidx.media3.common.ForwardingPlayer
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
@@ -63,16 +62,6 @@ class PlaybackService : MediaSessionService() {
                     .build()
             )
             .build()
-        // Tell the synthesizer whether anyone is waiting on silence right now: that
-        // decides between streaming a sentence (first sound sooner) and making it whole
-        // (faster overall). Buffering counts even while paused: a jump made while paused
-        // is followed by play a moment later, and a long sentence begun whole then kept
-        // the reader waiting fifteen seconds for it.
-        player.addListener(object : Player.Listener {
-            override fun onEvents(player: Player, events: Player.Events) {
-                synthesizer.listenerWaiting = player.playbackState == Player.STATE_BUFFERING
-            }
-        })
         // Come back to the app that is already open, rather than starting a second
         // copy of it. Without this the notification launched a fresh MainActivity: the
         // new one began at the shelf while the old one stayed alive underneath, still
@@ -88,7 +77,7 @@ class PlaybackService : MediaSessionService() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
         setMediaNotificationProvider(ThrottledNotificationProvider(DefaultMediaNotificationProvider(this)))
-        mediaSession = MediaSession.Builder(this, JumpAware(player, synthesizer))
+        mediaSession = MediaSession.Builder(this, player)
             .setCallback(SystemControls)
             .setSessionActivity(activityIntent)
             .build()
@@ -106,19 +95,6 @@ class PlaybackService : MediaSessionService() {
         mediaSession?.run { player.release(); release() }
         mediaSession = null
         super.onDestroy()
-    }
-}
-
-/**
- * Tells the synthesizer that someone is about to wait, the moment a jump is asked for —
- * before the player starts loading the new place, because the buffering event that
- * also says so arrives after the first sentence has already been started whole.
- */
-@UnstableApi
-private class JumpAware(player: Player, private val synthesizer: SpeechSynthesizer) : ForwardingPlayer(player) {
-    override fun seekTo(mediaItemIndex: Int, positionMs: Long) {
-        synthesizer.listenerWaiting = true
-        super.seekTo(mediaItemIndex, positionMs)
     }
 }
 

@@ -67,13 +67,13 @@ EPUB ─▶ ChapterText（句）─▶ Grouping（段）─▶ 滚轮 + 高亮
 ### 原生层
 
 - 源码是 `third_party/` 下的子模块：zonos3（Zyphra 官方仓库，只用 `servers/ggml` 下的 C++ 运行时和它钉住的 ggml）、llama.cpp（上游 ggml）。
-- `libbaybook_tts.so`：只编官方运行时的核心——主干（`zonos3*.cpp`）与声码器（`zac.cpp`），源文件在 `app/src/main/cpp/CMakeLists.txt` 里逐个列出；官方 HTTP 服务端不编，它的数字读法库是 Rust 写的。`libbaybook_mt.so`：llama.cpp，作为 ExternalProject 单独编译。两库都只用 CPU，隐藏全部符号、只导出 JNI。
+- `libbaybook_tts.so`：只编官方运行时的核心——主干（`zonos3*.cpp`）与声码器（`zac.cpp`），源文件在 `app/src/main/cpp/CMakeLists.txt` 里逐个列出；官方 HTTP 服务端不编。数字读法 zyphra-textnorm 是 Rust 库，由 cargo 编成手机用的静态库链进来，只带中文、英文语法和预处理（日期、金额、符号等）；Rust 版本由 `app/src/main/cpp/rust-toolchain.toml` 锁定。`libbaybook_mt.so`：llama.cpp，作为 ExternalProject 单独编译。两库都只用 CPU，隐藏全部符号、只导出 JNI。
 - 生成一行码就回调一次：码凑够几帧就交给声码器的流式解码出声音（先 4 帧让声音早出来，再逐步加到 16 帧约 1 秒），取消就是让回调返回 false，一帧内停下。音色直接读声纹文件，不需要声纹提取模型。
 - 只出 arm64-v8a，指令集 armv8.6-a+dotprod+i8mm+fp16；运行时查 `/proc/cpuinfo`，不支持就提示「无法在本机朗读」而不是崩溃。
 
-**真机实测（骁龙 8 Elite Gen 5，6 线程）**：9.6 秒的中文，主干生成约 0.7 秒，声码器约 2.75 秒，合计约 0.37 秒算 1 秒声音。官方的数字、符号读法（zyphra-textnorm）是 Rust 写的，要在编译 APK 的电脑和 CI 上装 Rust 才能编进来，暂时没编：数字按原样交给模型。语气控制（steer.gguf，0.2 MB）运行时已带，暂未接入界面。
+**真机实测（骁龙 8 Elite Gen 5，6 线程）**：9.6 秒的中文，主干生成约 0.7 秒，声码器约 2.75 秒，合计约 0.37 秒算 1 秒声音。每句先过数字读法再交给模型（「2026年」→「二零二六年」），语法处理不了的句子原样保留。语气控制（steer.gguf，0.2 MB）运行时已带，暂未接入界面。
 
-**换段时让出处理器**：朗读到每段最后一句时合成器不接新句（`SpeechSynthesizer.Hold`，听众在等声音时例外），换段滑动期间全停，滑完放开。这是旧引擎声码器占满 GPU、屏幕画不出帧时加的；换成纯 CPU 后是否还需要，以真机测量为准。
+**处理器调度交给系统**：合成线程不为界面让路，CPU 和 GPU 怎么分由系统调度器决定，应用只管把自己的界面写好。以前有过「每段最后一句不接新句、换段滑动时全停」的让路机制（为旧引擎占满 GPU 而加）；换成纯 CPU 后实测去掉它最慢 1% 的帧从 23 ms 变 40 ms，为精简仍然删掉了。不要再加回应用层的调度。
 
 ### 实时朗读
 

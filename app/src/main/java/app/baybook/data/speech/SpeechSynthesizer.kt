@@ -32,10 +32,8 @@ import kotlin.concurrent.withLock
  * nothing to spare for a second one. It yields to translation between pieces
  * ([InferenceGate]) and gives the model's memory back after a while with nothing to do.
  *
- * It also yields to the screen at a change of paragraph ([hold]). Under the previous
- * engine the codec ran on the GPU and the phone drew nothing while it did — measured,
- * 24 frames in 30 s of playback. ZONOS3 runs on the CPU only; whether the hold is still
- * needed is to be measured on the phone before it is taken out.
+ * It never steps aside for the screen: sharing the processor between synthesis and the
+ * page is the system scheduler's job, and the UI thread already outranks this one.
  */
 @Singleton
 class SpeechSynthesizer @Inject constructor(
@@ -60,41 +58,6 @@ class SpeechSynthesizer @Inject constructor(
     /** The last synthesis failure, so the reader can be told why the voice stopped. */
     val failure: StateFlow<AppException?> = _failure.asStateFlow()
 
-    /**
-     * Set by the player while someone is listening to silence — just after a tap, or when
-     * synthesis has fallen behind. A [Hold.UnlessWaiting] gives way to them.
-     */
-    var listenerWaiting: Boolean
-        get() = waiting
-        set(value) = lock.withLock { waiting = value; work.signalAll() }
-    @Volatile private var waiting = true
-
-    /** How much new work may start; see [hold]. */
-    enum class Hold {
-        /** Anything. */
-        None,
-        /**
-         * Nothing new unless someone is listening to silence: the voice is on a
-         * paragraph's last sentence and the page is about to move. Giving way to a
-         * waiting listener means this can never be what keeps the voice from starting.
-         */
-        UnlessWaiting,
-        /** Nothing new at all: the page is moving now. Short, and the caller ends it. */
-        All,
-    }
-
-    private var holding = Hold.None
-    private val _busy = MutableStateFlow(false)
-
-    /** A piece is in the engine. */
-    val busy: StateFlow<Boolean> = _busy.asStateFlow()
-
-    /** Only new pieces wait; one already in the engine cannot be interrupted, only finished. */
-    fun hold(how: Hold) = lock.withLock {
-        holding = how
-        work.signalAll()
-    }
-
     private val worker = Thread(::loop, "speech").apply {
         isDaemon = true
         start()
@@ -115,7 +78,6 @@ class SpeechSynthesizer @Inject constructor(
     fun close(stream: SpeechStream) = lock.withLock {
         stream.readers--
         if (stream.readers > 0) return@withLock
-        work.signalAll() // in case it is the one waiting out a hold
         if (stream === running) engine.cancel() else queue.remove(stream.request.key)
     }
 
@@ -152,7 +114,8 @@ class SpeechSynthesizer @Inject constructor(
         try {
             var complete = true
             for (piece in speechPieces(request.text)) {
-                if (!awaitTurn(stream)) {
+                // A cancel only reaches a piece in the engine; between pieces, look.
+                if (lock.withLock { stream.readers == 0 }) {
                     complete = false
                     break
                 }
@@ -162,7 +125,6 @@ class SpeechSynthesizer @Inject constructor(
                         true
                     }
                 }
-                _busy.value = false
                 if (!done) {
                     complete = false
                     break
@@ -176,31 +138,15 @@ class SpeechSynthesizer @Inject constructor(
                 stream.abort()
             }
         } catch (e: AppException) {
-            _busy.value = false
             Log.w(TAG, "synthesis failed: ${e.message}")
             _failure.value = e
             stream.fail(e)
         } catch (e: Exception) {
-            _busy.value = false
             Log.e(TAG, "synthesis failed", e)
             val wrapped = AppException(Codes.TTS_FAILED, e.message, e)
             _failure.value = wrapped
             stream.fail(wrapped)
         }
-    }
-
-    /**
-     * Waits out a [hold]. False if, meanwhile, everyone stopped reading this sentence: a
-     * cancel only reaches a piece in the engine, so one held here has to notice itself.
-     */
-    private fun awaitTurn(stream: SpeechStream): Boolean = lock.withLock {
-        while (holding == Hold.All || (holding == Hold.UnlessWaiting && !waiting)) {
-            if (stream.readers == 0) return false
-            work.await()
-        }
-        if (stream.readers == 0) return false
-        _busy.value = true
-        true
     }
 
     private companion object {
