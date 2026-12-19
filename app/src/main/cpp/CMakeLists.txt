@@ -107,9 +107,40 @@ target_include_directories(zonos3-core
 target_link_libraries(zonos3-core PUBLIC ggml zonos3-lmdb ${CMAKE_DL_LIBS})
 target_compile_options(zonos3-core PRIVATE -w)
 
+# ── Number reader (zyphra-textnorm) ───────────────────────────────────────────
+# Zyphra's text normalizer turns digits, dates, money and symbols into words the way
+# the model was trained to hear them. It is Rust, built by cargo into a static library
+# for the phone; only the Chinese and English grammars and the pre-pass go in.
+# rust-toolchain.toml next to this file pins the compiler.
+find_program(CARGO cargo HINTS "$ENV{CARGO_HOME}/bin" "$ENV{HOME}/.cargo/bin" REQUIRED)
+set(TEXTNORM_DIR "${ZONOS3}/third_party/zyphra-textnorm")
+if (NOT EXISTS "${TEXTNORM_DIR}/Cargo.toml")
+    message(FATAL_ERROR "The number reader needs its submodule: git -C third_party/zonos3 submodule update --init --depth 1 third_party/zyphra-textnorm")
+endif()
+set(TEXTNORM_TARGET_DIR "${CMAKE_CURRENT_BINARY_DIR}/textnorm")
+set(TEXTNORM_LIB "${TEXTNORM_TARGET_DIR}/aarch64-linux-android/release/libzyphra_textnorm.a")
+file(GLOB_RECURSE TEXTNORM_SOURCES CONFIGURE_DEPENDS "${TEXTNORM_DIR}/src/*.rs" "${TEXTNORM_DIR}/data/*")
+add_custom_command(
+    OUTPUT "${TEXTNORM_LIB}"
+    COMMAND "${CARGO}" rustc --release --locked --lib -p zyphra-textnorm
+        --no-default-features --features capi,prepass,lang-zh,lang-en --crate-type staticlib
+        --target aarch64-linux-android
+        --manifest-path "${TEXTNORM_DIR}/Cargo.toml" --target-dir "${TEXTNORM_TARGET_DIR}"
+    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+    DEPENDS ${TEXTNORM_SOURCES} "${TEXTNORM_DIR}/Cargo.toml" "${TEXTNORM_DIR}/Cargo.lock"
+    COMMENT "cargo build zyphra-textnorm"
+    USES_TERMINAL
+    VERBATIM)
+add_custom_target(zyphra-textnorm-build DEPENDS "${TEXTNORM_LIB}")
+add_library(zyphra-textnorm STATIC IMPORTED GLOBAL)
+set_target_properties(zyphra-textnorm PROPERTIES
+    IMPORTED_LOCATION "${TEXTNORM_LIB}"
+    INTERFACE_INCLUDE_DIRECTORIES "${TEXTNORM_DIR}/include")
+add_dependencies(zyphra-textnorm zyphra-textnorm-build)
+
 # ── JNI ───────────────────────────────────────────────────────────────────────
 add_library(baybook_tts SHARED tts_jni.cpp)
-target_link_libraries(baybook_tts PRIVATE zonos3-core log)
+target_link_libraries(baybook_tts PRIVATE zonos3-core zyphra-textnorm log dl)
 # Only the JNI entry points leave this library; ggml's own symbols stay inside, so the
 # translation library's (different) ggml can never be bound to them by accident.
 target_link_options(baybook_tts PRIVATE -Wl,--exclude-libs,ALL -Wl,--gc-sections)

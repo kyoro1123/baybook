@@ -18,3 +18,8 @@ Speech engine
   commit 77a3baf) with ggml (https://github.com/ggml-org/ggml): Zyphra and the
   ggml authors, Apache License 2.0 and MIT License. Includes LMDB (OpenLDAP
   Public License 2.8).
+  zyphra-textnorm (https://github.com/Zyphra/zyphra-textnorm, commit bc3157c),
+  the number and symbol reader: Zyphra, Apache License 2.0. Built with the Rust
+  crates regex, regex-syntax, regex-automata, aho-corasick, memchr (MIT or
+  Apache 2.0; memchr and aho-corasick also Unlicense), fancy-regex, bit-set and
+  bit-vec (MIT or Apache 2.0).

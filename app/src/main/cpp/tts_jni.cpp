@@ -1,7 +1,8 @@
 // JNI bridge to Zyphra's ZONOS3 runtime: load the backbone and the ZAC codec, speak one
 // passage at a time as a stream of 16-bit PCM chunks, cancel from any thread.
 //
-// The path follows the runtime's own CLI and server: build the prompt with the speaker
+// The path follows the runtime's own server: normalize the text (digits, dates, money
+// into words, zyphra-textnorm), build the prompt with the speaker
 // embedding, generate code rows, and decode them with the codec's streaming decoder as
 // they become complete, so sound starts long before the passage is finished.
 //
@@ -22,6 +23,7 @@
 #include "npy.h"
 #include "zac.h"
 #include "zonos3.h"
+#include "zyphra_textnorm.h"
 
 #define TAG "BaybookTts"
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, TAG, __VA_ARGS__)
@@ -42,10 +44,12 @@ struct Engine {
     zonos3_model      model;
     zac_model         zac;
     bool              zac_loaded = false;
+    zyphra_textnorm * textnorm = nullptr;
     std::atomic<bool> cancelled{false};
 };
 
 void destroy(Engine * engine) {
+    if (engine->textnorm) zyphra_textnorm_delete(engine->textnorm);
     if (engine->zac_loaded) zac_free(engine->zac);
     zonos3_model_free(engine->model);
     delete engine;
@@ -55,11 +59,49 @@ void set_threads(ggml_backend_t backend, int threads) {
     if (backend != nullptr && ggml_backend_is_cpu(backend)) ggml_backend_cpu_set_n_threads(backend, threads);
 }
 
+// Java's "modified UTF-8" differs from UTF-8 for characters outside the BMP, which
+// books do contain (rare CJK, emoji), so go through UTF-16 ourselves.
 std::string utf8(JNIEnv * env, jstring s) {
-    const char * chars = env->GetStringUTFChars(s, nullptr);
-    std::string out = chars ? chars : "";
-    if (chars) env->ReleaseStringUTFChars(s, chars);
+    const jsize n = env->GetStringLength(s);
+    std::u16string units(static_cast<size_t>(n), u'\0');
+    env->GetStringRegion(s, 0, n, reinterpret_cast<jchar *>(units.data()));
+    std::string out;
+    out.reserve(units.size() * 3);
+    for (size_t i = 0; i < units.size(); ++i) {
+        uint32_t c = units[i];
+        if (c >= 0xD800 && c < 0xDC00 && i + 1 < units.size() && units[i + 1] >= 0xDC00 && units[i + 1] < 0xE000) {
+            c = 0x10000 + ((c - 0xD800) << 10) + (units[++i] - 0xDC00);
+        } else if (c >= 0xD800 && c < 0xE000) {
+            c = 0xFFFD;  // a lone surrogate
+        }
+        if (c < 0x80) {
+            out += static_cast<char>(c);
+        } else if (c < 0x800) {
+            out += static_cast<char>(0xC0 | (c >> 6));
+            out += static_cast<char>(0x80 | (c & 0x3F));
+        } else if (c < 0x10000) {
+            out += static_cast<char>(0xE0 | (c >> 12));
+            out += static_cast<char>(0x80 | ((c >> 6) & 0x3F));
+            out += static_cast<char>(0x80 | (c & 0x3F));
+        } else {
+            out += static_cast<char>(0xF0 | (c >> 18));
+            out += static_cast<char>(0x80 | ((c >> 12) & 0x3F));
+            out += static_cast<char>(0x80 | ((c >> 6) & 0x3F));
+            out += static_cast<char>(0x80 | (c & 0x3F));
+        }
+    }
     return out;
+}
+
+// The words the model should say: "2026年" -> "二零二六年", "$3.50" -> "three dollars
+// fifty". Never fails; a sentence the grammar cannot handle comes back as typed.
+std::string spoken(const Engine & engine, const std::string & text, const std::string & language) {
+    if (engine.textnorm == nullptr) return text;
+    char * out = zyphra_textnorm_normalize(engine.textnorm, text.data(), text.size(), language.data(), language.size());
+    if (out == nullptr) return text;
+    std::string result = out;
+    zyphra_textnorm_free(out);
+    return result;
 }
 
 // Hands decoded audio to Kotlin: drops the silence-prefill samples (decoded only as
@@ -116,6 +158,9 @@ Java_app_baybook_data_speech_NativeTts_init(JNIEnv * env, jobject, jstring backb
         destroy(engine);
         return 0;
     }
+    // Without it numbers are read as the model guesses; speech still works.
+    engine->textnorm = zyphra_textnorm_new(nullptr, 0);
+    if (engine->textnorm == nullptr) LOGW("text normalizer unavailable");
     // Both default to ggml's four threads. The codec is most of the work (measured on the
     // phone: 3.3 s with four threads, 2.75 s with six, for 9.6 s of speech).
     set_threads(engine->model.backend, threads);
@@ -126,7 +171,8 @@ Java_app_baybook_data_speech_NativeTts_init(JNIEnv * env, jobject, jstring backb
 
 extern "C" JNIEXPORT jint JNICALL
 Java_app_baybook_data_speech_NativeTts_synthesize(
-    JNIEnv * env, jobject, jlong handle, jstring text, jstring voice, jlong seed, jint max_frames, jobject sink) {
+    JNIEnv * env, jobject, jlong handle, jstring text, jstring voice, jstring language, jlong seed, jint max_frames,
+    jobject sink) {
     auto * engine = reinterpret_cast<Engine *>(handle);
     if (engine == nullptr) return STATUS_FAILED;
     engine->cancelled.store(false);
@@ -144,7 +190,7 @@ Java_app_baybook_data_speech_NativeTts_synthesize(
     options.speaker_embedding = speaker.data();
     zonos3_prompt prompt;
     std::string err;
-    if (!zonos3_build_prompt(model, utf8(env, text), options, prompt, &err)) {
+    if (!zonos3_build_prompt(model, spoken(*engine, utf8(env, text), utf8(env, language)), options, prompt, &err)) {
         LOGW("prompt: %s", err.c_str());
         return STATUS_FAILED;
     }

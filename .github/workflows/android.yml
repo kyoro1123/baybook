@@ -33,11 +33,12 @@ jobs:
           # The version code counts commits, so the whole history is needed.
           fetch-depth: 0
           # Zyphra's runtime and llama.cpp; the runtime's own submodules are fetched below,
-          # only the ggml it needs (the others are for its server).
+          # only the ggml and number reader it needs (fusealign is for its server).
           submodules: true
 
-      - name: Runtime's ggml
-        run: git -C third_party/zonos3 submodule update --init --depth 1 servers/ggml/ggml
+      - name: Runtime's ggml and number reader
+        # Rust itself comes from the runner's rustup, at the version app/src/main/cpp/rust-toolchain.toml pins.
+        run: git -C third_party/zonos3 submodule update --init --depth 1 servers/ggml/ggml third_party/zyphra-textnorm
 
       - uses: actions/setup-java@v6
         with:

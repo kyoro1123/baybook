@@ -23,12 +23,14 @@ internal object NativeTts {
 
     /**
      * Blocks until the passage is spoken, cancelled or failed. [voice] is a speaker
-     * embedding file (.npy), [maxFrames] the cap in the model's 15 Hz frames.
+     * embedding file (.npy), [language] "zh" or "en" (how digits and symbols are read
+     * out), [maxFrames] the cap in the model's 15 Hz frames.
      */
     external fun synthesize(
         handle: Long,
         text: String,
         voice: String,
+        language: String,
         seed: Long,
         maxFrames: Int,
         sink: PcmSink,

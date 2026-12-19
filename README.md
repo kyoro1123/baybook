@@ -85,14 +85,16 @@ On a phone that can't keep up, Baybook tells you up front instead of crashing, a
 <br />
 
 ```bash
-git clone --recursive https://github.com/kyoro1123/baybook.git
+git clone https://github.com/kyoro1123/baybook.git
 cd baybook
+git submodule update --init --depth 1
+git -C third_party/zonos3 submodule update --init --depth 1 servers/ggml/ggml third_party/zyphra-textnorm
 ./gradlew assembleDebug          # the first build compiles the native engines: ~10 min
 ./gradlew testDebugUnitTest      # unit tests + UI screenshots (app/build/screenshots)
 ./gradlew lintDebug
 ```
 
-You'll need JDK 21, the Android SDK, NDK `30.0.16248370`, CMake `4.1.2`, plus Python (the native build's configure step uses it). Signing is optional: put `BAYBOOK_KEYSTORE` and `BAYBOOK_KEYSTORE_PASSWORD` in `local.properties`, or the debug key is used. Pushing a `v*` tag makes CI build and publish a signed release.
+You'll need JDK 21, the Android SDK, NDK `30.0.16248370`, CMake `4.1.2`, Python (the native build's configure step uses it) and [rustup](https://rustup.rs) (the number reader is Rust; `app/src/main/cpp/rust-toolchain.toml` pins the version and rustup fetches it). Signing is optional: put `BAYBOOK_KEYSTORE` and `BAYBOOK_KEYSTORE_PASSWORD` in `local.properties`, or the debug key is used. Pushing a `v*` tag makes CI build and publish a signed release.
 
 The internals (native layer, streaming synthesis, paragraph splitting) are written up in [`docs/design.md`](docs/design.md), in Chinese.
 

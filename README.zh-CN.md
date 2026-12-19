@@ -85,14 +85,16 @@
 <br />
 
 ```bash
-git clone --recursive https://github.com/kyoro1123/baybook.git
+git clone https://github.com/kyoro1123/baybook.git
 cd baybook
+git submodule update --init --depth 1
+git -C third_party/zonos3 submodule update --init --depth 1 servers/ggml/ggml third_party/zyphra-textnorm
 ./gradlew assembleDebug          # 首次含原生编译，约 10 分钟
 ./gradlew testDebugUnitTest      # 单元测试 + 界面截图（app/build/screenshots）
 ./gradlew lintDebug
 ```
 
-需要 JDK 21、Android SDK、NDK `30.0.16248370`、CMake `4.1.2`，以及 Python（原生库配置时用）。签名可选：在 `local.properties` 写 `BAYBOOK_KEYSTORE` 与 `BAYBOOK_KEYSTORE_PASSWORD`，没有就用调试签名。推送 `v*` 标签时，CI 会构建并发布签名的 APK。
+需要 JDK 21、Android SDK、NDK `30.0.16248370`、CMake `4.1.2`、Python（原生库配置时用）和 [rustup](https://rustup.rs)（数字读法是 Rust 写的；版本由 `app/src/main/cpp/rust-toolchain.toml` 锁定，rustup 自动取）。签名可选：在 `local.properties` 写 `BAYBOOK_KEYSTORE` 与 `BAYBOOK_KEYSTORE_PASSWORD`，没有就用调试签名。推送 `v*` 标签时，CI 会构建并发布签名的 APK。
 
 技术细节（原生层、实时合成、分段算法）见 [`docs/design.md`](docs/design.md)；开发约定见 [`CLAUDE.md`](CLAUDE.md)。
 

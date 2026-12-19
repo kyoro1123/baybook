@@ -31,7 +31,7 @@ class SpeechEngine @Inject constructor(
     /** True when finished, false when cancelled. Throws when the reader has to be told something. */
     fun synthesize(text: String, speaker: Speaker, language: Language, seed: Long, sink: PcmSink): Boolean {
         val h = open()
-        val status = NativeTts.synthesize(h, text, voiceFile(speaker).path, seed, maxFrames(text), sink)
+        val status = NativeTts.synthesize(h, text, voiceFile(speaker).path, language.code, seed, maxFrames(text), sink)
         return when (status) {
             NativeTts.STATUS_OK -> true
             NativeTts.STATUS_CANCELLED -> false
