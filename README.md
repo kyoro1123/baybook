@@ -39,7 +39,7 @@ Drop in an EPUB and hit play. Baybook turns the text into speech right there on 
 
 <img src="docs/images/voices_en.png" alt="Speed, voice and sleep timer" />
 
-- Four Chinese voices, including Beijing and Sichuan accents, plus an American English one.
+- Four Mandarin voices and four English ones, British and American.
 - Each book keeps its own narrator, and you can preview a voice before you pick it.
 - Speed it up to 2× without raising the pitch, or set a sleep timer that stops at the end of the chapter.
 
@@ -67,7 +67,7 @@ Everything happens on your phone: the voice, the translation, your library, your
 |---|---|
 | Android | 12 or newer (switching the app's language needs 13) |
 | Chip | 64-bit ARM with i8mm, which covers most flagships from the last couple of years (Snapdragon 8 Gen 1 and up, Dimensity 9000 and up) |
-| Storage | About 2.2 GB for the models (voice 0.86 GB, translator 1.35 GB), plus up to 2 GB of cached audio |
+| Storage | About 2.5 GB for the models (voice 1.12 GB, translator 1.35 GB), plus up to 2 GB of cached audio |
 
 On a phone that can't keep up, Baybook tells you up front instead of crashing, and you can still read normally.
 
@@ -92,7 +92,7 @@ cd baybook
 ./gradlew lintDebug
 ```
 
-You'll need JDK 21, the Android SDK, NDK `30.0.16248370`, CMake `4.1.2`, plus a host C++ compiler and Python (used to build the GPU shaders). Signing is optional: put `BAYBOOK_KEYSTORE` and `BAYBOOK_KEYSTORE_PASSWORD` in `local.properties`, or the debug key is used. Pushing a `v*` tag makes CI build and publish a signed release.
+You'll need JDK 21, the Android SDK, NDK `30.0.16248370`, CMake `4.1.2`, plus Python (the native build's configure step uses it). Signing is optional: put `BAYBOOK_KEYSTORE` and `BAYBOOK_KEYSTORE_PASSWORD` in `local.properties`, or the debug key is used. Pushing a `v*` tag makes CI build and publish a signed release.
 
 The internals (native layer, streaming synthesis, paragraph splitting) are written up in [`docs/design.md`](docs/design.md), in Chinese.
 
@@ -100,7 +100,7 @@ The internals (native layer, streaming synthesis, paragraph splitting) are writt
 
 ## Credits
 
-- [Qwen3-TTS](https://github.com/QwenLM/Qwen3-TTS) by Alibaba Qwen and [qwentts.cpp](https://github.com/ServeurpersoCom/qwentts.cpp): the voice
+- [ZONOS3-Mini](https://huggingface.co/Zyphra/ZONOS3-Mini) by Zyphra, run on its own C++ runtime and [ggml](https://github.com/ggml-org/ggml): the voice. The Chinese voices come from recordings in [CSEMOTIONS](https://huggingface.co/datasets/ATH-MaaS/CSEMOTIONS)
 - [Hy-MT](https://huggingface.co/tencent/Hy-MT3-1.8B-GGUF) by Tencent Hunyuan and [llama.cpp](https://github.com/ggml-org/llama.cpp): the translator
 - [Literata](https://github.com/googlefonts/literata): English body text, SIL Open Font License
 - [Haze](https://github.com/chrisbanes/haze): the frosted glass

@@ -36,7 +36,7 @@
         <item quantity="other">%d chapters · New</item>
     </plurals>
     <string name="get_voice_model">Download the voice model</string>
-    <string name="voice_model_hint">About 820 MB, once. After that, listening works fully offline.</string>
+    <string name="voice_model_hint">About 1.1 GB, once. After that, listening works fully offline.</string>
     <string name="library_empty">No books yet</string>
     <string name="library_empty_hint">Import an EPUB to read it or listen to it.</string>
     <string name="import_epub">Import EPUB</string>
@@ -91,24 +91,17 @@
     <string name="preview_voice">Preview %s</string>
     <string name="stop_preview">Stop preview</string>
     <string name="voice_detail">%1$s · %2$s</string>
-    <string name="speaker_uncle_fu">Uncle Fu</string>
-    <string name="speaker_ono_anna">Ono Anna</string>
+    <string name="speaker_zh_male_1">Male voice 1</string>
+    <string name="speaker_zh_male_2">Male voice 2</string>
+    <string name="speaker_zh_female_1">Female voice 1</string>
+    <string name="speaker_zh_female_2">Female voice 2</string>
     <string name="accent_mandarin">Mandarin</string>
-    <string name="accent_beijing">Beijing dialect</string>
-    <string name="accent_sichuan">Sichuanese (Chengdu)</string>
-    <string name="accent_english">English</string>
+    <string name="accent_british">British English</string>
     <string name="accent_american">American English</string>
-    <string name="accent_japanese">Japanese</string>
-    <string name="accent_korean">Korean</string>
-    <string name="speaker_serena_sound">Gentle young female voice</string>
-    <string name="speaker_vivian_sound">Bright young female voice with character</string>
-    <string name="speaker_uncle_fu_sound">Deep, mellow mature male voice</string>
-    <string name="speaker_dylan_sound">Clear, natural young Beijing male voice</string>
-    <string name="speaker_eric_sound">Lively, slightly husky male voice</string>
-    <string name="speaker_ryan_sound">Rhythmic male voice</string>
-    <string name="speaker_aiden_sound">Sunny, clear male voice</string>
-    <string name="speaker_ono_anna_sound">Playful young female voice</string>
-    <string name="speaker_sohee_sound">Warm female voice</string>
+    <string name="voice_from_literary">From recordings of literary reading</string>
+    <string name="voice_from_announcing">From recordings of everyday announcements</string>
+    <string name="voice_male">Male voice</string>
+    <string name="voice_female">Female voice</string>
 
     <!-- Settings -->
     <string name="app_language">App language</string>
@@ -130,9 +123,5 @@
     <string name="clear_cache_title">Clear the speech cache?</string>
     <string name="clear_cache_message">Sentences you\'ve heard will be deleted and made again when needed. Reading progress isn\'t affected.</string>
     <string name="about">About</string>
-    <string name="acceleration">Speech acceleration</string>
-    <string name="acceleration_pending">Checked on first use</string>
-    <string name="acceleration_cpu">CPU</string>
-    <string name="acceleration_gpu">CPU + GPU</string>
     <string name="version">Version</string>
 </resources>

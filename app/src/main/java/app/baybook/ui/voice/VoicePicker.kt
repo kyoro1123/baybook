@@ -168,22 +168,21 @@ fun VoiceSection(viewModel: VoicePickerViewModel) {
     }
 }
 
-/** A voice in words: its name, the language (and dialect) it speaks, and how it sounds. */
+/** A voice in words: its name, the accent it speaks with, and what it is. */
 private class VoiceWords(@param:StringRes val name: Int, @param:StringRes val accent: Int, @param:StringRes val sound: Int)
 
 private val Speaker.words: VoiceWords get() = when (this) {
-    Speaker.SERENA -> VoiceWords(R.string.speaker_serena, R.string.accent_mandarin, R.string.speaker_serena_sound)
-    Speaker.VIVIAN -> VoiceWords(R.string.speaker_vivian, R.string.accent_mandarin, R.string.speaker_vivian_sound)
-    Speaker.UNCLE_FU -> VoiceWords(R.string.speaker_uncle_fu, R.string.accent_mandarin, R.string.speaker_uncle_fu_sound)
-    Speaker.DYLAN -> VoiceWords(R.string.speaker_dylan, R.string.accent_beijing, R.string.speaker_dylan_sound)
-    Speaker.ERIC -> VoiceWords(R.string.speaker_eric, R.string.accent_sichuan, R.string.speaker_eric_sound)
-    Speaker.RYAN -> VoiceWords(R.string.speaker_ryan, R.string.accent_english, R.string.speaker_ryan_sound)
-    Speaker.AIDEN -> VoiceWords(R.string.speaker_aiden, R.string.accent_american, R.string.speaker_aiden_sound)
-    Speaker.ONO_ANNA -> VoiceWords(R.string.speaker_ono_anna, R.string.accent_japanese, R.string.speaker_ono_anna_sound)
-    Speaker.SOHEE -> VoiceWords(R.string.speaker_sohee, R.string.accent_korean, R.string.speaker_sohee_sound)
+    Speaker.ZH_MALE_1 -> VoiceWords(R.string.speaker_zh_male_1, R.string.accent_mandarin, R.string.voice_from_literary)
+    Speaker.ZH_MALE_2 -> VoiceWords(R.string.speaker_zh_male_2, R.string.accent_mandarin, R.string.voice_from_announcing)
+    Speaker.ZH_FEMALE_1 -> VoiceWords(R.string.speaker_zh_female_1, R.string.accent_mandarin, R.string.voice_from_literary)
+    Speaker.ZH_FEMALE_2 -> VoiceWords(R.string.speaker_zh_female_2, R.string.accent_mandarin, R.string.voice_from_announcing)
+    Speaker.RUPERT -> VoiceWords(R.string.speaker_rupert, R.string.accent_british, R.string.voice_male)
+    Speaker.WYATT -> VoiceWords(R.string.speaker_wyatt, R.string.accent_american, R.string.voice_male)
+    Speaker.IMOGEN -> VoiceWords(R.string.speaker_imogen, R.string.accent_british, R.string.voice_female)
+    Speaker.SAVANNAH -> VoiceWords(R.string.speaker_savannah, R.string.accent_american, R.string.voice_female)
 }
 
-/** What a voice is for, concretely: the language (and dialect) it was recorded in, then how it sounds. */
+/** What a voice is, concretely: its accent, then what it is. */
 @Composable
 private fun voiceDetail(speaker: Speaker): String =
     stringResource(R.string.voice_detail, stringResource(speaker.words.accent), stringResource(speaker.words.sound))

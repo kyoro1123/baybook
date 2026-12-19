@@ -8,23 +8,29 @@ class VoiceTest {
     @Test
     fun `a book is offered only the voices of its own language`() {
         assertEquals(
-            listOf(Speaker.VIVIAN, Speaker.UNCLE_FU, Speaker.DYLAN, Speaker.ERIC),
+            listOf(Speaker.ZH_MALE_1, Speaker.ZH_MALE_2, Speaker.ZH_FEMALE_1, Speaker.ZH_FEMALE_2),
             Speaker.forLanguage(Language.ZH),
         )
-        assertEquals(listOf(Speaker.AIDEN), Speaker.forLanguage(Language.EN))
+        assertEquals(
+            listOf(Speaker.RUPERT, Speaker.WYATT, Speaker.IMOGEN, Speaker.SAVANNAH),
+            Speaker.forLanguage(Language.EN),
+        )
     }
 
     @Test
     fun `a stored voice of the wrong language or an unknown one falls back`() {
-        assertEquals(Speaker.DYLAN, Speaker.resolve("dylan", Language.ZH))
-        assertEquals(Speaker.AIDEN, Speaker.resolve("dylan", Language.EN))
-        assertEquals(Speaker.VIVIAN, Speaker.resolve("my-clone", Language.ZH))
-        assertEquals(Speaker.AIDEN, Speaker.resolve("", Language.EN))
+        assertEquals(Speaker.ZH_FEMALE_2, Speaker.resolve("zh_female_2", Language.ZH))
+        assertEquals(Speaker.RUPERT, Speaker.resolve("zh_female_2", Language.EN))
+        assertEquals(Speaker.ZH_MALE_1, Speaker.resolve("vivian", Language.ZH))
+        assertEquals(Speaker.RUPERT, Speaker.resolve("", Language.EN))
     }
 
     @Test
-    fun `a book that had a withheld voice falls back to the default`() {
-        assertEquals(Speaker.AIDEN, Speaker.resolve("ryan", Language.EN))
-        assertEquals(Speaker.VIVIAN, Speaker.resolve("serena", Language.ZH))
+    fun `every voice ships its embedding`() {
+        // The engine reads assets/voices/<id>.npy; a missing one would fail only when picked.
+        val dir = java.io.File("src/main/assets/voices")
+        Speaker.entries.forEach { speaker ->
+            assertEquals(speaker.id, 896L, java.io.File(dir, "${speaker.id}.npy").length())
+        }
     }
 }

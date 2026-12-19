@@ -146,26 +146,25 @@ class ScreenshotTest {
     }
 
     @Test
-    fun settings() = shoot("settings") { Settings(Language.ZH, "处理器 + 图形芯片") }
+    fun settings() = shoot("settings") { Settings(Language.ZH) }
 
     @Test
     @Config(qualifiers = "+en")
-    fun settings_en() = shoot("settings_en") { Settings(Language.EN, "CPU + GPU") }
+    fun settings_en() = shoot("settings_en") { Settings(Language.EN) }
 
     @Test
     @Config(qualifiers = "+en")
     fun reader_en() = shoot("reader_en") { Reader(ReaderFixture) }
 
     @Composable
-    private fun Settings(language: Language, accelerator: String) {
+    private fun Settings(language: Language) {
         SettingsContent(
             appLanguage = language,
             onAppLanguage = {},
             packs = mapOf(ModelPack.SPEECH to PackState.Ready, ModelPack.TRANSLATION to PackState.Downloading(0.42f)),
-            packBytes = mapOf(ModelPack.SPEECH to 859_852_832L, ModelPack.TRANSLATION to 1_348_432_160L),
+            packBytes = mapOf(ModelPack.SPEECH to 1_115_476_064L, ModelPack.TRANSLATION to 1_348_432_160L),
             supported = true,
             cacheBytes = 312L * 1024 * 1024,
-            accelerator = accelerator,
             version = "1.0 (abc1234)",
             onBack = {}, onDownload = {}, onClearCache = {},
         )
@@ -185,7 +184,7 @@ class ScreenshotTest {
                     SegmentedControl(listOf("中文", "English"), 0, {}, Modifier.padding(12.dp))
                 }
                 Section(header = "行", footer = "注释文字落在卡片下方。") {
-                    ListRow("朗读模型", subtitle = "已就绪 · 820 MB")
+                    ListRow("朗读模型", subtitle = "已就绪 · 1063 MB")
                     RowDivider()
                     ListRow("字号", value = "17", trailing = { Stepper({}, {}, true, true) })
                     RowDivider()

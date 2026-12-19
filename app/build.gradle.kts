@@ -68,6 +68,9 @@ android {
         externalNativeBuild {
             cmake {
                 arguments += listOf("-DANDROID_STL=c++_static", "-DCMAKE_BUILD_TYPE=Release")
+                // Only the app's two libraries: the plugin otherwise builds every target it
+                // can see, ggml's tools included.
+                targets += listOf("baybook_tts", "baybook_mt")
             }
         }
     }

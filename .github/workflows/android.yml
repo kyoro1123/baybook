@@ -17,8 +17,8 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    # The voice and the translator are compiled from source: ggml with its Vulkan
-    # shaders is most of the time.
+    # The voice and the translator are compiled from source: Zyphra's runtime and llama.cpp,
+    # each with its own ggml, are most of the time.
     timeout-minutes: 75
     permissions:
       contents: write
@@ -32,8 +32,12 @@ jobs:
         with:
           # The version code counts commits, so the whole history is needed.
           fetch-depth: 0
-          # qwentts.cpp, llama.cpp and Vulkan-Headers, and qwentts's own ggml inside it.
-          submodules: recursive
+          # Zyphra's runtime and llama.cpp; the runtime's own submodules are fetched below,
+          # only the ggml it needs (the others are for its server).
+          submodules: true
+
+      - name: Runtime's ggml
+        run: git -C third_party/zonos3 submodule update --init --depth 1 servers/ggml/ggml
 
       - uses: actions/setup-java@v6
         with:

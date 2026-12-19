@@ -37,7 +37,7 @@
         <item quantity="other">%d 章 · 未开始</item>
     </plurals>
     <string name="get_voice_model">下载朗读模型</string>
-    <string name="voice_model_hint">约 820 MB，只需一次。之后听书完全离线。</string>
+    <string name="voice_model_hint">约 1.1 GB，只需一次。之后听书完全离线。</string>
     <string name="library_empty">还没有书</string>
     <string name="library_empty_hint">导入一本 EPUB，可以读，也可以听。</string>
     <string name="import_epub">导入 EPUB</string>
@@ -90,31 +90,21 @@
     <string name="preview_voice">试听 %s</string>
     <string name="stop_preview">停止试听</string>
     <string name="voice_detail">%1$s · %2$s</string>
-    <string name="speaker_serena" translatable="false">Serena</string>
-    <string name="speaker_vivian" translatable="false">Vivian</string>
-    <string name="speaker_dylan" translatable="false">Dylan</string>
-    <string name="speaker_eric" translatable="false">Eric</string>
-    <string name="speaker_ryan" translatable="false">Ryan</string>
-    <string name="speaker_aiden" translatable="false">Aiden</string>
-    <string name="speaker_sohee" translatable="false">Sohee</string>
-    <string name="speaker_uncle_fu">福叔</string>
-    <string name="speaker_ono_anna">小野安奈</string>
+    <string name="speaker_zh_male_1">男声一</string>
+    <string name="speaker_zh_male_2">男声二</string>
+    <string name="speaker_zh_female_1">女声一</string>
+    <string name="speaker_zh_female_2">女声二</string>
+    <string name="speaker_rupert" translatable="false">Rupert</string>
+    <string name="speaker_wyatt" translatable="false">Wyatt</string>
+    <string name="speaker_imogen" translatable="false">Imogen</string>
+    <string name="speaker_savannah" translatable="false">Savannah</string>
     <string name="accent_mandarin">普通话</string>
-    <string name="accent_beijing">北京话</string>
-    <string name="accent_sichuan">四川话（成都）</string>
-    <string name="accent_english">英语</string>
+    <string name="accent_british">英式英语</string>
     <string name="accent_american">美式英语</string>
-    <string name="accent_japanese">日语</string>
-    <string name="accent_korean">韩语</string>
-    <string name="speaker_serena_sound">温柔的年轻女声</string>
-    <string name="speaker_vivian_sound">明亮、有个性的年轻女声</string>
-    <string name="speaker_uncle_fu_sound">低沉醇厚的成熟男声</string>
-    <string name="speaker_dylan_sound">清亮自然的北京青年男声</string>
-    <string name="speaker_eric_sound">活泼、略带沙哑的男声</string>
-    <string name="speaker_ryan_sound">节奏感强的男声</string>
-    <string name="speaker_aiden_sound">阳光、清亮的男声</string>
-    <string name="speaker_ono_anna_sound">俏皮的年轻女声</string>
-    <string name="speaker_sohee_sound">温暖的女声</string>
+    <string name="voice_from_literary">取自文学朗读录音</string>
+    <string name="voice_from_announcing">取自日常播报录音</string>
+    <string name="voice_male">男声</string>
+    <string name="voice_female">女声</string>
 
     <!-- Settings -->
     <string name="app_language">界面语言</string>
@@ -136,9 +126,5 @@
     <string name="clear_cache_title">清除朗读缓存？</string>
     <string name="clear_cache_message">听过的句子会被删除，再听时重新生成。阅读进度不受影响。</string>
     <string name="about">关于</string>
-    <string name="acceleration">朗读加速</string>
-    <string name="acceleration_pending">首次朗读时检测</string>
-    <string name="acceleration_cpu">处理器</string>
-    <string name="acceleration_gpu">处理器 + 图形芯片</string>
     <string name="version">版本</string>
 </resources>

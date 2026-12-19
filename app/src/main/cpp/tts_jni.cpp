@@ -1,19 +1,27 @@
-// JNI bridge to qwentts.cpp: load a talker + codec pair, synthesise one passage at a
-// time as a stream of 16-bit PCM chunks, cancel from any thread.
+// JNI bridge to Zyphra's ZONOS3 runtime: load the backbone and the ZAC codec, speak one
+// passage at a time as a stream of 16-bit PCM chunks, cancel from any thread.
+//
+// The path follows the runtime's own CLI and server: build the prompt with the speaker
+// embedding, generate code rows, and decode them with the codec's streaming decoder as
+// they become complete, so sound starts long before the passage is finished.
 //
 // Everything about scheduling, caching and retries lives in Kotlin; this file only
 // translates between the two worlds.
 
 #include <jni.h>
 #include <android/log.h>
-#include <pthread.h>
 
+#include <algorithm>
 #include <atomic>
 #include <cmath>
-#include <cstdlib>
+#include <cstdint>
+#include <string>
 #include <vector>
 
-#include "qwen.h"
+#include "ggml-cpu.h"
+#include "npy.h"
+#include "zac.h"
+#include "zonos3.h"
 
 #define TAG "BaybookTts"
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, TAG, __VA_ARGS__)
@@ -21,171 +29,204 @@
 
 namespace {
 
-JavaVM * g_vm = nullptr;
-pthread_key_t g_detach_key;
+constexpr jint STATUS_OK = 0;
+constexpr jint STATUS_FAILED = -1;
+constexpr jint STATUS_CANCELLED = -5;
 
-// qwentts calls back from its own compute thread, which the JVM has never seen. It is
-// attached on first use and detached when the thread ends, through the key's destructor.
-JNIEnv * env_for_this_thread() {
-    JNIEnv * env = nullptr;
-    if (g_vm->GetEnv(reinterpret_cast<void **>(&env), JNI_VERSION_1_6) == JNI_OK) return env;
-    if (g_vm->AttachCurrentThread(&env, nullptr) != JNI_OK) return nullptr;
-    pthread_setspecific(g_detach_key, env);
-    return env;
-}
+// Frames decoded per codec call: a short first window so sound starts quickly, then
+// doubling up to about a second (15 frames a second), where the codec is efficient.
+constexpr int FIRST_WINDOW = 4;
+constexpr int MAX_WINDOW = 16;
 
 struct Engine {
-    qt_context *      ctx = nullptr;
+    zonos3_model      model;
+    zac_model         zac;
+    bool              zac_loaded = false;
     std::atomic<bool> cancelled{false};
 };
 
-struct Call {
-    Engine *  engine;
-    jobject   sink;
-    jmethodID on_pcm;
-    bool      sink_failed = false;
-};
-
-bool on_cancel(void * user) {
-    return static_cast<Call *>(user)->engine->cancelled.load(std::memory_order_relaxed);
+void destroy(Engine * engine) {
+    if (engine->zac_loaded) zac_free(engine->zac);
+    zonos3_model_free(engine->model);
+    delete engine;
 }
 
-bool on_chunk(const float * samples, int n, void * user) {
-    auto * call = static_cast<Call *>(user);
-    if (call->engine->cancelled.load(std::memory_order_relaxed)) return false;
-    JNIEnv * env = env_for_this_thread();
-    if (!env) return false;
-
-    std::vector<jshort> pcm(static_cast<size_t>(n));
-    for (int i = 0; i < n; ++i) {
-        float s = samples[i];
-        s = s > 1.f ? 1.f : (s < -1.f ? -1.f : s);
-        pcm[static_cast<size_t>(i)] = static_cast<jshort>(std::lrintf(s * 32767.f));
-    }
-    jshortArray array = env->NewShortArray(n);
-    if (!array) { env->ExceptionClear(); return false; }
-    env->SetShortArrayRegion(array, 0, n, pcm.data());
-    jboolean keep = env->CallBooleanMethod(call->sink, call->on_pcm, array, n);
-    env->DeleteLocalRef(array);
-    if (env->ExceptionCheck()) {
-        env->ExceptionClear();
-        call->sink_failed = true;
-        return false;
-    }
-    return keep == JNI_TRUE;
-}
-
-void on_log(qt_log_level level, const char * msg, void *) {
-    if (level < QT_LOG_INFO) return;
-    __android_log_print(level >= QT_LOG_WARN ? ANDROID_LOG_WARN : ANDROID_LOG_INFO, "qwentts", "%s", msg);
+void set_threads(ggml_backend_t backend, int threads) {
+    if (backend != nullptr && ggml_backend_is_cpu(backend)) ggml_backend_cpu_set_n_threads(backend, threads);
 }
 
 std::string utf8(JNIEnv * env, jstring s) {
-    if (!s) return {};
     const char * chars = env->GetStringUTFChars(s, nullptr);
-    std::string out(chars);
-    env->ReleaseStringUTFChars(s, chars);
+    std::string out = chars ? chars : "";
+    if (chars) env->ReleaseStringUTFChars(s, chars);
     return out;
 }
 
+// Hands decoded audio to Kotlin: drops the silence-prefill samples (decoded only as
+// context), applies the codec's headroom gain and the runtime's soft limiter, as the
+// server's output stage does.
+struct Output {
+    JNIEnv *  env;
+    jobject   sink;
+    jmethodID on_pcm;
+    int64_t   skip;
+    float     gain;
+    bool      stopped = false;  // the reader no longer wants it, or the call failed
+
+    void emit(std::vector<float> & pcm) {
+        if (stopped || pcm.empty()) return;
+        if (skip > 0) {
+            const size_t n = std::min(pcm.size(), static_cast<size_t>(skip));
+            pcm.erase(pcm.begin(), pcm.begin() + static_cast<std::ptrdiff_t>(n));
+            skip -= static_cast<int64_t>(n);
+        }
+        if (pcm.empty()) return;
+        for (float & v : pcm) v *= gain;
+        zonos3_soft_limit(pcm.data(), pcm.size());
+
+        const auto n = static_cast<jsize>(pcm.size());
+        jshortArray array = env->NewShortArray(n);
+        if (array == nullptr) { stopped = true; return; }
+        std::vector<jshort> out(pcm.size());
+        for (size_t i = 0; i < pcm.size(); ++i) {
+            out[i] = static_cast<jshort>(std::lrintf(std::clamp(pcm[i], -1.0f, 1.0f) * 32767.0f));
+        }
+        env->SetShortArrayRegion(array, 0, n, out.data());
+        const jboolean go_on = env->CallBooleanMethod(sink, on_pcm, array, n);
+        env->DeleteLocalRef(array);
+        if (env->ExceptionCheck() || !go_on) stopped = true;
+    }
+};
+
 }  // namespace
 
-extern "C" JNIEXPORT jint JNI_OnLoad(JavaVM * vm, void *) {
-    g_vm = vm;
-    pthread_key_create(&g_detach_key, [](void *) { g_vm->DetachCurrentThread(); });
-    qt_log_set(on_log, nullptr);
-    return JNI_VERSION_1_6;
-}
-
 extern "C" JNIEXPORT jlong JNICALL
-Java_app_baybook_data_speech_NativeTts_init(
-        JNIEnv * env, jobject, jstring talker, jstring codec, jstring codec_device, jint threads) {
-    // Read once, by ggml, when the backends are created: they have to be in place first.
-    setenv("QT_THREADS", std::to_string(threads).c_str(), 1);
-    // Adreno reports integer dot product support and then loses the device using it.
-    setenv("GGML_VK_DISABLE_INTEGER_DOT_PRODUCT", "1", 1);
-    std::string device = utf8(env, codec_device);
-    if (device.empty()) unsetenv("QT_CODEC_DEVICE");
-    else setenv("QT_CODEC_DEVICE", device.c_str(), 1);
-
-    std::string talker_path = utf8(env, talker);
-    std::string codec_path  = utf8(env, codec);
-    qt_init_params params;
-    qt_init_default_params(&params);
-    params.talker_path = talker_path.c_str();
-    params.codec_path  = codec_path.c_str();
-    // The talker always runs on the CPU: its per-frame graphs are too small for the
-    // GPU to win (measured), and only the codec moves.
-    params.device = "CPU";
-    params.use_fa = false;
-
-    qt_context * ctx = qt_init(&params);
-    if (!ctx) {
-        LOGW("qt_init failed: %s", qt_last_error());
+Java_app_baybook_data_speech_NativeTts_init(JNIEnv * env, jobject, jstring backbone, jstring codec, jint threads) {
+    auto * engine = new Engine();
+    const std::string backbone_path = utf8(env, backbone);
+    const std::string codec_path = utf8(env, codec);
+    if (!zonos3_model_load(engine->model, backbone_path.c_str(), /*use_gpu=*/false)) {
+        LOGW("load failed: %s", backbone_path.c_str());
+        destroy(engine);
         return 0;
     }
-    auto * engine = new Engine();
-    engine->ctx = ctx;
-    LOGI("loaded (%s), codec on %s, %d threads", qt_version(), device.empty() ? "CPU" : device.c_str(), threads);
+    engine->zac_loaded = zac_load(engine->zac, codec_path.c_str(), /*use_gpu=*/false);
+    if (!engine->zac_loaded) {
+        LOGW("codec load failed: %s", codec_path.c_str());
+        destroy(engine);
+        return 0;
+    }
+    // Both default to ggml's four threads. The codec is most of the work (measured on the
+    // phone: 3.3 s with four threads, 2.75 s with six, for 9.6 s of speech).
+    set_threads(engine->model.backend, threads);
+    set_threads(engine->zac.backend, threads);
+    LOGI("zonos3 ready, %d threads", threads);
     return reinterpret_cast<jlong>(engine);
 }
 
 extern "C" JNIEXPORT jint JNICALL
 Java_app_baybook_data_speech_NativeTts_synthesize(
-        JNIEnv * env, jobject, jlong handle, jstring text, jstring speaker, jstring language,
-        jlong seed, jboolean stream, jint max_frames, jobject sink) {
+    JNIEnv * env, jobject, jlong handle, jstring text, jstring voice, jlong seed, jint max_frames, jobject sink) {
     auto * engine = reinterpret_cast<Engine *>(handle);
-    if (!engine) return QT_STATUS_INVALID_PARAMS;
+    if (engine == nullptr) return STATUS_FAILED;
     engine->cancelled.store(false);
+    const zonos3_model & model = engine->model;
+    const zac_model & zac = engine->zac;
 
-    std::string text_s = utf8(env, text), speaker_s = utf8(env, speaker), lang_s = utf8(env, language);
-    Call call{engine, env->NewGlobalRef(sink), nullptr};
-    jclass cls   = env->GetObjectClass(sink);
-    call.on_pcm  = env->GetMethodID(cls, "onPcm", "([SI)Z");
+    std::vector<float> speaker;
+    std::vector<int64_t> shape;
+    const std::string voice_path = utf8(env, voice);
+    if (!npy::load_f32(voice_path, speaker, shape) || speaker.size() != model.hp.speaker_dim) {
+        LOGW("voice %s: not a %u-value embedding", voice_path.c_str(), model.hp.speaker_dim);
+        return STATUS_FAILED;
+    }
+    zonos3_prompt_options options;
+    options.speaker_embedding = speaker.data();
+    zonos3_prompt prompt;
+    std::string err;
+    if (!zonos3_build_prompt(model, utf8(env, text), options, prompt, &err)) {
+        LOGW("prompt: %s", err.c_str());
+        return STATUS_FAILED;
+    }
+    // The prompt and every generated frame must fit the trained context.
+    const int frames = std::min<int>(std::max(max_frames, 1), static_cast<int>(model.hp.n_ctx_train) - prompt.n_rows);
+    if (frames <= 0) return STATUS_FAILED;
+
+    zonos3_sampling sampling;
+    // Same seed, same audio: a cancelled load is retried from the byte it stopped at.
+    sampling.seed = static_cast<uint32_t>(static_cast<uint64_t>(seed) & 0xffffffffull);
+
+    const int ncb = static_cast<int>(model.hp.n_codebooks);
+    const int prefill = prompt.prefill_frames;
+    // The stream starts with the silence-prefill rows; row r holds codebook c of frame r - c.
+    std::vector<int32_t> rows = zonos3_prefill_codes(model, prompt);
+    jclass cls = env->GetObjectClass(sink);
+    Output out{env, sink, env->GetMethodID(cls, "onPcm", "([SI)Z"),
+               static_cast<int64_t>(prefill) * zac_samples_per_frame(zac), zac_output_gain(zac, -1.0)};
     env->DeleteLocalRef(cls);
 
-    qt_tts_params p;
-    qt_tts_default_params(&p);
-    p.text               = text_s.c_str();
-    p.speaker            = speaker_s.c_str();
-    p.lang               = lang_s.c_str();
-    p.seed               = seed;
-    // The model now and then fails to find its end-of-speech and keeps going: forty
-    // seconds of noise for "（1779）". The cap comes from the text's length.
-    if (max_frames > 0) p.max_new_tokens = max_frames;
-    p.cancel             = on_cancel;
-    p.cancel_user_data   = &call;
-    // Streaming gets the first sound out in about 0.3 s but decodes in small chunks,
-    // which is slower overall (measured RTF 1.09 against 0.86). Kotlin streams only when
-    // the listener is waiting, and makes sentences whole while working ahead.
-    if (stream) {
-        p.on_chunk           = on_chunk;
-        p.on_chunk_user_data = &call;
+    zac_stream stream;
+    std::vector<float> pcm;
+    int eos = -1;  // first frame past the speech, in stream rows; known once any codebook says stop
+    int window = FIRST_WINDOW;
+    bool codec_failed = false;
+
+    const zonos3_frame_cb on_frame = [&](int index, const int32_t * codes, int n) {
+        if (engine->cancelled.load(std::memory_order_relaxed) || out.stopped) return false;
+        rows.insert(rows.end(), codes, codes + n);
+        for (int c = 0; c < n; ++c) {
+            if (codes[c] == static_cast<int32_t>(model.hp.eoa_id)) {
+                const int at = prefill + index - c;
+                eos = eos < 0 ? at : std::min(eos, at);
+            }
+        }
+        const int height = static_cast<int>(rows.size()) / ncb;
+        int complete = height - (ncb - 1);
+        if (eos >= 0) complete = std::min(complete, eos);
+        if (complete - stream.n_done >= window) {
+            pcm.clear();
+            if (!zac_stream_decode(zac, stream, rows.data(), height, complete, pcm)) {
+                codec_failed = true;
+                return false;
+            }
+            out.emit(pcm);
+            window = std::min(window * 2, MAX_WINDOW);
+        }
+        return !out.stopped;
+    };
+
+    std::vector<int32_t> generated;
+    int eos_frame = -1;
+    const int made = zonos3_generate(model, prompt, frames, sampling, 1.0f, generated, eos_frame, true, nullptr, on_frame);
+    if (engine->cancelled.load() || (out.stopped && !env->ExceptionCheck())) return STATUS_CANCELLED;
+    if (made < 0 || codec_failed || env->ExceptionCheck()) {
+        LOGW("synthesis failed (generated %d, codec %s)", made, codec_failed ? "failed" : "ok");
+        return STATUS_FAILED;
     }
 
-    qt_audio out = {};
-    qt_status status = qt_synthesize(engine->ctx, &p, &out);
-    if (status == QT_STATUS_OK && !stream && out.n_samples > 0) {
-        if (!on_chunk(out.samples, out.n_samples, &call)) status = QT_STATUS_CANCELLED;
+    // The rest of the speech, then the codec's held-back tail.
+    const int height = static_cast<int>(rows.size()) / ncb;
+    const int end_of_speech = eos_frame >= 0 ? eos_frame : eos;
+    const int last = std::min(end_of_speech >= 0 ? end_of_speech : height, height - ncb + 1);
+    pcm.clear();
+    if ((last > stream.n_done && !zac_stream_decode(zac, stream, rows.data(), height, last, pcm)) ||
+        !zac_stream_flush(zac, stream, pcm)) {
+        LOGW("codec failed at the end");
+        return STATUS_FAILED;
     }
-    qt_audio_free(&out);
-    env->DeleteGlobalRef(call.sink);
-    if (status != QT_STATUS_OK && status != QT_STATUS_CANCELLED) {
-        LOGW("synthesis failed (%d): %s", status, qt_last_error());
-    }
-    if (call.sink_failed) return QT_STATUS_GENERATE_FAILED;
-    return status;
+    out.emit(pcm);
+    if (env->ExceptionCheck()) return STATUS_FAILED;
+    return out.stopped ? STATUS_CANCELLED : STATUS_OK;
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_app_baybook_data_speech_NativeTts_cancel(JNIEnv *, jobject, jlong handle) {
-    if (auto * engine = reinterpret_cast<Engine *>(handle)) engine->cancelled.store(true);
+    auto * engine = reinterpret_cast<Engine *>(handle);
+    if (engine) engine->cancelled.store(true);
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_app_baybook_data_speech_NativeTts_free(JNIEnv *, jobject, jlong handle) {
     auto * engine = reinterpret_cast<Engine *>(handle);
-    if (!engine) return;
-    qt_free(engine->ctx);
-    delete engine;
+    if (engine) destroy(engine);
 }

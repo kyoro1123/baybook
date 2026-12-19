@@ -32,10 +32,10 @@ import kotlin.concurrent.withLock
  * nothing to spare for a second one. It yields to translation between pieces
  * ([InferenceGate]) and gives the model's memory back after a while with nothing to do.
  *
- * It also yields to the screen at a change of paragraph ([hold]). The codec runs on the
- * GPU in one submission per piece, and while it does the phone draws nothing — measured,
- * 24 frames in 30 s of playback — so the page could only ever cut to the next paragraph.
- * Kept free at that moment, the GPU draws the page gliding there instead.
+ * It also yields to the screen at a change of paragraph ([hold]). Under the previous
+ * engine the codec ran on the GPU and the phone drew nothing while it did — measured,
+ * 24 frames in 30 s of playback. ZONOS3 runs on the CPU only; whether the hold is still
+ * needed is to be measured on the phone before it is taken out.
  */
 @Singleton
 class SpeechSynthesizer @Inject constructor(
@@ -62,9 +62,7 @@ class SpeechSynthesizer @Inject constructor(
 
     /**
      * Set by the player while someone is listening to silence — just after a tap, or when
-     * synthesis has fallen behind. Then the next sentence streams, so sound starts within
-     * a fraction of a second. Otherwise the player has audio in hand and sentences are
-     * made whole, which is faster overall and lets the voice pull ahead again.
+     * synthesis has fallen behind. A [Hold.UnlessWaiting] gives way to them.
      */
     var listenerWaiting: Boolean
         get() = waiting
@@ -88,7 +86,7 @@ class SpeechSynthesizer @Inject constructor(
     private var holding = Hold.None
     private val _busy = MutableStateFlow(false)
 
-    /** A piece is in the engine — and so, on the GPU, the screen cannot draw. */
+    /** A piece is in the engine. */
     val busy: StateFlow<Boolean> = _busy.asStateFlow()
 
     /** Only new pieces wait; one already in the engine cannot be interrupted, only finished. */
@@ -158,9 +156,8 @@ class SpeechSynthesizer @Inject constructor(
                     complete = false
                     break
                 }
-                val streaming = listenerWaiting
                 val done = gate.speaking {
-                    engine.synthesize(piece, request.speaker, request.language, request.seed, streaming) { pcm, n ->
+                    engine.synthesize(piece, request.speaker, request.language, request.seed) { pcm, n ->
                         stream.append(pcm, n)
                         true
                     }

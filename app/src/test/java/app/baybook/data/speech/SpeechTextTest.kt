@@ -12,7 +12,7 @@ class SpeechTextTest {
 
     @Test
     fun `a request survives the trip through its uri`() {
-        val request = SpeechRequest("他说：“A&B = 100%?” 然后走了。", Speaker.VIVIAN, Language.ZH)
+        val request = SpeechRequest("他说：“A&B = 100%?” 然后走了。", Speaker.ZH_FEMALE_1, Language.ZH)
         assertEquals(request, SpeechRequest.fromUri(request.toUri()))
     }
 
@@ -25,10 +25,10 @@ class SpeechTextTest {
 
     @Test
     fun `the key and seed depend on voice, language and text and nothing else`() {
-        val a = SpeechRequest("你好。", Speaker.SERENA, Language.ZH)
-        assertEquals(a.key, SpeechRequest("你好。", Speaker.SERENA, Language.ZH).key)
-        assertEquals(a.seed, SpeechRequest("你好。", Speaker.SERENA, Language.ZH).seed)
-        assertNotEquals(a.key, a.copy(speaker = Speaker.VIVIAN).key)
+        val a = SpeechRequest("你好。", Speaker.ZH_MALE_1, Language.ZH)
+        assertEquals(a.key, SpeechRequest("你好。", Speaker.ZH_MALE_1, Language.ZH).key)
+        assertEquals(a.seed, SpeechRequest("你好。", Speaker.ZH_MALE_1, Language.ZH).seed)
+        assertNotEquals(a.key, a.copy(speaker = Speaker.ZH_FEMALE_1).key)
         assertNotEquals(a.key, a.copy(text = "你好！").key)
         assertTrue(a.seed >= 0)
     }
@@ -58,11 +58,11 @@ class SpeechTextTest {
 
     @Test
     fun `a runaway is cut to seconds, ordinary speech is never cut`() {
-        // "（1779）" once ran to 40 s; one frame is 80 ms.
-        assertTrue(maxFrames("（1779）") * 0.08 < 5)
+        // "（1779）" once ran to 40 s; the model makes 15 frames a second.
+        assertTrue(maxFrames("（1779）") / 15.0 < 5)
         // A full piece read slowly, at about three characters a second, still fits.
         val piece = "这".repeat(80)
-        assertTrue(maxFrames(piece) * 0.08 > 80 / 3.0)
+        assertTrue(maxFrames(piece) / 15.0 > 80 / 3.0)
     }
 
     @Test
@@ -70,14 +70,5 @@ class SpeechTextTest {
         assertEquals("他说你好。", cleanForTts("他说：“你好。”".replace("：", "")))
         assertEquals("见网站。", cleanForTts("见 https://example.com/x?y=1 网站。"))
         assertEquals("真的吗？", cleanForTts("真的吗？？？"))
-    }
-
-    @Test
-    fun `correlation tells identical, unrelated and silent apart`() {
-        val wave = ShortArray(2400) { (8000 * kotlin.math.sin(it / 7.0)).toInt().toShort() }
-        assertEquals(1.0, correlation(wave, wave.copyOf()), 1e-9)
-        val noise = java.util.Random(1).let { r -> ShortArray(2400) { r.nextInt(16000).minus(8000).toShort() } }
-        assertTrue(correlation(wave, noise) < 0.2)
-        assertEquals(0.0, correlation(wave, ShortArray(2400)), 0.0)
     }
 }

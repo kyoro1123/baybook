@@ -1,15 +1,12 @@
 package app.baybook.ui.settings
 
-import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.baybook.BuildConfig
-import app.baybook.R
 import app.baybook.data.device.DeviceProfile
 import app.baybook.data.model.ModelPack
 import app.baybook.data.model.ModelStore
 import app.baybook.data.speech.SpeechCache
-import app.baybook.data.speech.SpeechEngine
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
@@ -27,7 +24,6 @@ import kotlinx.coroutines.withContext
 class SettingsViewModel @Inject constructor(
     private val models: ModelStore,
     private val cache: SpeechCache,
-    private val engine: SpeechEngine,
 ) : ViewModel() {
 
     val packs = models.state
@@ -46,14 +42,6 @@ class SettingsViewModel @Inject constructor(
     fun bytes(pack: ModelPack): Long = models.bytes(pack)
 
     fun download(pack: ModelPack) = models.download(listOf(pack))
-
-    /** Which part of the phone is speaking, once the first sentence has found out. */
-    @StringRes
-    fun accelerator(): Int = when (engine.codecDevice) {
-        null -> R.string.acceleration_pending
-        SpeechEngine.CPU -> R.string.acceleration_cpu
-        else -> R.string.acceleration_gpu
-    }
 
     fun clearCache() {
         viewModelScope.launch {

@@ -57,7 +57,6 @@ fun SettingsScreen(
         packBytes = ModelPack.entries.associateWith(viewModel::bytes),
         supported = viewModel.supported,
         cacheBytes = cacheBytes,
-        accelerator = stringResource(viewModel.accelerator()),
         version = viewModel.version,
         onBack = onBack,
         onDownload = viewModel::download,
@@ -75,7 +74,6 @@ fun SettingsContent(
     packBytes: Map<ModelPack, Long>,
     supported: Boolean,
     cacheBytes: Long?,
-    accelerator: String,
     version: String,
     onBack: () -> Unit,
     onDownload: (ModelPack) -> Unit,
@@ -161,8 +159,6 @@ fun SettingsContent(
 
             item {
                 Section(header = stringResource(R.string.about)) {
-                    ListRow(title = stringResource(R.string.acceleration), value = accelerator)
-                    RowDivider()
                     ListRow(title = stringResource(R.string.version), value = version)
                 }
             }

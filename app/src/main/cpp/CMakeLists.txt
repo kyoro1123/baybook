@@ -1,10 +1,12 @@
-# libbaybook_tts.so: Qwen3-TTS (qwentts.cpp) on its own ggml fork, CPU + Vulkan.
+# libbaybook_tts.so: ZONOS3-Mini on Zyphra's own C++/ggml runtime (servers/ggml), CPU only.
 #
-# The fork is the ggml qwentts.cpp ships with: it is the one measured on the phone
-# (talker on CPU, codec on Vulkan) and found numerically correct with the Q4_K_M codec.
-# Translation lives in a separate library (:native-mt) on upstream llama.cpp; the two
-# ggml copies never meet because every symbol here except the JNI entry points is
-# hidden (see the link options at the bottom).
+# Only the runtime's core is built: the backbone (zonos3) and the ZAC codec (zac.cpp).
+# Its own CMakeLists also builds the HTTP server, whose text normalizer is a Rust
+# library, so the sources are listed here instead. A link error after updating the
+# submodule means upstream moved a function into a file not listed below.
+#
+# Translation lives in a separate library on upstream llama.cpp; the two ggml copies
+# never meet because every symbol here except the JNI entry points is hidden.
 cmake_minimum_required(VERSION 3.22)
 project(baybook_tts LANGUAGES C CXX)
 
@@ -13,154 +15,108 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_C_VISIBILITY_PRESET hidden)
 set(CMAKE_CXX_VISIBILITY_PRESET hidden)
 set(CMAKE_VISIBILITY_INLINES_HIDDEN ON)
+# One compiler per core ran a 16 GB laptop out of memory on large sources.
+set_property(GLOBAL PROPERTY JOB_POOLS compile=6)
+set(CMAKE_JOB_POOL_COMPILE compile)
 
 set(THIRD_PARTY "${CMAKE_CURRENT_SOURCE_DIR}/../../../../third_party")
-set(QWENTTS "${THIRD_PARTY}/qwentts.cpp")
+set(ZONOS3 "${THIRD_PARTY}/zonos3")
+set(ZONOS3_SRC "${ZONOS3}/servers/ggml/src")
+# AGP hands paths over with backslashes, which CMake code reads as escapes.
+file(TO_CMAKE_PATH "${CMAKE_MAKE_PROGRAM}" APP_NINJA)
 
-# The codec's tensor names are longer than ggml's default 64. This changes the layout of
-# ggml_tensor, so it must hold for every translation unit that sees ggml.h.
-add_compile_definitions(GGML_MAX_NAME=128)
-
-# ── ggml ──────────────────────────────────────────────────────────────────────
+# ── ggml (the runtime's pinned copy) ──────────────────────────────────────────
+# The runtime carries its ggml changes as patches and applies them at configure time;
+# the same loop as its own CMakeLists. Most are for GPUs, but the codec's CPU
+# convolution (ggml_conv_1d_implicit) comes from one of them, so all are applied to
+# keep ggml exactly as Zyphra tests it. Already-patched trees are skipped.
+find_package(Git REQUIRED)
+file(GLOB GGML_PATCHES "${ZONOS3}/servers/ggml/patches/*.patch")
+list(SORT GGML_PATCHES)
+foreach(_patch ${GGML_PATCHES})
+    get_filename_component(_name ${_patch} NAME)
+    execute_process(
+        COMMAND ${GIT_EXECUTABLE} -C "${ZONOS3}/servers/ggml/ggml" apply --reverse --check ${_patch}
+        RESULT_VARIABLE _applied OUTPUT_QUIET ERROR_QUIET)
+    if (NOT _applied EQUAL 0)
+        execute_process(
+            COMMAND ${GIT_EXECUTABLE} -C "${ZONOS3}/servers/ggml/ggml" apply ${_patch}
+            RESULT_VARIABLE _rc ERROR_VARIABLE _err)
+        if (NOT _rc EQUAL 0)
+            message(FATAL_ERROR "ggml patch ${_name} does not apply:\n${_err}")
+        endif()
+    endif()
+endforeach()
 set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
 set(GGML_NATIVE OFF CACHE BOOL "" FORCE)
 set(GGML_OPENMP OFF CACHE BOOL "" FORCE)
+set(GGML_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+set(GGML_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
 # Every phone this app targets (Snapdragon 8 Gen 1 and later, Dimensity 9000 and later)
-# has dotprod and i8mm. The app checks HWCAP2_I8MM before loading this library, so an
-# older phone is told it is unsupported instead of dying of SIGILL.
+# has dotprod and i8mm. The app checks for i8mm before loading this library, so an
+# older phone is told it is unsupported instead of dying of SIGILL. i8mm is also what
+# the runtime's repacked Q4_0 experts run on: the backbone made 9.6 s of speech in 0.7 s.
 set(GGML_CPU_ARM_ARCH "armv8.6-a+dotprod+i8mm+fp16" CACHE STRING "" FORCE)
-set(GGML_VULKAN ON CACHE BOOL "" FORCE)
+add_subdirectory("${ZONOS3}/servers/ggml/ggml" ggml EXCLUDE_FROM_ALL)
 
-# Vulkan: the loader comes from the NDK sysroot, the C++ headers (vulkan.hpp, which the
-# NDK does not ship) from the pinned Vulkan-Headers submodule, and glslc from the NDK.
-find_library(APP_VULKAN_LIB vulkan REQUIRED)
-set(Vulkan_LIBRARY "${APP_VULKAN_LIB}" CACHE FILEPATH "" FORCE)
-set(Vulkan_INCLUDE_DIR "${THIRD_PARTY}/Vulkan-Headers/include" CACHE PATH "" FORCE)
-if(CMAKE_HOST_SYSTEM_NAME STREQUAL "Windows")
-    set(APP_HOST_TAG windows-x86_64)
-    set(APP_EXE .exe)
-elseif(CMAKE_HOST_SYSTEM_NAME STREQUAL "Darwin")
-    set(APP_HOST_TAG darwin-x86_64)
-    set(APP_EXE "")
-else()
-    set(APP_HOST_TAG linux-x86_64)
-    set(APP_EXE "")
-endif()
-set(Vulkan_GLSLC_EXECUTABLE "${ANDROID_NDK}/shader-tools/${APP_HOST_TAG}/glslc${APP_EXE}" CACHE FILEPATH "" FORCE)
-# find_package(Vulkan) runs under the NDK toolchain, which confines package searches to
-# the sysroot; the headers above live outside it.
-set(CMAKE_FIND_ROOT_PATH_MODE_PACKAGE BOTH)
-
-# ggml-vulkan asks for the SPIRV-Headers package, for a handful of opcode constants. The
-# NDK carries those headers inside its shaderc sources; a two-line package config points
-# at them, so neither this machine nor CI needs a Vulkan SDK installed.
-set(APP_SPIRV_DIR "${CMAKE_BINARY_DIR}/spirv-headers")
-file(WRITE "${APP_SPIRV_DIR}/SPIRV-HeadersConfig.cmake"
-"if(NOT TARGET SPIRV-Headers::SPIRV-Headers)
-  add_library(SPIRV-Headers::SPIRV-Headers INTERFACE IMPORTED)
-  set_target_properties(SPIRV-Headers::SPIRV-Headers PROPERTIES INTERFACE_INCLUDE_DIRECTORIES
-    \"${ANDROID_NDK}/sources/third_party/shaderc/third_party/spirv-tools/external/spirv-headers/include\")
-endif()
-")
-set(SPIRV-Headers_DIR "${APP_SPIRV_DIR}" CACHE PATH "" FORCE)
-
-# The shader generator is a small program ggml builds for this computer, not the phone,
-# in a nested CMake run. Its own toolchain template breaks here — it pastes AGP's
-# backslashed output path into CMake code and does not pass on which Ninja to use — so
-# it gets one written here: the computer's compiler and the Ninja building everything else.
-find_program(APP_HOST_CC NAMES gcc clang cc NO_CMAKE_FIND_ROOT_PATH REQUIRED)
-find_program(APP_HOST_CXX NAMES g++ clang++ c++ NO_CMAKE_FIND_ROOT_PATH REQUIRED)
-# AGP hands paths over with backslashes, which CMake code reads as escapes.
-file(TO_CMAKE_PATH "${CMAKE_MAKE_PROGRAM}" APP_NINJA)
-set(HOST_TOOLCHAIN "${CMAKE_BINARY_DIR}/host-toolchain.cmake")
-file(WRITE "${HOST_TOOLCHAIN}"
-"set(CMAKE_BUILD_TYPE Release)
-set(CMAKE_C_COMPILER \"${APP_HOST_CC}\")
-set(CMAKE_CXX_COMPILER \"${APP_HOST_CXX}\")
-set(CMAKE_MAKE_PROGRAM \"${APP_NINJA}\" CACHE FILEPATH \"\")
-")
-set(GGML_VULKAN_SHADERS_GEN_TOOLCHAIN "${HOST_TOOLCHAIN}" CACHE FILEPATH "" FORCE)
-
-add_subdirectory("${QWENTTS}/ggml" ggml EXCLUDE_FROM_ALL)
-
-# ── qwentts ───────────────────────────────────────────────────────────────────
-# Its sources are copied into the build tree and adjusted there, so the submodule stays
-# pristine and updating it is a plain checkout. Each adjustment names the exact text it
-# replaces and fails the configure if that text has moved: an upstream change must be
-# looked at, not silently skipped.
-set(QT_SRC "${CMAKE_CURRENT_BINARY_DIR}/qwentts-src")
-file(GLOB QT_FILES "${QWENTTS}/src/*.h" "${QWENTTS}/src/*.cpp")
-file(MAKE_DIRECTORY "${QT_SRC}")
-
-function(vendor_patch name content_var)
-    set(out "${QT_SRC}/${name}")
-    if(EXISTS "${out}")
-        file(READ "${out}" old)
-        if(old STREQUAL "${${content_var}}")
-            return()
-        endif()
-    endif()
-    file(WRITE "${out}" "${${content_var}}")
+# ── zonos3 core ───────────────────────────────────────────────────────────────
+# The registries the runtime shares with Zyphra's Python package, compiled in as
+# headers exactly as its own CMakeLists does (zonos3_embed_json there).
+set(ZONOS3_GENERATED "${CMAKE_CURRENT_BINARY_DIR}/zonos3-generated")
+function(zonos3_embed_json source symbol header)
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${source})
+    file(READ ${source} hex HEX)
+    string(LENGTH "${hex}" hex_len)
+    math(EXPR ZONOS3_EMBED_LEN "${hex_len} / 2")
+    string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," ZONOS3_EMBED_BYTES "${hex}")
+    set(ZONOS3_EMBED_SOURCE ${source})
+    set(ZONOS3_EMBED_SYMBOL ${symbol})
+    configure_file("${ZONOS3_SRC}/embed-json.h.in" "${ZONOS3_GENERATED}/${header}" @ONLY)
 endfunction()
+set(ZONOS3_REGISTRIES "${ZONOS3}/model/src/zonos3/registries")
+zonos3_embed_json("${ZONOS3_REGISTRIES}/languages.json" zonos3_languages_json zonos3-languages-json.h)
+zonos3_embed_json("${ZONOS3_REGISTRIES}/generation.json" zonos3_generation_json zonos3-generation-json.h)
+zonos3_embed_json("${ZONOS3_REGISTRIES}/short_text.json" zonos3_short_text_json zonos3-short-text-json.h)
 
-function(vendor_replace content_var file anchor replacement)
-    string(FIND "${${content_var}}" "${anchor}" at)
-    if(at EQUAL -1)
-        message(FATAL_ERROR "qwentts ${file}: patch anchor not found, upstream changed:\n${anchor}")
-    endif()
-    string(REPLACE "${anchor}" "${replacement}" patched "${${content_var}}")
-    set(${content_var} "${patched}" PARENT_SCOPE)
-endfunction()
+add_library(zonos3-lmdb STATIC
+    "${ZONOS3}/servers/ggml/vendor/lmdb/mdb.c"
+    "${ZONOS3}/servers/ggml/vendor/lmdb/midl.c")
+target_include_directories(zonos3-lmdb PUBLIC "${ZONOS3}/servers/ggml/vendor/lmdb")
+target_compile_options(zonos3-lmdb PRIVATE -w)
 
-foreach(src IN LISTS QT_FILES)
-    get_filename_component(name "${src}" NAME)
-    file(READ "${src}" content)
-    if(name STREQUAL "backend.h")
-        # Thread count from the app: it knows how many big cores the phone has, and more
-        # threads than that are slower, not faster (measured: 8 threads lose to 6).
-        vendor_replace(content "${name}"
-            "static int backend_cpu_n_threads(void) {\n"
-            "static int backend_cpu_n_threads(void) {\n    if (const char * e = std::getenv(\"QT_THREADS\")) { int t = std::atoi(e); if (t > 0) return t; }\n")
-    elseif(name STREQUAL "pipeline-tts.cpp")
-        # The codec on its own device. The talker's per-frame graphs are small and run
-        # faster on the CPU; the codec is half the work and much faster on the GPU.
-        vendor_replace(content "${name}"
-            "    if (!pipeline_codec_load(&pt->codec, codec_gguf_path, bp)) {\n"
-            "    BackendPair codec_bp = bp;\n    if (const char * cd = std::getenv(\"QT_CODEC_DEVICE\")) codec_bp = backend_init(\"Codec\", cd);\n    if (!pipeline_codec_load(&pt->codec, codec_gguf_path, codec_bp)) {\n")
-    endif()
-    vendor_patch("${name}" content)
-endforeach()
-
-execute_process(
-    COMMAND git rev-parse --short HEAD
-    WORKING_DIRECTORY "${QWENTTS}"
-    OUTPUT_VARIABLE QT_HASH OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
-if(NOT QT_HASH)
-    set(QT_HASH unknown)
-endif()
-set(QT_VERSION_H "#pragma once\n#define QWEN_VERSION \"${QT_HASH}\"\n")
-vendor_patch("version.h" QT_VERSION_H)
-
-add_library(qwen-core STATIC
-    "${QT_SRC}/qwen.cpp"
-    "${QT_SRC}/pipeline-tts.cpp"
-    "${QT_SRC}/pipeline-codec.cpp")
-target_compile_definitions(qwen-core PUBLIC QWEN_STATIC)
-target_include_directories(qwen-core PUBLIC "${QT_SRC}")
-target_link_libraries(qwen-core PUBLIC ggml ggml-base ggml-cpu ggml-vulkan)
-target_compile_options(qwen-core PRIVATE -w)
+add_library(zonos3-core STATIC
+    "${ZONOS3_SRC}/zonos3-text.cpp"
+    "${ZONOS3_SRC}/zonos3.cpp"
+    "${ZONOS3_SRC}/zonos3-graph.cpp"
+    "${ZONOS3_SRC}/zonos3-sampler.cpp"
+    "${ZONOS3_SRC}/zonos3-prompt.cpp"
+    "${ZONOS3_SRC}/zonos3-tokenizer.cpp"
+    "${ZONOS3_SRC}/zonos3-steer.cpp"
+    "${ZONOS3_SRC}/zonos3-languages.cpp"
+    "${ZONOS3_SRC}/zonos3-generation.cpp"
+    "${ZONOS3_SRC}/zonos3-phonemes.cpp"
+    "${ZONOS3_SRC}/zonos3-laci.cpp"
+    "${ZONOS3_SRC}/zonos3-span-follow.cpp"
+    "${ZONOS3_SRC}/zonos3-short-text.cpp"
+    "${ZONOS3_SRC}/zonos3-accent.cpp"
+    "${ZONOS3_SRC}/zonos3-edit.cpp"
+    "${ZONOS3_SRC}/zac.cpp")
+target_include_directories(zonos3-core
+    PUBLIC "${ZONOS3_SRC}" "${ZONOS3}/servers/ggml/ggml/include"
+    PRIVATE "${ZONOS3}/servers/ggml/vendor" "${ZONOS3_GENERATED}")
+target_link_libraries(zonos3-core PUBLIC ggml zonos3-lmdb ${CMAKE_DL_LIBS})
+target_compile_options(zonos3-core PRIVATE -w)
 
 # ── JNI ───────────────────────────────────────────────────────────────────────
 add_library(baybook_tts SHARED tts_jni.cpp)
-target_link_libraries(baybook_tts PRIVATE qwen-core log)
+target_link_libraries(baybook_tts PRIVATE zonos3-core log)
 # Only the JNI entry points leave this library; ggml's own symbols stay inside, so the
 # translation library's (different) ggml can never be bound to them by accident.
 target_link_options(baybook_tts PRIVATE -Wl,--exclude-libs,ALL -Wl,--gc-sections)
 
 # ── libbaybook_mt.so: Hy-MT on upstream llama.cpp, CPU only ────────────────────
-# A separate CMake build (its ggml targets would collide with the fork's above), run as
-# an external project with the same Android toolchain. No Vulkan: the GPU belongs to
-# the voice, and the translator's few seconds of CPU need nothing more.
+# A separate CMake build (its ggml targets would collide with the voice's above), run as
+# an external project with the same Android toolchain.
 include(ExternalProject)
 set(LLAMA_BUILD "${CMAKE_CURRENT_BINARY_DIR}/llama-build")
 set(LLAMA_LIBS

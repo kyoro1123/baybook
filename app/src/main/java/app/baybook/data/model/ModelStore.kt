@@ -40,25 +40,33 @@ enum class ModelFile(
     val bytes: Long,
     val sha256: String,
     val pack: ModelPack,
+    /** Where it sits in the repo, which may be a folder; it is stored as [fileName]. */
+    val repoPath: String = fileName,
+    /** A commit, so a re-upload upstream cannot change what the checksum was taken of. */
+    val revision: String = "main",
 ) {
-    TALKER(
-        "qwen-talker-0.6b-customvoice-Q4_K_M.gguf", "Serveurperso/Qwen3-TTS-GGUF", 604_878_080,
-        "b3a7e6613d80f8a703c06267fc1e94d48ce91932ab82ab6e31c50f4ca4868e1e", ModelPack.SPEECH,
+    // ZONOS3-Mini: the backbone and its codec. The voices come as ready speaker
+    // embeddings, so the speaker encoder is not needed.
+    BACKBONE(
+        "backbone-ptq.gguf", ZONOS3_REPO, 663_150_624,
+        "66fceb6d73a8c30bde80249e4112bb308380ab7f3384fa11c8e4048115e4ceec", ModelPack.SPEECH,
+        repoPath = "gguf/backbone-ptq.gguf", revision = ZONOS3_REVISION,
     ),
-
-    // Q4_K_M, not Q8_0: ggml's Vulkan Q8_0 matmul is wrong on Adreno and the codec's
-    // output is pure noise. Measured against the CPU: Q4_K_M correlates 0.9995.
     CODEC(
-        "qwen-tokenizer-12hz-Q4_K_M.gguf", "Serveurperso/Qwen3-TTS-GGUF", 254_974_752,
-        "cf3788b4d50aaa665fb6e57c170396aae03a3555fea52d2b5d0cda902d658039", ModelPack.SPEECH,
+        "zac-keep2.gguf", ZONOS3_REPO, 452_325_440,
+        "834e5b70b88294afc3c702a478487e0664dcc6b574c16fc6167d72444aabeafd", ModelPack.SPEECH,
+        repoPath = "gguf/zac-keep2.gguf", revision = ZONOS3_REVISION,
     ),
     TRANSLATOR(
         "Hy-MT3-1.8B-Q4_K_M.gguf", "tencent/Hy-MT3-1.8B-GGUF", 1_348_432_160,
         "bae6e591103654ff43ef0de7d1492f6e6df1f955505f6bb2cc52e86fc399a942", ModelPack.TRANSLATION,
     );
 
-    fun url(host: String) = "https://$host/$repo/resolve/main/$fileName"
+    fun url(host: String) = "https://$host/$repo/resolve/$revision/$repoPath"
 }
+
+private const val ZONOS3_REPO = "Zyphra/ZONOS3-Mini"
+private const val ZONOS3_REVISION = "8843977b1f3340c2bd8d7082692809ad5189e33c"
 
 sealed interface PackState {
     data object Missing : PackState

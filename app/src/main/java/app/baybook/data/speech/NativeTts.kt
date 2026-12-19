@@ -6,11 +6,11 @@ fun interface PcmSink {
 }
 
 /**
- * The JNI surface of libbaybook_tts.so, and nothing more. Lifetimes, threads and failure
- * handling belong to [SpeechEngine].
+ * ZONOS3-Mini through Zyphra's own runtime (app/src/main/cpp/tts_jni.cpp). One handle is
+ * one loaded model; it speaks one passage at a time.
  */
 internal object NativeTts {
-    const val SAMPLE_RATE = 24_000
+    const val SAMPLE_RATE = 44_100
     const val STATUS_OK = 0
     const val STATUS_CANCELLED = -5
 
@@ -18,27 +18,23 @@ internal object NativeTts {
         System.loadLibrary("baybook_tts")
     }
 
-    /** Zero on failure. [codecDevice] null keeps the codec on the CPU with the talker. */
-    external fun init(talker: String, codec: String, codecDevice: String?, threads: Int): Long
+    /** Zero on failure. */
+    external fun init(backbone: String, codec: String, threads: Int): Long
 
     /**
-     * Blocks until done. With [stream] the audio arrives in small pieces from the engine's
-     * own thread, the first within about 0.3 s; without it, in one piece at the end,
-     * sooner overall.
+     * Blocks until the passage is spoken, cancelled or failed. [voice] is a speaker
+     * embedding file (.npy), [maxFrames] the cap in the model's 15 Hz frames.
      */
     external fun synthesize(
         handle: Long,
         text: String,
-        speaker: String,
-        language: String,
+        voice: String,
         seed: Long,
-        stream: Boolean,
-        /** The most audio frames (80 ms each) the text may become. */
         maxFrames: Int,
         sink: PcmSink,
     ): Int
 
-    /** Safe from any thread; the running synthesis stops within about one audio frame. */
+    /** Stops the running [synthesize] within one frame. Any thread. */
     external fun cancel(handle: Long)
 
     external fun free(handle: Long)
