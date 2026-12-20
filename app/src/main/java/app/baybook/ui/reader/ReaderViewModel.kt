@@ -18,9 +18,9 @@ import app.baybook.data.repository.ProgressStore
 import app.baybook.data.repository.SettingsStore
 import app.baybook.data.speech.SpeechSynthesizer
 import app.baybook.data.translation.Translator
-import app.baybook.domain.error.Codes
+import app.baybook.domain.error.ErrorCode
 import app.baybook.domain.model.Chapter
-import app.baybook.domain.model.EpubBook
+import app.baybook.domain.model.Book
 import app.baybook.domain.model.Language
 import app.baybook.domain.model.ReadingPosition
 import app.baybook.domain.model.VoiceSpec
@@ -29,7 +29,6 @@ import app.baybook.domain.reader.ReaderEvent
 import app.baybook.domain.reader.ReaderState
 import app.baybook.domain.reader.on
 import app.baybook.data.repository.BookRepository
-import app.baybook.ui.common.persist
 import app.baybook.ui.design.generatedCoverFile
 import app.baybook.ui.error.describe
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -70,10 +69,8 @@ data class TranslationState(
 
 data class ReaderUiState(
     val bookTitle: String = "",
-    val coverPath: String? = null,
     /** The book's language, which picks the face its text is set in. */
     val language: Language = Language.ZH,
-    val chapterTitle: String = "",
     val chapter: Chapter? = null,
     val reader: ReaderState = ReaderState(),
     val isLoading: Boolean = true,
@@ -116,7 +113,6 @@ class ReaderViewModel @Inject constructor(
 ) : ViewModel() {
 
     val bookId: String = checkNotNull(savedStateHandle["bookId"])
-    private val startChapterId: String? = savedStateHandle["startChapterId"]
 
     private val _uiState = MutableStateFlow(ReaderUiState())
     val uiState = _uiState.asStateFlow()
@@ -133,22 +129,15 @@ class ReaderViewModel @Inject constructor(
     val fontSize = settings.fontSize
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SettingsStore.DEFAULT_FONT_SIZE)
 
-    private var book: EpubBook? = null
+    private var book: Book? = null
     private var voice: VoiceSpec? = null
     private var sleepJob: Job? = null
     private var translateJob: Job? = null
 
-    /**
-  * Null until the media session answers, and null for good if it never does.
-  *
-  * Not a `lateinit`: that made every use of it safe only by argument about which call
-  * path runs first, and a foundation whose safety has to be traced is one the next
-  * feature breaks.
-  */
+    /** Null until the media session answers, and null for good if it never does. */
     private var playback: ChapterPlayback? = null
 
     init {
-        viewModelScope.launch { observeChapters() }
         // Live, so that finishing the download in settings and coming back just works.
         models.state
             .map { DeviceProfile.supportsLocalModels && it[ModelPack.SPEECH] == PackState.Ready }
@@ -172,10 +161,8 @@ class ReaderViewModel @Inject constructor(
     }
 
     /**
-     * The book is watched, not sampled. Voice and language live on the book and are set
-     * on the detail screen, which is one tap away and comes straight back here — a value
-     * read once at open would leave this screen playing the previous voice and
-     * translating in the previous direction.
+     * The book is watched, not sampled: the voice is changed from this screen's own
+     * sheet, and a value read once at open would go on playing the previous voice.
      */
     private suspend fun observeBook() {
         bookRepository.observeBook(bookId)
@@ -185,12 +172,11 @@ class ReaderViewModel @Inject constructor(
                 val previous = book
                 book = loaded
                 voice = loaded.voice
-                _uiState.update {
-                    it.copy(bookTitle = loaded.title, coverPath = loaded.coverImagePath, language = loaded.language)
-                }
+                _uiState.update { it.copy(bookTitle = loaded.title, language = loaded.language) }
+                refreshChapters()
                 when {
-                    // Import refuses an empty spine, but a book indexed before that rule
-                    // could still have none; it gets a sentence instead of a crash.
+                    // Import refuses a book with nothing to read; a re-clean could still
+                    // leave one empty, and it gets a sentence instead of a crash.
                     previous == null && loaded.chapters.isEmpty() -> _uiState.update {
                         it.copy(isLoading = false, error = R.string.error_no_readable_chapters)
                     }
@@ -204,33 +190,21 @@ class ReaderViewModel @Inject constructor(
             }
     }
 
-    /** The chapter list, with how far into each one the reader got. */
-    private suspend fun observeChapters() {
-        bookRepository.observeBook(bookId).filterNotNull().collect { loaded ->
-            val read = progress.sentencesReadPerChapter(bookId)
-            _chapters.value = loaded.chapters.map {
-                ChapterRow(
-                    id = it.id,
-                    title = it.title,
-                    index = it.indexInBook,
-                    sentenceCount = it.sentenceCount,
-                    sentencesRead = read[it.id] ?: 0,
-                )
-            }
-        }
-    }
-
-    /** Fresh figures each time the sheet opens: progress moves as the reader listens. */
+    /**
+     * The chapter list, with how far into each one the reader got. Fresh figures each
+     * time the sheet opens: progress moves as the reader listens.
+     */
     fun refreshChapters() {
+        val chapters = book?.chapters ?: return
         viewModelScope.launch {
             val read = progress.sentencesReadPerChapter(bookId)
-            _chapters.update { rows -> rows.map { it.copy(sentencesRead = read[it.id] ?: 0) } }
+            _chapters.value = chapters.map { ChapterRow(it.id, it.title, it.index, it.sentenceCount, read[it.id] ?: 0) }
         }
     }
 
-    /** The saved chapter, if it still exists — a reindex may have renamed it away. */
-    private suspend fun openingChapter(book: EpubBook): String {
-        val wanted = startChapterId ?: progress.resumeChapter(bookId)
+    /** The saved chapter, if it still exists — a re-clean may have dropped it. */
+    private suspend fun openingChapter(book: Book): String {
+        val wanted = progress.resumeChapter(bookId)
         return book.chapters.firstOrNull { it.id == wanted }?.id ?: book.chapters.first().id
     }
 
@@ -278,7 +252,7 @@ class ReaderViewModel @Inject constructor(
         val chapter = _uiState.value.chapter ?: return
         // From the top: having just finished the previous chapter, a saved position left
         // over from browsing this one earlier would be a strange place to land.
-        moveChapter(chapter.indexInBook + 1, autoPlay = true, fromStart = true)
+        moveChapter(chapter.index + 1, autoPlay = true, fromStart = true)
     }
 
     /**
@@ -293,8 +267,13 @@ class ReaderViewModel @Inject constructor(
 
     // ── Preferences reachable from the player ─────────────────────────────────
 
-    fun setFontSize(size: Int) = persist { settings.setFontSize(size) }
-    fun setSpeechRate(rate: Float) = persist { settings.setSpeechRate(rate) }
+    fun setFontSize(size: Int) {
+        viewModelScope.launch { settings.setFontSize(size) }
+    }
+
+    fun setSpeechRate(rate: Float) {
+        viewModelScope.launch { settings.setSpeechRate(rate) }
+    }
 
     /**
      * The timer lives with the reading screen, so leaving it cancels the countdown.
@@ -334,7 +313,7 @@ class ReaderViewModel @Inject constructor(
         is PlaybackEvent.Waiting -> _uiState.update { it.copy(waiting = event.waiting) }
         // The player only knows that a read failed; the synthesizer knows why.
         PlaybackEvent.Failed -> {
-            val reason = synthesizer.failure.value?.describe() ?: Codes.TTS_FAILED.describe()
+            val reason = synthesizer.failure.value?.describe() ?: ErrorCode.TTS_FAILED.describe()
             _uiState.update { it.copy(waiting = false, error = reason) }
             send(ReaderEvent.PlayerToggled(false))
         }
@@ -401,7 +380,7 @@ class ReaderViewModel @Inject constructor(
                 // pause button for audio that was never going to start.
                 send(ReaderEvent.ChapterLoaded(start, play))
                 _uiState.update {
-                    it.copy(chapterTitle = chapter.title, chapter = chapter, isLoading = false)
+                    it.copy(chapter = chapter, isLoading = false)
                 }
                 progress.markChapterOpened(bookId, chapterId)
 
@@ -430,7 +409,7 @@ class ReaderViewModel @Inject constructor(
             from = from,
             play = play,
             metadata = MediaMetadata.Builder()
-                .setTitle(context.chapterTitle(chapter.title, chapter.indexInBook))
+                .setTitle(context.chapterTitle(chapter.title, chapter.index))
                 .setArtist(context.bookTitle(_uiState.value.bookTitle))
                 .setArtworkUri(artwork().toUri())
                 .build(),

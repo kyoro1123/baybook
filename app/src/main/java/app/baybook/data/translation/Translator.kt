@@ -7,7 +7,7 @@ import app.baybook.data.device.DeviceProfile
 import app.baybook.data.model.ModelFile
 import app.baybook.data.model.ModelStore
 import app.baybook.data.speech.InferenceGate
-import app.baybook.domain.error.Codes
+import app.baybook.domain.error.ErrorCode
 import app.baybook.domain.error.AppException
 import app.baybook.domain.model.Language
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -99,7 +99,7 @@ class Translator @Inject constructor(
             }.also { it.waiters++ }
         }
         try {
-            return work.result.await() ?: throw AppException(Codes.TRN_FAILED, "empty result")
+            return work.result.await() ?: throw AppException(ErrorCode.TRANSLATION_FAILED, "empty result")
         } finally {
             release(work)
         }
@@ -157,11 +157,11 @@ class Translator @Inject constructor(
 
     private fun open(): Long {
         if (handle != 0L) return handle
-        if (!DeviceProfile.supportsLocalModels) throw AppException(Codes.ENGINE_UNSUPPORTED)
-        val path = models.path(ModelFile.TRANSLATOR) ?: throw AppException(Codes.MODEL_MISSING)
+        if (!DeviceProfile.supportsLocalModels) throw AppException(ErrorCode.ENGINE_UNSUPPORTED)
+        val path = models.path(ModelFile.TRANSLATOR) ?: throw AppException(ErrorCode.MODEL_MISSING)
         val started = SystemClock.elapsedRealtime()
         val h = NativeMt.load(path.path, DeviceProfile.inferenceThreads)
-        if (h == 0L) throw AppException(Codes.TRN_FAILED, "load failed")
+        if (h == 0L) throw AppException(ErrorCode.TRANSLATION_FAILED, "load failed")
         Log.i(TAG, "loaded in ${SystemClock.elapsedRealtime() - started} ms")
         handle = h
         return h

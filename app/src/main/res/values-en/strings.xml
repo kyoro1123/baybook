@@ -39,8 +39,7 @@
     <string name="get_voice_model">Download the voice model</string>
     <string name="voice_model_hint">About 1.1 GB, once. After that, listening works fully offline.</string>
     <string name="library_empty">No books yet</string>
-    <string name="library_empty_hint">Import an EPUB to read it or listen to it.</string>
-    <string name="import_epub">Import EPUB</string>
+    <string name="library_empty_hint">Import a book to read it or listen to it.\nEPUB, MOBI, AZW3 and TXT all work.</string>
 
     <!-- Book -->
     <string name="delete_book_title">Delete this book?</string>

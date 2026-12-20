@@ -1,12 +1,12 @@
 {
   "formatVersion": 1,
   "database": {
-    "version": 1,
-    "identityHash": "1bafe16b0ac168b086b292f341c29db7",
+    "version": 2,
+    "identityHash": "9569488ae209b778a2f6735ed48354df",
     "entities": [
       {
         "tableName": "books",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `title` TEXT NOT NULL, `author` TEXT, `coverImagePath` TEXT, `importedAt` INTEGER NOT NULL, `language` TEXT NOT NULL, `voiceId` TEXT NOT NULL, `lastChapterId` TEXT, `lastOpenedAt` INTEGER NOT NULL, `parseVersion` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `title` TEXT NOT NULL, `author` TEXT, `coverImagePath` TEXT, `importedAt` INTEGER NOT NULL, `language` TEXT NOT NULL, `voiceId` TEXT NOT NULL, `lastChapterId` TEXT, `lastOpenedAt` INTEGER NOT NULL, `textVersion` INTEGER NOT NULL, PRIMARY KEY(`id`))",
         "fields": [
           {
             "fieldPath": "id",
@@ -60,8 +60,8 @@
             "notNull": true
           },
           {
-            "fieldPath": "parseVersion",
-            "columnName": "parseVersion",
+            "fieldPath": "textVersion",
+            "columnName": "textVersion",
             "affinity": "INTEGER",
             "notNull": true
           }
@@ -74,8 +74,8 @@
         }
       },
       {
-        "tableName": "chapter_indices",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `bookId` TEXT NOT NULL, `title` TEXT NOT NULL, `href` TEXT NOT NULL, `indexInBook` INTEGER NOT NULL, `sentenceCount` INTEGER NOT NULL, PRIMARY KEY(`id`), FOREIGN KEY(`bookId`) REFERENCES `books`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "tableName": "chapters",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `bookId` TEXT NOT NULL, `title` TEXT NOT NULL, `index` INTEGER NOT NULL, `sentenceCount` INTEGER NOT NULL, PRIMARY KEY(`id`), FOREIGN KEY(`bookId`) REFERENCES `books`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
         "fields": [
           {
             "fieldPath": "id",
@@ -96,14 +96,8 @@
             "notNull": true
           },
           {
-            "fieldPath": "href",
-            "columnName": "href",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "indexInBook",
-            "columnName": "indexInBook",
+            "fieldPath": "index",
+            "columnName": "index",
             "affinity": "INTEGER",
             "notNull": true
           },
@@ -122,13 +116,13 @@
         },
         "indices": [
           {
-            "name": "index_chapter_indices_bookId",
+            "name": "index_chapters_bookId",
             "unique": false,
             "columnNames": [
               "bookId"
             ],
             "orders": [],
-            "createSql": "CREATE INDEX IF NOT EXISTS `index_chapter_indices_bookId` ON `${TABLE_NAME}` (`bookId`)"
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_chapters_bookId` ON `${TABLE_NAME}` (`bookId`)"
           }
         ],
         "foreignKeys": [
@@ -192,7 +186,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '1bafe16b0ac168b086b292f341c29db7')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '9569488ae209b778a2f6735ed48354df')"
     ]
   }
 }

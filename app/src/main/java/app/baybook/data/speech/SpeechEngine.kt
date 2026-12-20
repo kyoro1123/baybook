@@ -7,7 +7,7 @@ import app.baybook.data.device.DeviceProfile
 import app.baybook.data.model.ModelFile
 import app.baybook.data.model.ModelStore
 import app.baybook.domain.error.AppException
-import app.baybook.domain.error.Codes
+import app.baybook.domain.error.ErrorCode
 import app.baybook.domain.model.Language
 import app.baybook.domain.model.Speaker
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -35,7 +35,7 @@ class SpeechEngine @Inject constructor(
         return when (status) {
             NativeTts.STATUS_OK -> true
             NativeTts.STATUS_CANCELLED -> false
-            else -> throw AppException(Codes.TTS_FAILED, "status $status")
+            else -> throw AppException(ErrorCode.TTS_FAILED, "status $status")
         }
     }
 
@@ -53,13 +53,13 @@ class SpeechEngine @Inject constructor(
 
     private fun open(): Long {
         handle.takeIf { it != 0L }?.let { return it }
-        if (!DeviceProfile.supportsLocalModels) throw AppException(Codes.ENGINE_UNSUPPORTED)
-        val backbone = models.path(ModelFile.BACKBONE) ?: throw AppException(Codes.MODEL_MISSING)
-        val codec = models.path(ModelFile.CODEC) ?: throw AppException(Codes.MODEL_MISSING)
+        if (!DeviceProfile.supportsLocalModels) throw AppException(ErrorCode.ENGINE_UNSUPPORTED)
+        val backbone = models.path(ModelFile.BACKBONE) ?: throw AppException(ErrorCode.MODEL_MISSING)
+        val codec = models.path(ModelFile.CODEC) ?: throw AppException(ErrorCode.MODEL_MISSING)
         val threads = DeviceProfile.inferenceThreads
         val started = SystemClock.elapsedRealtime()
         val h = NativeTts.init(backbone.path, codec.path, threads)
-        if (h == 0L) throw AppException(Codes.TTS_FAILED, "init failed")
+        if (h == 0L) throw AppException(ErrorCode.TTS_FAILED, "init failed")
         // Warning level: some phones (MIUI) drop an app's info logs.
         Log.w(TAG, "opened in ${SystemClock.elapsedRealtime() - started} ms, $threads threads")
         handle = h

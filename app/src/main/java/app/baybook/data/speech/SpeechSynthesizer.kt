@@ -1,7 +1,7 @@
 package app.baybook.data.speech
 
 import android.util.Log
-import app.baybook.domain.error.Codes
+import app.baybook.domain.error.ErrorCode
 import app.baybook.domain.error.AppException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -143,7 +143,7 @@ class SpeechSynthesizer @Inject constructor(
             stream.fail(e)
         } catch (e: Exception) {
             Log.e(TAG, "synthesis failed", e)
-            val wrapped = AppException(Codes.TTS_FAILED, e.message, e)
+            val wrapped = AppException(ErrorCode.TTS_FAILED, e.message, e)
             _failure.value = wrapped
             stream.fail(wrapped)
         }

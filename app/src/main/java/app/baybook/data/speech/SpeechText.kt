@@ -39,7 +39,10 @@ data class SpeechRequest(
     companion object {
         const val SCHEME = "speech"
 
-        /** Bumped whenever the model files or synthesis settings change, which retires the cache. 3: ZONOS3-Mini (audio.cpp); 4: Zyphra runtime; 5: with number reading. */
+        /**
+         * Bumped whenever the model files or synthesis settings change, which retires the
+         * cache. Never reset: a number used before would serve that engine's old audio.
+         */
         const val ENGINE_VERSION = 5
 
         fun fromUri(uri: String): SpeechRequest? {

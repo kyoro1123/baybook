@@ -3,26 +3,26 @@ package app.baybook.domain.model
 import app.baybook.domain.text.ChapterText
 import app.baybook.domain.text.Grouping
 
-data class EpubBook(
+/** A book on the shelf, with its chapters' names and lengths but none of their text. */
+data class Book(
     val id: String,
     val title: String,
     val author: String?,
     val coverImagePath: String?,
-    val chapters: List<ChapterIndex>,
-    val importedAt: Long,
-    /** Set by the user; the single source of language for synthesis and translation. */
+    val chapters: List<ChapterInfo>,
+    /** Set by the reader; the single source of language for synthesis and translation. */
     val language: Language,
-    /** The model's speaker name; blank or unknown means the language's default voice. */
+    /** The speaker's id; blank or unknown means the language's default voice. */
     val voiceId: String,
-    /** Where "continue listening" lands. */
+    /** Where "continue listening" lands; null until the book is first opened. */
     val lastChapterId: String?,
 ) {
     val chapterCount: Int get() = chapters.size
 
     /** 1-based chapter to resume at, or 0 when the book has never been opened. */
     val chapterInProgress: Int
-        get() = if (lastChapterId == null) 0
-        else chapters.indexOfFirst { it.id == lastChapterId } + 1
+        get() = if (lastChapterId == null) 0 else chapters.indexOfFirst { it.id == lastChapterId } + 1
+
     val voice: VoiceSpec get() = VoiceSpec(Speaker.resolve(voiceId, language), language)
 
     /**
@@ -39,28 +39,28 @@ data class EpubBook(
     }
 }
 
-data class ChapterIndex(
+/** A chapter as the shelf and the chapter list know it: its name, place and length. */
+data class ChapterInfo(
     val id: String,
-    val bookId: String,
     val title: String,
-    val href: String,
-    val indexInBook: Int,
-    /** Zero means a spine entry with nothing speakable on it — a cover, a divider. */
-    val sentenceCount: Int = 0,
+    /** Place in the book, from zero; also names the chapter's text file. */
+    val index: Int,
+    val sentenceCount: Int,
 )
 
+/** A chapter opened for reading: its sentences, and how they are grouped on the page. */
 data class Chapter(
     val id: String,
     val bookId: String,
     val title: String,
-    val indexInBook: Int,
-    /** Sentences — the synthesis, sync and progress unit. */
+    val index: Int,
+    /** Sentences: the synthesis, sync and progress unit. */
     val text: ChapterText,
-    /** Display grouping over [text]; derived from the chunk-size preference. */
+    /** Display grouping over [text]. */
     val grouping: Grouping,
 )
 
-/** Reading position is a sentence: chunks move when the reader resizes them. */
+/** Reading position is a sentence: chunks are only how the page groups them. */
 data class ReadingPosition(
     val bookId: String,
     val chapterId: String,

@@ -59,7 +59,6 @@ import kotlinx.coroutines.delay
 fun GlassSheet(
     onDismiss: () -> Unit,
     title: String? = null,
-    skipPartiallyExpanded: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     // Material's sheet is only the mechanism here — the scrim, the drag, the slide. Its
@@ -68,7 +67,7 @@ fun GlassSheet(
     // frame the whole screen rather than the sheet.
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = skipPartiallyExpanded),
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = Color.Transparent,
         contentColor = Palette.Label,
         scrimColor = Color(0x8C000000),

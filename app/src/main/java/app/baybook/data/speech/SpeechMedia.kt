@@ -91,7 +91,7 @@ class SpeechDataSource(private val synthesizer: SpeechSynthesizer) : BaseDataSou
 }
 
 /**
- * Raw 16-bit mono PCM at 24 kHz with no header. WAV would need its length up front,
+ * Raw 16-bit mono PCM at [NativeTts.SAMPLE_RATE] with no header. WAV would need its length up front,
  * which a sentence still being spoken does not have; a made-up length becomes a
  * made-up duration on the lock screen.
  */

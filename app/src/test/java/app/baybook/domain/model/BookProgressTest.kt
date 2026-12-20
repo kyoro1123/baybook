@@ -5,13 +5,12 @@ import org.junit.Test
 
 class BookProgressTest {
 
-    private fun book(last: String?, vararg sizes: Int) = EpubBook(
+    private fun book(last: String?, vararg sizes: Int) = Book(
         id = "b",
         title = "t",
         author = null,
         coverImagePath = null,
-        chapters = sizes.mapIndexed { i, n -> ChapterIndex("c$i", "b", "第${i + 1}章", "", i, n) },
-        importedAt = 0,
+        chapters = sizes.mapIndexed { i, n -> ChapterInfo("c$i", "第${i + 1}章", i, n) },
         language = Language.entries.first(),
         voiceId = "",
         lastChapterId = last,

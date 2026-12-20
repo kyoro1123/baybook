@@ -193,7 +193,7 @@ fun ReaderContent(
                     title = bookTitle(state.bookTitle),
                     // "Chapter 3 · 120/480": which chapter, and how far into it.
                     subtitle = listOf(
-                        state.chapter?.let { chapterTitle(state.chapterTitle, it.indexInBook) }.orEmpty(),
+                        state.chapter?.let { chapterTitle(it.title, it.index) }.orEmpty(),
                         state.positionLabel,
                     )
                         .filter { it.isNotEmpty() }

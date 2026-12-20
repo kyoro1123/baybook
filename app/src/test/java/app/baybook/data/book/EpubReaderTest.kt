@@ -1,7 +1,7 @@
 package app.baybook.data.book
 
 import app.baybook.domain.book.Block
-import app.baybook.domain.error.Codes
+import app.baybook.domain.error.ErrorCode
 import app.baybook.domain.error.AppException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -176,7 +176,7 @@ class EpubReaderTest {
             EpubReader.read(epub)
             fail("expected a DRM refusal")
         } catch (e: AppException) {
-            assertEquals(Codes.BOOK_DRM, e.code)
+            assertEquals(ErrorCode.BOOK_DRM, e.code)
         }
     }
 
@@ -186,7 +186,7 @@ class EpubReaderTest {
             EpubReader.read(zip("OEBPS/chapter.xhtml" to "<html/>"))
             fail("expected a malformed refusal")
         } catch (e: AppException) {
-            assertEquals(Codes.BOOK_MALFORMED, e.code)
+            assertEquals(ErrorCode.BOOK_MALFORMED, e.code)
         }
     }
 

@@ -1,6 +1,6 @@
-package app.baybook.domain.service
+package app.baybook.domain.text
 
-/** Normalisation of raw EPUB paragraph text. Sentence splitting lives in ChapterText. */
+/** Whitespace and invisible characters in imported text. Sentence splitting lives in ChapterText. */
 object TextNormalizer {
 
     /** BOM, ZWSP, ZWNJ, ZWJ, soft hyphen, replacement char. */

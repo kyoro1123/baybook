@@ -19,7 +19,8 @@ import app.baybook.data.model.ModelStore
 import app.baybook.data.model.PackState
 import app.baybook.data.repository.ProgressStore
 import kotlinx.coroutines.flow.map
-import app.baybook.domain.model.EpubBook
+import app.baybook.domain.model.Book
+import app.baybook.domain.model.Language
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -39,7 +40,7 @@ class LibraryViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
     /** Null until the first read from the database, so the empty state never flashes. */
-    val books: StateFlow<List<EpubBook>?> = bookRepository.observeBooks()
+    val books: StateFlow<List<Book>?> = bookRepository.observeBooks()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /** How far through each book, from where it resumes; follows the reader as it listens. */
@@ -58,8 +59,17 @@ class LibraryViewModel @Inject constructor(
     val error = _error.asStateFlow()
 
     init {
-        // A schema rebuild drops the library rows but leaves the EPUB files; bring them back.
+        // Books on disk without a row come back, and books cleaned by an older pipeline
+        // are cleaned again, before the shelf is trusted.
         viewModelScope.launch { runCatching { bookRepository.refreshLibrary() } }
+    }
+
+    fun setLanguage(bookId: String, language: Language) {
+        viewModelScope.launch { bookRepository.setLanguage(bookId, language) }
+    }
+
+    fun delete(bookId: String) {
+        viewModelScope.launch { bookRepository.deleteBook(bookId) }
     }
 
     fun import(uri: Uri) {

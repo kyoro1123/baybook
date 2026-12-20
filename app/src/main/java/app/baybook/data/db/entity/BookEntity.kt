@@ -2,7 +2,7 @@ package app.baybook.data.db.entity
 
 import androidx.room.Entity
 import androidx.room.PrimaryKey
-import app.baybook.domain.model.EpubBook
+import app.baybook.domain.model.Book
 import app.baybook.domain.model.Language
 
 @Entity(tableName = "books")
@@ -16,17 +16,16 @@ data class BookEntity(
     val voiceId: String,
     val lastChapterId: String?,
     val lastOpenedAt: Long,
-    /** See [app.baybook.domain.text.TextPipeline]. Zero means "before this was tracked". */
-    val parseVersion: Int = 0,
+    /** The [app.baybook.domain.text.TextPipeline] version its chapters were cleaned with. */
+    val textVersion: Int,
 )
 
-fun BookEntity.toDomain(chapters: List<ChapterIndexEntity>): EpubBook = EpubBook(
+fun BookEntity.toDomain(chapters: List<ChapterEntity>) = Book(
     id = id,
     title = title,
     author = author,
     coverImagePath = coverImagePath,
-    chapters = chapters.sortedBy { it.indexInBook }.map { it.toDomain() },
-    importedAt = importedAt,
+    chapters = chapters.sortedBy { it.index }.map { it.toDomain() },
     language = Language.fromTag(language) ?: Language.ZH,
     voiceId = voiceId,
     lastChapterId = lastChapterId,

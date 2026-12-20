@@ -5,7 +5,7 @@ import app.baybook.domain.book.Cover
 import app.baybook.domain.book.SourceBook
 import app.baybook.domain.book.SourceChapter
 import app.baybook.domain.error.AppException
-import app.baybook.domain.error.Codes
+import app.baybook.domain.error.ErrorCode
 import org.jsoup.Jsoup
 import java.io.File
 import java.io.ByteArrayOutputStream
@@ -40,7 +40,7 @@ object MobiReader {
                 }
             }
         }
-        if (header.encryption != 0) throw AppException(Codes.BOOK_DRM, file.name)
+        if (header.encryption != 0) throw AppException(ErrorCode.BOOK_DRM, file.name)
 
         val decompress = decompressor(pdb, start, header)
         val text = ByteArrayOutputStream()
@@ -66,7 +66,7 @@ object MobiReader {
                 skip = section.skip,
             )
         }
-        if (chapters.isEmpty()) throw AppException(Codes.BOOK_MALFORMED, "no text")
+        if (chapters.isEmpty()) throw AppException(ErrorCode.BOOK_MALFORMED, "no text")
 
         val exthTitle = header.exth[EXTH_TITLE]?.let { String(it, header.charset) }
         return SourceBook(
@@ -136,7 +136,7 @@ object MobiReader {
 
         init {
             if (rec.size < 24 || String(rec, 16, 4, Charsets.ISO_8859_1) != "MOBI") {
-                throw AppException(Codes.BOOK_MALFORMED, "missing MOBI header")
+                throw AppException(ErrorCode.BOOK_MALFORMED, "missing MOBI header")
             }
         }
 
@@ -204,7 +204,7 @@ object MobiReader {
         1 -> { b -> b }
         2 -> ::palmDoc
         17480 -> Huff(pdb, start, header)::decompress
-        else -> throw AppException(Codes.BOOK_MALFORMED, "compression ${header.compression}")
+        else -> throw AppException(ErrorCode.BOOK_MALFORMED, "compression ${header.compression}")
     }
 
     /** PalmDOC: LZ77 with literals, back-references and space+character pairs. */
@@ -257,7 +257,7 @@ object MobiReader {
 
         init {
             val huff = pdb.record(start + header.huffRecord)
-            if (String(huff, 0, 4, Charsets.ISO_8859_1) != "HUFF") throw AppException(Codes.BOOK_MALFORMED, "HUFF")
+            if (String(huff, 0, 4, Charsets.ISO_8859_1) != "HUFF") throw AppException(ErrorCode.BOOK_MALFORMED, "HUFF")
             val off1 = u32(huff, 8).toInt()
             val off2 = u32(huff, 12).toInt()
             for (i in 0 until 256) {
@@ -272,7 +272,7 @@ object MobiReader {
             }
             for (r in 1 until header.huffCount) {
                 val rec = pdb.record(start + header.huffRecord + r)
-                if (String(rec, 0, 4, Charsets.ISO_8859_1) != "CDIC") throw AppException(Codes.BOOK_MALFORMED, "CDIC")
+                if (String(rec, 0, 4, Charsets.ISO_8859_1) != "CDIC") throw AppException(ErrorCode.BOOK_MALFORMED, "CDIC")
                 val headerLen = u32(rec, 4).toInt()
                 val total = u32(rec, 8).toInt()
                 val bits = u32(rec, 12).toInt()

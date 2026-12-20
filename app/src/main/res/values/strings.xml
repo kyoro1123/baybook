@@ -40,8 +40,7 @@
     <string name="get_voice_model">下载朗读模型</string>
     <string name="voice_model_hint">约 1.1 GB，只需一次。之后听书完全离线。</string>
     <string name="library_empty">还没有书</string>
-    <string name="library_empty_hint">导入一本 EPUB，可以读，也可以听。</string>
-    <string name="import_epub">导入 EPUB</string>
+    <string name="library_empty_hint">导入一本书，可以读，也可以听。\n支持 EPUB、MOBI、AZW3 和 TXT。</string>
 
     <!-- Book -->
     <string name="delete_book_title">删除这本书？</string>

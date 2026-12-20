@@ -8,14 +8,20 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import app.baybook.ui.library.BookDetails
 import android.graphics.Canvas
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.unit.dp
 import app.baybook.domain.model.Chapter
-import app.baybook.domain.model.ChapterIndex
-import app.baybook.domain.model.EpubBook
+import app.baybook.domain.model.ChapterInfo
+import app.baybook.domain.model.Book
 import app.baybook.domain.model.Language
 import app.baybook.domain.reader.ReaderState
 import app.baybook.domain.text.ChapterText
@@ -145,6 +151,16 @@ class ScreenshotTest {
         Reader(ReaderFixture.copy(reader = ReaderState(sentence = 4)), Feedback("朗读出错了，再点一次播放试试", FeedbackTone.Alarm))
     }
 
+    /** The sheet's contents in a panel: the sheet itself needs a window Robolectric cannot draw. */
+    @Test
+    fun book_details() = shoot("book_details") {
+        Box(Modifier.fillMaxSize().background(Palette.Background), contentAlignment = Alignment.BottomCenter) {
+            Box(Modifier.padding(8.dp).clip(RoundedCornerShape(28.dp)).background(Color(0xFF1E1D1A))) {
+                BookDetails(Books[0], onLanguage = {}, onDelete = {})
+            }
+        }
+    }
+
     @Test
     fun settings() = shoot("settings") { Settings(Language.ZH) }
 
@@ -193,7 +209,7 @@ class ScreenshotTest {
                     ListRow("删除本书", titleColor = Palette.Destructive, onClick = {})
                 }
                 Box(Modifier.padding(16.dp)) { PillButton("下载", {}) }
-                Box(Modifier.padding(horizontal = 16.dp)) { PillButton("导入 EPUB", {}, kind = ButtonKind.Tinted) }
+                Box(Modifier.padding(horizontal = 16.dp)) { PillButton("导入书籍", {}, kind = ButtonKind.Tinted) }
             }
         }
     }
@@ -226,10 +242,10 @@ class ScreenshotTest {
     }
 
     private companion object {
-        fun book(id: String, title: String, author: String, chapters: Int, at: Int) = EpubBook(
+        fun book(id: String, title: String, author: String, chapters: Int, at: Int) = Book(
             id = id, title = title, author = author, coverImagePath = null,
-            chapters = List(chapters) { ChapterIndex("$id-$it", id, "第 ${it + 1} 章", "", it, 40) },
-            importedAt = 0, language = Language.ZH, voiceId = "",
+            chapters = List(chapters) { ChapterInfo("$id-$it", "第 ${it + 1} 章", it, 40) },
+            language = Language.ZH, voiceId = "",
             lastChapterId = if (at > 0) "$id-${at - 1}" else null,
         )
 
@@ -253,7 +269,6 @@ class ScreenshotTest {
 
         val ReaderFixture = ReaderUiState(
             bookTitle = "双城记",
-            chapterTitle = "第一章 时代",
             chapter = Chapter("c1", "b1", "第一章 时代", 0, Text, Text.group(150)),
             reader = ReaderState(sentence = 4, playing = true),
             isLoading = false,

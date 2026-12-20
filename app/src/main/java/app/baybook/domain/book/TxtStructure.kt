@@ -1,6 +1,6 @@
 package app.baybook.domain.book
 
-import app.baybook.domain.service.TextNormalizer
+import app.baybook.domain.text.TextNormalizer
 
 /**
  * Plain text into chapters and paragraphs: the structure a TXT file only implies.

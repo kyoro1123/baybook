@@ -2,7 +2,7 @@ package app.baybook.data.book
 
 import app.baybook.domain.book.SourceBook
 import app.baybook.domain.error.AppException
-import app.baybook.domain.error.Codes
+import app.baybook.domain.error.ErrorCode
 import java.io.File
 import java.util.zip.ZipFile
 
@@ -60,7 +60,7 @@ object BookFiles {
         return head.isNotEmpty() && head.none { it == 0.toByte() }
     }
 
-    private fun unsupported(file: File): Nothing = throw AppException(Codes.BOOK_UNSUPPORTED, file.name)
+    private fun unsupported(file: File): Nothing = throw AppException(ErrorCode.BOOK_UNSUPPORTED, file.name)
 
     /** PalmDB type and creator: Mobipocket and Kindle (AZW, AZW3 and their combination). */
     private val MOBI_TYPES = setOf("BOOKMOBI", "TEXtREAd")

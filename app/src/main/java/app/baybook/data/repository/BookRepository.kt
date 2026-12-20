@@ -5,17 +5,17 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import app.baybook.data.book.BookFiles
 import app.baybook.data.db.dao.BookDao
-import app.baybook.data.db.dao.ChapterIndexDao
+import app.baybook.data.db.dao.ChapterDao
 import app.baybook.data.db.entity.BookEntity
-import app.baybook.data.db.entity.ChapterIndexEntity
+import app.baybook.data.db.entity.ChapterEntity
 import app.baybook.data.db.entity.toDomain
 import app.baybook.data.db.toDomain
 import app.baybook.domain.book.BookCleaner
 import app.baybook.domain.book.Cover
 import app.baybook.domain.error.AppException
-import app.baybook.domain.error.Codes
+import app.baybook.domain.error.ErrorCode
 import app.baybook.domain.model.Chapter
-import app.baybook.domain.model.EpubBook
+import app.baybook.domain.model.Book
 import app.baybook.domain.model.Language
 import app.baybook.domain.text.ChapterText
 import app.baybook.domain.text.TextPipeline
@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.IOException
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -40,8 +41,8 @@ import javax.inject.Singleton
 @Singleton
 class BookRepository @Inject constructor(
     private val bookDao: BookDao,
-    private val chapterIndexDao: ChapterIndexDao,
-    @param:ApplicationContext private val context: Context
+    private val chapterDao: ChapterDao,
+    @param:ApplicationContext private val context: Context,
 ) {
 
     /** The last few chapters opened: moving back and forth must not read them from disk again. */
@@ -53,27 +54,27 @@ class BookRepository @Inject constructor(
      * One book, watched rather than sampled: its voice and language are set on screens
      * the reader can reach and come back from. Emits null once the book is deleted.
      */
-    fun observeBook(bookId: String): Flow<EpubBook?> =
+    fun observeBook(bookId: String): Flow<Book?> =
         bookDao.observeWithChapters(bookId).map { it?.toDomain() }
 
-    fun observeBooks(): Flow<List<EpubBook>> =
-        bookDao.observeAllWithChapters().map { list -> list.map { it.book.toDomain(it.chapters) } }
+    fun observeBooks(): Flow<List<Book>> =
+        bookDao.observeAllWithChapters().map { list -> list.map { it.toDomain() } }
 
-    suspend fun importBook(sourceUri: Uri): EpubBook = withContext(Dispatchers.IO) {
+    suspend fun importBook(sourceUri: Uri): Book = withContext(Dispatchers.IO) {
         val bookId = UUID.randomUUID().toString()
         val destFile = File(sourcesDir(), bookId)
 
         try {
             context.contentResolver.openInputStream(sourceUri)
                 ?.use { input -> destFile.outputStream().use { input.copyTo(it) } }
-                ?: throw AppException(Codes.BOOK_MALFORMED, "cannot open $sourceUri")
+                ?: throw AppException(ErrorCode.BOOK_MALFORMED, "cannot open $sourceUri")
             register(bookId, destFile, displayName(sourceUri))
         } catch (e: Exception) {
             // Nothing of a failed import may stay behind. A copied file with no row is
             // picked up by refreshLibrary on every launch and fails there again, forever;
             // a row with no chapters opens to a reader with nothing to show.
             discard(bookId)
-            throw e
+            throw if (e is IOException && e.message.orEmpty().contains("ENOSPC")) AppException(ErrorCode.DISK_FULL, cause = e) else e
         }
     }
 
@@ -90,7 +91,7 @@ class BookRepository @Inject constructor(
     }
 
     private fun deleteFiles(bookId: String) {
-        sourceFor(bookId)?.delete()
+        File(sourcesDir(), bookId).delete()
         textDir(bookId).deleteRecursively()
         File(context.filesDir, "covers").listFiles { f -> f.nameWithoutExtension == bookId }
             ?.forEach { it.delete() }
@@ -100,20 +101,20 @@ class BookRepository @Inject constructor(
      * Putting the shelf right, once, when it is opened.
      *
      * Two things can be wrong with it. A book file may be on disk with no row to go with
-     * it, left by an import that died halfway. And a book may have been cleaned by an
-     * older text pipeline, which is worse for being invisible: nothing fails, the
-     * sentence counts are simply off and the highlight no longer lands on the words
-     * being spoken.
+     * it: left by an import that died halfway, or by a database rebuilt from scratch. And
+     * a book may have been cleaned by an older text pipeline, which is worse for being
+     * invisible: nothing fails, the sentence counts are simply off and the highlight no
+     * longer lands on the words being spoken.
      */
     suspend fun refreshLibrary() = withContext(Dispatchers.IO) {
         val known = bookDao.allIds().toSet()
-        (sourcesDir().listFiles().orEmpty().toList() + legacyDir().listFiles().orEmpty())
-            .filter { it.isFile && it.nameWithoutExtension !in known }
+        sourcesDir().listFiles().orEmpty()
+            .filter { it.isFile && it.name !in known }
             .forEach { file ->
                 // A file that cannot be registered now never will be — it is protected
                 // or broken — so it goes, rather than being retried on every launch.
-                runCatching { register(file.nameWithoutExtension, file, null) }
-                    .onFailure { discard(file.nameWithoutExtension) }
+                runCatching { register(file.name, file, null) }
+                    .onFailure { discard(file.name) }
             }
         bookDao.indexedBefore(TextPipeline.VERSION)
             .forEach { book -> runCatching { reindex(book) } }
@@ -126,13 +127,13 @@ class BookRepository @Inject constructor(
      * Spoken audio needs no clearing: it is addressed by the text it says.
      */
     private suspend fun reindex(book: BookEntity) {
-        val file = sourceFor(book.id) ?: return
+        val file = File(sourcesDir(), book.id).takeIf { it.exists() } ?: return
         val clean = BookCleaner.clean(BookFiles.read(file, null))
         val rows = writeChapters(book.id, clean)
-        chapterIndexDao.deleteExcept(book.id, rows.map { it.id })
-        chapterIndexDao.insertAll(rows)
+        chapterDao.deleteExcept(book.id, rows.map { it.id })
+        chapterDao.insertAll(rows)
         synchronized(cache) { cache.keys.removeIf { it.startsWith("${book.id}_") } }
-        bookDao.setParseVersion(book.id, TextPipeline.VERSION)
+        bookDao.setTextVersion(book.id, TextPipeline.VERSION)
     }
 
     suspend fun setVoice(bookId: String, voiceId: String) =
@@ -141,10 +142,10 @@ class BookRepository @Inject constructor(
     suspend fun setLanguage(bookId: String, language: Language) =
         withContext(Dispatchers.IO) { bookDao.setLanguage(bookId, language.code) }
 
-    private suspend fun register(bookId: String, file: File, name: String?): EpubBook {
+    private suspend fun register(bookId: String, file: File, name: String?): Book {
         val source = BookFiles.read(file, name)
         val clean = BookCleaner.clean(source)
-        if (clean.chapters.isEmpty()) throw AppException(Codes.BOOK_MALFORMED, "nothing to read")
+        if (clean.chapters.isEmpty()) throw AppException(ErrorCode.BOOK_MALFORMED, "nothing to read")
         val now = System.currentTimeMillis()
         val book = BookEntity(
             id = bookId,
@@ -159,29 +160,28 @@ class BookRepository @Inject constructor(
             // Null until actually opened, so the shelf can tell "not started" from "chapter one".
             lastChapterId = null,
             lastOpenedAt = now,
-            parseVersion = TextPipeline.VERSION,
+            textVersion = TextPipeline.VERSION,
         )
         bookDao.insert(book)
         // Counted here, once, rather than asked for later: the chapter list needs every
         // chapter's length at the same moment.
         val rows = writeChapters(bookId, clean)
-        chapterIndexDao.insertAll(rows)
+        chapterDao.insertAll(rows)
         return book.toDomain(rows)
     }
 
-    /** One file per chapter, one paragraph per line; the row points at it by position. */
-    private fun writeChapters(bookId: String, clean: BookCleaner.CleanBook): List<ChapterIndexEntity> {
+    /** One file per chapter, one paragraph per line, named by the chapter's place in the book. */
+    private fun writeChapters(bookId: String, clean: BookCleaner.CleanBook): List<ChapterEntity> {
         val dir = textDir(bookId)
         dir.deleteRecursively()
         dir.mkdirs()
         return clean.chapters.mapIndexed { index, chapter ->
-            File(dir, "$index.txt").writeText(chapter.paragraphs.joinToString("\n"))
-            ChapterIndexEntity(
+            chapterFile(bookId, index).writeText(chapter.paragraphs.joinToString("\n"))
+            ChapterEntity(
                 id = "${bookId}_${chapter.id}",
                 bookId = bookId,
                 title = chapter.title,
-                href = index.toString(),
-                indexInBook = index,
+                index = index,
                 sentenceCount = ChapterText.of(chapter.paragraphs).sentenceCount,
             )
         }
@@ -207,22 +207,22 @@ class BookRepository @Inject constructor(
 
     suspend fun loadChapter(bookId: String, chapterId: String): Chapter =
         withContext(Dispatchers.IO) {
-            val entity = chapterIndexDao.getById(chapterId) ?: error("No chapter $chapterId")
+            val entity = chapterDao.get(chapterId) ?: error("No chapter $chapterId")
             val text = synchronized(cache) { cache[chapterId] }
-                ?: ChapterText.of(readChapter(bookId, entity.href))
+                ?: ChapterText.of(readChapter(bookId, entity.index))
                     .also { synchronized(cache) { cache[chapterId] = it } }
             Chapter(
                 id = chapterId,
                 bookId = bookId,
                 title = entity.title,
-                indexInBook = entity.indexInBook,
+                index = entity.index,
                 text = text,
                 grouping = text.group(),
             )
         }
 
-    private fun readChapter(bookId: String, href: String): List<String> {
-        val file = File(textDir(bookId), "$href.txt")
+    private fun readChapter(bookId: String, index: Int): List<String> {
+        val file = chapterFile(bookId, index)
         if (!file.exists()) return emptyList()
         return file.readText().split('\n').filter { it.isNotEmpty() }
     }
@@ -235,14 +235,9 @@ class BookRepository @Inject constructor(
     /** Book files as imported, named by book id; the format is read from their bytes. */
     private fun sourcesDir(): File = File(context.filesDir, "sources").also { it.mkdirs() }
 
-    /** Where EPUBs lived before other formats came: books imported then stay there. */
-    private fun legacyDir(): File = File(context.filesDir, "epubs")
-
-    private fun sourceFor(bookId: String): File? =
-        File(sourcesDir(), bookId).takeIf { it.exists() }
-            ?: File(legacyDir(), "$bookId.epub").takeIf { it.exists() }
-
     private fun textDir(bookId: String): File = File(File(context.filesDir, "texts"), bookId)
+
+    private fun chapterFile(bookId: String, index: Int): File = File(textDir(bookId), "$index.txt")
 
     private companion object {
         const val LANGUAGE_SAMPLE = 5_000

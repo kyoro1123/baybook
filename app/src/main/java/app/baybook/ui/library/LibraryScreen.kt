@@ -34,6 +34,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -48,8 +51,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.baybook.R
 import app.baybook.ui.bookTitle
-import app.baybook.domain.model.EpubBook
-import app.baybook.ui.design.ButtonKind
+import app.baybook.domain.model.Book
 import app.baybook.ui.design.CoverArt
 import app.baybook.ui.design.Feedback
 import app.baybook.ui.design.FeedbackOverlay
@@ -73,7 +75,6 @@ import app.baybook.ui.theme.Palette
 @Composable
 fun LibraryScreen(
     onBookOpen: (String) -> Unit,
-    onBookDetails: (String) -> Unit,
     onSettingsOpen: () -> Unit,
     viewModel: LibraryViewModel = hiltViewModel()
 ) {
@@ -87,6 +88,17 @@ fun LibraryScreen(
         uri?.let { viewModel.import(it) }
     }
 
+    // By id, so the sheet shows the book as it is now and closes if it goes away.
+    var detailsId by rememberSaveable { mutableStateOf<String?>(null) }
+    books?.firstOrNull { it.id == detailsId }?.let { book ->
+        BookSheet(
+            book = book,
+            onLanguage = { viewModel.setLanguage(book.id, it) },
+            onDelete = { viewModel.delete(book.id) },
+            onDismiss = { detailsId = null },
+        )
+    }
+
     LibraryContent(
         books = books,
         progress = progress,
@@ -95,7 +107,7 @@ fun LibraryScreen(
         needsVoice = needsVoice,
         onImport = { if (!importing) launcher.launch(BOOK_TYPES) },
         onBookOpen = onBookOpen,
-        onBookDetails = onBookDetails,
+        onBookDetails = { detailsId = it },
         onSettingsOpen = onSettingsOpen,
         onDismissError = viewModel::clearError,
     )
@@ -104,7 +116,7 @@ fun LibraryScreen(
 /** The shelf as a function of its state, so it can be rendered without a device. */
 @Composable
 fun LibraryContent(
-    books: List<EpubBook>?,
+    books: List<Book>?,
     /** Book id to how far through the whole book, 0 to 1. */
     progress: Map<String, Float> = emptyMap(),
     importing: Boolean,
@@ -193,7 +205,7 @@ private fun ImportButton(importing: Boolean, onClick: () -> Unit) {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun BookTile(book: EpubBook, progress: Float, onOpen: () -> Unit, onDetails: () -> Unit) {
+private fun BookTile(book: Book, progress: Float, onOpen: () -> Unit, onDetails: () -> Unit) {
     val details = stringResource(R.string.book_details)
     Column {
         CoverArt(
@@ -301,7 +313,7 @@ private fun EmptyLibrary(
                 textAlign = TextAlign.Center,
             )
             Spacer(Modifier.height(24.dp))
-            PillButton(stringResource(R.string.import_epub), onImport, kind = ButtonKind.Tinted, modifier = Modifier.width(200.dp))
+            PillButton(stringResource(R.string.import_book), onImport, modifier = Modifier.width(200.dp))
             Spacer(Modifier.height(80.dp))
         }
     }

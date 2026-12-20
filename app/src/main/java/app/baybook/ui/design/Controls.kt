@@ -311,30 +311,25 @@ fun GlassIconButton(
 
 // ── Buttons ───────────────────────────────────────────────────────────────────
 
-enum class ButtonKind { Filled, Tinted, Plain }
+enum class ButtonKind { Filled, Tinted }
 
-/**
- * The one button shape. Filled for the single primary action on a surface, tinted for
- * the rest, plain for "cancel"-weight choices. [color] turns any of them destructive.
- */
+/** The one button shape. Filled for the single primary action on a surface, tinted for the rest. */
 @Composable
 fun PillButton(
     text: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     kind: ButtonKind = ButtonKind.Filled,
-    color: Color = Palette.Accent,
     enabled: Boolean = true,
 ) {
     val container = when (kind) {
-        ButtonKind.Filled -> if (enabled) color else Palette.TertiaryFill
-        ButtonKind.Tinted -> color.copy(alpha = if (enabled) 0.16f else 0.08f)
-        ButtonKind.Plain -> Color.Transparent
+        ButtonKind.Filled -> if (enabled) Palette.Accent else Palette.TertiaryFill
+        ButtonKind.Tinted -> Palette.Accent.copy(alpha = if (enabled) 0.16f else 0.08f)
     }
     val content = when {
         !enabled -> Palette.TertiaryLabel
-        kind == ButtonKind.Filled -> if (color == Palette.Accent) Palette.OnAccent else Color.White
-        else -> color
+        kind == ButtonKind.Filled -> Palette.OnAccent
+        else -> Palette.Accent
     }
     Box(
         modifier = modifier

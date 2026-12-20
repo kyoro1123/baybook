@@ -1,7 +1,7 @@
 package app.baybook.data.book
 
 import app.baybook.domain.book.Block
-import app.baybook.domain.service.TextNormalizer
+import app.baybook.domain.text.TextNormalizer
 import org.jsoup.nodes.Element
 import org.jsoup.nodes.Node
 import org.jsoup.nodes.TextNode

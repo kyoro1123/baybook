@@ -16,7 +16,6 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
-import app.baybook.ui.book.BookScreen
 import app.baybook.ui.library.LibraryScreen
 import app.baybook.ui.reader.ReaderScreen
 import app.baybook.ui.settings.SettingsScreen
@@ -48,33 +47,18 @@ fun NavGraph(navController: NavHostController = rememberNavController()) {
         composable(Screen.Library.route) {
             LibraryScreen(
                 onBookOpen = { bookId -> navController.navigate(Screen.Reader.createRoute(bookId)) },
-                onBookDetails = { bookId -> navController.navigate(Screen.Book.createRoute(bookId)) },
                 onSettingsOpen = { navController.navigate(Screen.Settings.route) },
             )
         }
 
         composable(
             route = Screen.Reader.route,
-            arguments = listOf(
-                navArgument("bookId") { type = NavType.StringType },
-                navArgument("startChapterId") {
-                    type = NavType.StringType
-                    nullable = true
-                    defaultValue = null
-                }
-            )
+            arguments = listOf(navArgument("bookId") { type = NavType.StringType }),
         ) {
             ReaderScreen(
                 onBack = { navController.popBackStack() },
                 onModels = { navController.navigate(Screen.Settings.route) },
             )
-        }
-
-        composable(
-            route = Screen.Book.route,
-            arguments = listOf(navArgument("bookId") { type = NavType.StringType }),
-        ) {
-            BookScreen(onBack = { navController.popBackStack() })
         }
 
         composable(Screen.Settings.route) {

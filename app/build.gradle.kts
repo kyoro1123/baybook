@@ -59,7 +59,7 @@ android {
         minSdk = 31
         targetSdk = 36
         versionCode = commitCount
-        versionName = "1.0 ($commitHash)"
+        versionName = "2.0 ($commitHash)"
         buildConfigField("String", "COMMIT", "\"$commitHash\"")
 
         // The voice and the translator run on 64-bit ARM with dot-product and i8mm

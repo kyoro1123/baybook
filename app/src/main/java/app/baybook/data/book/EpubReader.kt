@@ -4,7 +4,7 @@ import app.baybook.domain.book.Cover
 import app.baybook.domain.book.SourceBook
 import app.baybook.domain.book.SourceChapter
 import app.baybook.domain.error.AppException
-import app.baybook.domain.error.Codes
+import app.baybook.domain.error.ErrorCode
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import org.jsoup.parser.Parser
@@ -23,7 +23,7 @@ object EpubReader {
 
     fun read(file: File): SourceBook =
         ZipFile(file).use { zip ->
-            if (isProtected(zip)) throw AppException(Codes.BOOK_DRM, file.name)
+            if (isProtected(zip)) throw AppException(ErrorCode.BOOK_DRM, file.name)
             val opfPath = rootFilePath(zip)
             readPackage(zip, opfPath, opfPath.substringBeforeLast('/', ""))
         }
@@ -44,14 +44,14 @@ object EpubReader {
 
     private fun rootFilePath(zip: ZipFile): String {
         val entry = zip.getEntry(CONTAINER_ENTRY)
-            ?: throw AppException(Codes.BOOK_MALFORMED, "missing $CONTAINER_ENTRY")
+            ?: throw AppException(ErrorCode.BOOK_MALFORMED, "missing $CONTAINER_ENTRY")
         val doc = zip.getInputStream(entry).use { Jsoup.parse(it, null, "", Parser.xmlParser()) }
         return doc.selectFirst("rootfile")?.attr("full-path")
-            ?: throw AppException(Codes.BOOK_MALFORMED, "no rootfile in container.xml")
+            ?: throw AppException(ErrorCode.BOOK_MALFORMED, "no rootfile in container.xml")
     }
 
     private fun readPackage(zip: ZipFile, opfPath: String, opfDir: String): SourceBook {
-        val entry = zip.getEntry(opfPath) ?: throw AppException(Codes.BOOK_MALFORMED, "missing $opfPath")
+        val entry = zip.getEntry(opfPath) ?: throw AppException(ErrorCode.BOOK_MALFORMED, "missing $opfPath")
         val opf = zip.getInputStream(entry).use { Jsoup.parse(it, null, "", Parser.xmlParser()) }
 
         val manifest = opf.select("manifest > item").associate { it.attr("id") to it.attr("href") }
@@ -77,7 +77,7 @@ object EpubReader {
                 skip = skip,
             )
         }
-        if (chapters.isEmpty()) throw AppException(Codes.BOOK_MALFORMED, "empty spine")
+        if (chapters.isEmpty()) throw AppException(ErrorCode.BOOK_MALFORMED, "empty spine")
 
         return SourceBook(
             title = opf.getElementsByTag("dc:title").first()?.text()?.ifBlank { null } ?: "",

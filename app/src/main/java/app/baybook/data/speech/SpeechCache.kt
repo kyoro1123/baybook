@@ -77,7 +77,7 @@ class SpeechCache(
             .orEmpty()
 
     companion object {
-        /** About eleven hours of speech at 24 kHz, 16-bit mono. */
+        /** About six and a half hours of speech at 44.1 kHz, 16-bit mono. */
         const val DEFAULT_LIMIT = 2L * 1024 * 1024 * 1024
     }
 }
