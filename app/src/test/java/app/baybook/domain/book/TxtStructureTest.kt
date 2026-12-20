@@ -1,0 +1,79 @@
+package app.baybook.domain.book
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class TxtStructureTest {
+
+    // ── Paragraphs ────────────────────────────────────────────────────────────
+
+    @Test
+    fun `one indented paragraph per line, the way Chinese web fiction is typed`() {
+        val text = "第一章 绯红\n\u3000\u3000痛！\n\u3000\u3000好痛！\n"
+        assertEquals(listOf("第一章 绯红", "痛！", "好痛！"), TxtStructure.paragraphs(text))
+    }
+
+    @Test
+    fun `prose wrapped at a fixed width is joined again, verse stays in lines`() {
+        val prose = (1..10).joinToString("\n\n") {
+            "Alice was beginning to get very tired of sitting by her\nsister on the bank, and of having nothing to do: once or\ntwice she had peeped."
+        }
+        val text = "$prose\n\n    How doth the little crocodile\n    Improve his shining tail,\n"
+        val paragraphs = TxtStructure.paragraphs(text)
+        assertEquals(
+            "Alice was beginning to get very tired of sitting by her sister on the bank, and of having nothing to do: once or twice she had peeped.",
+            paragraphs.first(),
+        )
+        assertEquals(listOf("How doth the little crocodile", "Improve his shining tail,"), paragraphs.takeLast(2))
+    }
+
+    @Test
+    fun `underscores marking emphasis are not read`() {
+        assertEquals(listOf("nothing so very remarkable"), TxtStructure.paragraphs("nothing so _very_ remarkable"))
+    }
+
+    // ── Headings ──────────────────────────────────────────────────────────────
+
+    @Test
+    fun `chapter headings in both languages`() {
+        listOf("第一章 绯红", "第十二章　归来", "第3回", "序章", "楔子", "番外 一", "CHAPTER I.", "Chapter 12", "Part Two", "Epilogue")
+            .forEach { assertTrue(it, TxtStructure.isHeading(it)) }
+    }
+
+    @Test
+    fun `sentences that only start like headings are not`() {
+        listOf(
+            "第二部，我还没想好主角和切入，但我现在脑海里已经出现了一些剧情画面：",
+            "Part of the problem was the rain.",
+            "Book in hand, she left.",
+            "第一次见面的时候，他就已经知道了这件事情的结局并且一直没有说出口",
+        ).forEach { assertFalse(it, TxtStructure.isHeading(it)) }
+    }
+
+    // ── Chapters ──────────────────────────────────────────────────────────────
+
+    @Test
+    fun `chapters start at headings, with what comes before as an untitled opening`() {
+        val book = TxtStructure.of("诡秘之主\n作者：乌贼\n第一章 绯红\n痛！\n第二章 情况\n好痛！\n", "诡秘之主")
+        assertEquals(listOf("", "第一章 绯红", "第二章 情况"), book.chapters.map { it.title })
+        assertEquals(listOf("第一章 绯红", "痛！"), book.chapters[1].blocks.map { it.text })
+        assertTrue(book.chapters[1].blocks.first() is Block.Heading)
+    }
+
+    @Test
+    fun `a run of headings with nothing between them is the file's own table of contents`() {
+        val book = TxtStructure.of("目录\n第一章 甲\n第二章 乙\n第三章 丙\n第一章 甲\n正文一。\n第二章 乙\n正文二。\n第三章 丙\n正文三。", "t")
+        assertTrue(book.chapters.first().skip)
+        assertEquals(listOf("第一章 甲", "第二章 乙", "第三章 丙"), book.chapters.filter { !it.skip && it.title.isNotEmpty() }.map { it.title })
+    }
+
+    @Test
+    fun `a file with no headings is cut into parts at paragraph boundaries`() {
+        val paragraph = "这是一段没有章节标题的文字。".repeat(20)
+        val book = TxtStructure.of(List(200) { paragraph }.joinToString("\n"), "t")
+        assertTrue(book.chapters.size > 1)
+        assertTrue(book.chapters.all { c -> c.blocks.all { it.text == paragraph } })
+    }
+}

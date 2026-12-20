@@ -16,8 +16,9 @@
     <string name="error_engine_unsupported">This phone\'s processor can\'t read aloud or translate on the device.</string>
     <string name="error_tts_failed">Reading aloud failed. Tap play to try again.</string>
     <string name="error_translation_failed">This passage couldn\'t be translated. Tap the translate button to try again.</string>
-    <string name="error_epub_drm">This book is copy-protected and can\'t be imported.</string>
-    <string name="error_epub_malformed">This file isn\'t a valid EPUB.</string>
+    <string name="error_book_drm">This book is copy-protected and can\'t be imported.</string>
+    <string name="error_book_malformed">This book\'s file is damaged and can\'t be imported.</string>
+    <string name="error_book_unsupported">This format isn\'t supported. Import an EPUB, MOBI, AZW3 or TXT file.</string>
     <string name="error_disk_full">Storage is full. Clear the speech cache in Settings.</string>
     <string name="error_unknown">Something went wrong. Please try again.</string>
     <string name="error_playback_unavailable">Couldn\'t connect to playback.</string>

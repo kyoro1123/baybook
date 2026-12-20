@@ -1,7 +1,7 @@
 package app.baybook.ui.library
 
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts.GetContent
+import androidx.activity.result.contract.ActivityResultContracts.OpenDocument
 import androidx.annotation.StringRes
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
@@ -83,7 +83,7 @@ fun LibraryScreen(
     val error by viewModel.error.collectAsStateWithLifecycle()
     val needsVoice by viewModel.needsVoice.collectAsStateWithLifecycle()
 
-    val launcher = rememberLauncherForActivityResult(GetContent()) { uri ->
+    val launcher = rememberLauncherForActivityResult(OpenDocument()) { uri ->
         uri?.let { viewModel.import(it) }
     }
 
@@ -93,7 +93,7 @@ fun LibraryScreen(
         importing = importing,
         error = error,
         needsVoice = needsVoice,
-        onImport = { if (!importing) launcher.launch("application/epub+zip") },
+        onImport = { if (!importing) launcher.launch(BOOK_TYPES) },
         onBookOpen = onBookOpen,
         onBookDetails = onBookDetails,
         onSettingsOpen = onSettingsOpen,
@@ -306,3 +306,17 @@ private fun EmptyLibrary(
         }
     }
 }
+
+/**
+ * What the picker offers. Kindle files rarely carry a type of their own — providers hand
+ * an AZW3 over as `application/octet-stream` — so that is allowed too; the importer
+ * reads the bytes and refuses what it cannot read with a sentence saying so.
+ */
+private val BOOK_TYPES = arrayOf(
+    "application/epub+zip",
+    "application/x-mobipocket-ebook",
+    "application/vnd.amazon.ebook",
+    "application/vnd.amazon.mobi8-ebook",
+    "text/plain",
+    "application/octet-stream",
+)

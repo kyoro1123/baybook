@@ -23,8 +23,10 @@ object Codes {
     val TTS_FAILED = ErrorCode("TTS_FAILED")
     val TRN_FAILED = ErrorCode("TRN_FAILED")
 
-    val EPUB_DRM = ErrorCode("EPUB_DRM")
-    val EPUB_MALFORMED = ErrorCode("EPUB_MALFORMED")
+    val BOOK_DRM = ErrorCode("BOOK_DRM")
+    val BOOK_MALFORMED = ErrorCode("BOOK_MALFORMED")
+    /** A PDF, a Word document, a picture: nothing the app can turn into reflowable text. */
+    val BOOK_UNSUPPORTED = ErrorCode("BOOK_UNSUPPORTED")
 
     val DSK_FULL = ErrorCode("DSK_FULL")
 

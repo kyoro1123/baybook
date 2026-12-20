@@ -19,8 +19,9 @@ fun ErrorCode.describe(): Int = when (this) {
     Codes.TTS_FAILED -> R.string.error_tts_failed
     Codes.TRN_FAILED -> R.string.error_translation_failed
 
-    Codes.EPUB_DRM -> R.string.error_epub_drm
-    Codes.EPUB_MALFORMED -> R.string.error_epub_malformed
+    Codes.BOOK_DRM -> R.string.error_book_drm
+    Codes.BOOK_MALFORMED -> R.string.error_book_malformed
+    Codes.BOOK_UNSUPPORTED -> R.string.error_book_unsupported
 
     Codes.DSK_FULL -> R.string.error_disk_full
 

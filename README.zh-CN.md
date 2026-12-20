@@ -25,7 +25,7 @@
 
 ## 像听歌一样听书
 
-导入一本 EPUB，按下播放。Baybook 用手机上的 **ZONOS3-Mini** 模型现场生成朗读：不用提前转换整本书，不用联网，也不用服务器。点哪一句，就从哪一句读起。
+导入一本 EPUB、MOBI、AZW3 或 TXT，按下播放。目录、注释、版权页，还有网文里夹带的广告和求票，导入时就清掉了，听到的只有正文。Baybook 用手机上的 **ZONOS3-Mini** 模型现场生成朗读：不用提前转换整本书，不用联网，也不用服务器。点哪一句，就从哪一句读起。
 
 ### 读与听，永远在同一个位置
 
@@ -75,7 +75,7 @@
 
 1. 在 [Releases](https://github.com/kyoro1123/baybook/releases/latest) 下载最新的 `.apk`，在手机上打开安装。
 2. 第一次打开时点「下载朗读模型」，连着 Wi-Fi 等它下载完。下载期间可以先看书。
-3. 点右上角的 **＋** 导入 EPUB，开始听吧。
+3. 点右上角的 **＋** 导入 EPUB、MOBI、AZW3 或 TXT，开始听吧。
 
 > 想自动收到更新？把这个仓库的地址添加到 [Obtainium](https://github.com/ImranR98/Obtainium)。
 
@@ -106,5 +106,6 @@ git -C third_party/zonos3 submodule update --init --depth 1 servers/ggml/ggml th
 - [Hy-MT](https://huggingface.co/tencent/Hy-MT3-1.8B-GGUF)（腾讯混元）与 [llama.cpp](https://github.com/ggml-org/llama.cpp)：翻译
 - [Literata](https://github.com/googlefonts/literata)：英文正文字体，SIL Open Font License
 - [Haze](https://github.com/chrisbanes/haze)：磨砂玻璃效果
+- [foliate-js](https://github.com/johnfactotum/foliate-js)：MOBI / AZW3 的读取移植自它的解码器，MIT 许可证
 
 模型与字体的版权归各自作者所有。

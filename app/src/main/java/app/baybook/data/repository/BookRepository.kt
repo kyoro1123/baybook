@@ -2,15 +2,18 @@ package app.baybook.data.repository
 
 import android.content.Context
 import android.net.Uri
+import android.provider.OpenableColumns
+import app.baybook.data.book.BookFiles
 import app.baybook.data.db.dao.BookDao
 import app.baybook.data.db.dao.ChapterIndexDao
 import app.baybook.data.db.entity.BookEntity
 import app.baybook.data.db.entity.ChapterIndexEntity
-import app.baybook.data.db.toDomain
 import app.baybook.data.db.entity.toDomain
-import app.baybook.data.epub.EpubParser
-import app.baybook.domain.error.Codes
+import app.baybook.data.db.toDomain
+import app.baybook.domain.book.BookCleaner
+import app.baybook.domain.book.Cover
 import app.baybook.domain.error.AppException
+import app.baybook.domain.error.Codes
 import app.baybook.domain.model.Chapter
 import app.baybook.domain.model.EpubBook
 import app.baybook.domain.model.Language
@@ -26,15 +29,22 @@ import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
 
+/**
+ * The shelf: every book, whatever format it came in, as cleaned chapters on disk.
+ *
+ * Import reads the file ([BookFiles]), cleans it ([BookCleaner]) and writes each chapter's
+ * paragraphs to a file of its own, so opening a chapter never parses a book again. The
+ * original file is kept beside them: a newer text pipeline re-cleans from it, and the
+ * reader's progress, stored against stable chapter ids, survives that.
+ */
 @Singleton
-class EpubRepository @Inject constructor(
+class BookRepository @Inject constructor(
     private val bookDao: BookDao,
     private val chapterIndexDao: ChapterIndexDao,
-    private val epubParser: EpubParser,
     @param:ApplicationContext private val context: Context
 ) {
 
-    /** The last few chapters parsed: moving back and forth must not re-read the EPUB. */
+    /** The last few chapters opened: moving back and forth must not read them from disk again. */
     private val cache = object : LinkedHashMap<String, ChapterText>(4, 0.75f, true) {
         override fun removeEldestEntry(eldest: Map.Entry<String, ChapterText>) = size > 3
     }
@@ -51,13 +61,13 @@ class EpubRepository @Inject constructor(
 
     suspend fun importBook(sourceUri: Uri): EpubBook = withContext(Dispatchers.IO) {
         val bookId = UUID.randomUUID().toString()
-        val destFile = epubFileFor(bookId)
+        val destFile = File(sourcesDir(), bookId)
 
         try {
             context.contentResolver.openInputStream(sourceUri)
                 ?.use { input -> destFile.outputStream().use { input.copyTo(it) } }
-                ?: throw AppException(Codes.EPUB_MALFORMED, "cannot open $sourceUri")
-            register(bookId, destFile)
+                ?: throw AppException(Codes.BOOK_MALFORMED, "cannot open $sourceUri")
+            register(bookId, destFile, displayName(sourceUri))
         } catch (e: Exception) {
             // Nothing of a failed import may stay behind. A copied file with no row is
             // picked up by refreshLibrary on every launch and fails there again, forever;
@@ -67,13 +77,21 @@ class EpubRepository @Inject constructor(
         }
     }
 
+    /** The name the reader sees in the file picker: a TXT has no other title. */
+    private fun displayName(uri: Uri): String? = runCatching {
+        context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+            if (c.moveToFirst()) c.getString(0) else null
+        }
+    }.getOrNull()
+
     private suspend fun discard(bookId: String) {
         runCatching { bookDao.deleteById(bookId) }
         deleteFiles(bookId)
     }
 
     private fun deleteFiles(bookId: String) {
-        epubFileFor(bookId).delete()
+        sourceFor(bookId)?.delete()
+        textDir(bookId).deleteRecursively()
         File(context.filesDir, "covers").listFiles { f -> f.nameWithoutExtension == bookId }
             ?.forEach { it.delete() }
     }
@@ -81,20 +99,20 @@ class EpubRepository @Inject constructor(
     /**
      * Putting the shelf right, once, when it is opened.
      *
-     * Two things can be wrong with it. An EPUB may be on disk with no row to go with
-     * it, left by an import that died halfway. And a book may have been indexed by an
+     * Two things can be wrong with it. A book file may be on disk with no row to go with
+     * it, left by an import that died halfway. And a book may have been cleaned by an
      * older text pipeline, which is worse for being invisible: nothing fails, the
      * sentence counts are simply off and the highlight no longer lands on the words
      * being spoken.
      */
     suspend fun refreshLibrary() = withContext(Dispatchers.IO) {
         val known = bookDao.allIds().toSet()
-        File(context.filesDir, "epubs").listFiles { f -> f.extension == "epub" }
-            ?.filter { it.nameWithoutExtension !in known }
-            ?.forEach { file ->
+        (sourcesDir().listFiles().orEmpty().toList() + legacyDir().listFiles().orEmpty())
+            .filter { it.isFile && it.nameWithoutExtension !in known }
+            .forEach { file ->
                 // A file that cannot be registered now never will be — it is protected
                 // or broken — so it goes, rather than being retried on every launch.
-                runCatching { register(file.nameWithoutExtension, file) }
+                runCatching { register(file.nameWithoutExtension, file, null) }
                     .onFailure { discard(file.nameWithoutExtension) }
             }
         bookDao.indexedBefore(TextPipeline.VERSION)
@@ -103,20 +121,16 @@ class EpubRepository @Inject constructor(
     }
 
     /**
-     * Counting a book's chapters again under the current pipeline. Spoken audio needs
-     * no clearing: it is addressed by the text it says, so a sentence that changed is
-     * simply a different sentence.
+     * Cleaning a book again under the current pipeline. Chapters keep their ids, so
+     * progress carries over; ones the new rules leave empty disappear with their rows.
+     * Spoken audio needs no clearing: it is addressed by the text it says.
      */
     private suspend fun reindex(book: BookEntity) {
-        val file = epubFileFor(book.id)
-        if (!file.exists()) return
-        val chapters = chapterIndexDao.getByBookId(book.id)
-        val texts = epubParser.parseAllChapterTexts(file, chapters.map { it.href })
-        chapterIndexDao.insertAll(
-            chapters.mapIndexed { i, chapter ->
-                chapter.copy(sentenceCount = ChapterText.of(texts[i]).sentenceCount)
-            }
-        )
+        val file = sourceFor(book.id) ?: return
+        val clean = BookCleaner.clean(BookFiles.read(file, null))
+        val rows = writeChapters(book.id, clean)
+        chapterIndexDao.deleteExcept(book.id, rows.map { it.id })
+        chapterIndexDao.insertAll(rows)
         synchronized(cache) { cache.keys.removeIf { it.startsWith("${book.id}_") } }
         bookDao.setParseVersion(book.id, TextPipeline.VERSION)
     }
@@ -127,20 +141,20 @@ class EpubRepository @Inject constructor(
     suspend fun setLanguage(bookId: String, language: Language) =
         withContext(Dispatchers.IO) { bookDao.setLanguage(bookId, language.code) }
 
-    private suspend fun register(bookId: String, file: File): EpubBook {
-        val metadata = epubParser.parseBookMetadata(file)
-        if (metadata.chapters.isEmpty()) throw AppException(Codes.EPUB_MALFORMED, "empty spine")
+    private suspend fun register(bookId: String, file: File, name: String?): EpubBook {
+        val source = BookFiles.read(file, name)
+        val clean = BookCleaner.clean(source)
+        if (clean.chapters.isEmpty()) throw AppException(Codes.BOOK_MALFORMED, "nothing to read")
         val now = System.currentTimeMillis()
-        // Metadata is often wrong, but as an initial value the user can change it beats
-        // the device locale — an English book on a Chinese phone would start out mute.
-        val language = Language.fromTag(metadata.language) ?: deviceLanguage()
         val book = BookEntity(
             id = bookId,
-            title = metadata.title,
-            author = metadata.author,
-            coverImagePath = metadata.cover?.let { saveCover(bookId, it) },
+            title = source.title,
+            author = source.author,
+            coverImagePath = source.cover?.let { saveCover(bookId, it) },
             importedAt = now,
-            language = language.code,
+            // What the file says, else what its text is written in: an English book on a
+            // Chinese phone must not start out read by a Chinese voice.
+            language = (Language.fromTag(source.language) ?: guessLanguage(clean)).code,
             voiceId = "",
             // Null until actually opened, so the shelf can tell "not started" from "chapter one".
             lastChapterId = null,
@@ -148,23 +162,36 @@ class EpubRepository @Inject constructor(
             parseVersion = TextPipeline.VERSION,
         )
         bookDao.insert(book)
-
         // Counted here, once, rather than asked for later: the chapter list needs every
-        // chapter's length at the same moment, and parsing a five-hundred-chapter book
-        // to draw a list would be a pause the reader would feel on every open.
-        val texts = epubParser.parseAllChapterTexts(file, metadata.chapters.map { it.hrefInZip })
-        val chapters = metadata.chapters.mapIndexed { index, chapter ->
+        // chapter's length at the same moment.
+        val rows = writeChapters(bookId, clean)
+        chapterIndexDao.insertAll(rows)
+        return book.toDomain(rows)
+    }
+
+    /** One file per chapter, one paragraph per line; the row points at it by position. */
+    private fun writeChapters(bookId: String, clean: BookCleaner.CleanBook): List<ChapterIndexEntity> {
+        val dir = textDir(bookId)
+        dir.deleteRecursively()
+        dir.mkdirs()
+        return clean.chapters.mapIndexed { index, chapter ->
+            File(dir, "$index.txt").writeText(chapter.paragraphs.joinToString("\n"))
             ChapterIndexEntity(
                 id = "${bookId}_${chapter.id}",
                 bookId = bookId,
                 title = chapter.title,
-                href = chapter.hrefInZip,
-                indexInBook = chapter.indexInBook,
-                sentenceCount = ChapterText.of(texts[index]).sentenceCount,
+                href = index.toString(),
+                indexInBook = index,
+                sentenceCount = ChapterText.of(chapter.paragraphs).sentenceCount,
             )
         }
-        chapterIndexDao.insertAll(chapters)
-        return book.toDomain(chapters)
+    }
+
+    private fun guessLanguage(clean: BookCleaner.CleanBook): Language {
+        val sample = clean.chapters.asSequence().flatMap { it.paragraphs }.joinToString("").take(LANGUAGE_SAMPLE)
+        val cjk = sample.count { it.code in 0x4E00..0x9FFF }
+        val latin = sample.count { it in 'a'..'z' || it in 'A'..'Z' }
+        return if (cjk * CJK_WEIGHT >= latin) Language.ZH else Language.EN
     }
 
     /**
@@ -181,7 +208,9 @@ class EpubRepository @Inject constructor(
     suspend fun loadChapter(bookId: String, chapterId: String): Chapter =
         withContext(Dispatchers.IO) {
             val entity = chapterIndexDao.getById(chapterId) ?: error("No chapter $chapterId")
-            val text = parsed(bookId, chapterId, entity.href)
+            val text = synchronized(cache) { cache[chapterId] }
+                ?: ChapterText.of(readChapter(bookId, entity.href))
+                    .also { synchronized(cache) { cache[chapterId] = it } }
             Chapter(
                 id = chapterId,
                 bookId = bookId,
@@ -192,23 +221,33 @@ class EpubRepository @Inject constructor(
             )
         }
 
-    private fun parsed(bookId: String, chapterId: String, href: String): ChapterText =
-        synchronized(cache) { cache[chapterId] }
-            ?: parse(bookId, href).also { synchronized(cache) { cache[chapterId] = it } }
+    private fun readChapter(bookId: String, href: String): List<String> {
+        val file = File(textDir(bookId), "$href.txt")
+        if (!file.exists()) return emptyList()
+        return file.readText().split('\n').filter { it.isNotEmpty() }
+    }
 
-    private fun parse(bookId: String, href: String): ChapterText =
-        ChapterText.of(epubParser.parseChapterTexts(epubFileFor(bookId), href))
-
-    private fun saveCover(bookId: String, cover: EpubParser.Cover): String {
+    private fun saveCover(bookId: String, cover: Cover): String {
         val dir = File(context.filesDir, "covers").also { it.mkdirs() }
         return File(dir, "$bookId.${cover.extension}").apply { writeBytes(cover.bytes) }.absolutePath
     }
 
-    private fun deviceLanguage(): Language =
-        if (java.util.Locale.getDefault().language == "zh") Language.ZH else Language.EN
+    /** Book files as imported, named by book id; the format is read from their bytes. */
+    private fun sourcesDir(): File = File(context.filesDir, "sources").also { it.mkdirs() }
 
-    private fun epubFileFor(bookId: String): File {
-        val dir = File(context.filesDir, "epubs").also { it.mkdirs() }
-        return File(dir, "$bookId.epub")
+    /** Where EPUBs lived before other formats came: books imported then stay there. */
+    private fun legacyDir(): File = File(context.filesDir, "epubs")
+
+    private fun sourceFor(bookId: String): File? =
+        File(sourcesDir(), bookId).takeIf { it.exists() }
+            ?: File(legacyDir(), "$bookId.epub").takeIf { it.exists() }
+
+    private fun textDir(bookId: String): File = File(File(context.filesDir, "texts"), bookId)
+
+    private companion object {
+        const val LANGUAGE_SAMPLE = 5_000
+
+        /** A Chinese character carries about as much as an English word of four or five letters. */
+        const val CJK_WEIGHT = 4
     }
 }

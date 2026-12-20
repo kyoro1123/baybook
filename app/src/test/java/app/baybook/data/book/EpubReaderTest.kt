@@ -1,5 +1,6 @@
-package app.baybook.data.epub
+package app.baybook.data.book
 
+import app.baybook.domain.book.Block
 import app.baybook.domain.error.Codes
 import app.baybook.domain.error.AppException
 import org.junit.Assert.assertEquals
@@ -19,9 +20,7 @@ import java.util.zip.ZipOutputStream
  * literally they land in the middle of a sentence, which is the difference between a
  * book and a book with numbers shouted into it.
  */
-class EpubParserTest {
-
-    private val parser = EpubParser()
+class EpubReaderTest {
 
     // ── Structure that must never be spoken ───────────────────────────────────
 
@@ -105,36 +104,112 @@ class EpubParserTest {
         assertTrue(paragraphs("""<div><span epub:type="pagebreak">7</span></div>""").isEmpty())
     }
 
+    // ── Notes made without EPUB 3 markup ──────────────────────────────────────
+
+    @Test
+    fun `a superscript holding only a marker is a note reference`() {
+        // The circled number is left for the cleaner, which uses it to find the note's body.
+        assertEquals(
+            listOf("社会。①然而。"),
+            paragraphs("""<p>社会。<sup class="c5"><small><span>①</span></small></sup>然而<sup>[2]</sup>。</p>"""),
+        )
+    }
+
+    @Test
+    fun `a superscript with words in it stays`() {
+        // A lone superscript digit is read as a note marker even where it is an exponent:
+        // in books, notes are by far the commoner of the two.
+        assertEquals(listOf("the 1st of May"), paragraphs("""<p>the 1<sup>st</sup> of May</p>"""))
+    }
+
+    @Test
+    fun `a link into the book shaped like a marker is a note reference`() {
+        assertEquals(listOf("正文继续。"), paragraphs("""<p>正文<a href="notes.xhtml#n3">[3]</a>继续。</p>"""))
+    }
+
+    // ── Structure kept for layout ─────────────────────────────────────────────
+
+    @Test
+    fun `headings and rules come through as such`() {
+        val blocks = book(chapter("""<h1>第一章</h1><p>一。</p><hr/><p>二。</p>""")).chapters.single().blocks
+        assertEquals(
+            listOf(Block.Heading("第一章"), Block.Para("一。"), Block.Break, Block.Para("二。")),
+            blocks,
+        )
+    }
+
+    @Test
+    fun `pictures tables and captions are not text`() {
+        assertEquals(
+            listOf("正文。"),
+            paragraphs("""<figure><img src="a.jpg"/><figcaption>图一</figcaption></figure><table><tr><td>1</td></tr></table><p>正文。</p>"""),
+        )
+    }
+
+    @Test
+    fun `a page that declares itself a copyright page is marked to skip`() {
+        val result = book(
+            chapter("""<section epub:type="copyright-page"><p>版权所有。</p></section>"""),
+            chapter("""<p>正文。</p>"""),
+        )
+        assertEquals(listOf(true, false), result.chapters.map { it.skip })
+    }
+
+    @Test
+    fun `obfuscated fonts are not copy protection`() {
+        val result = book(
+            chapter("""<p>正文。</p>"""),
+            extra = arrayOf("META-INF/encryption.xml" to OBFUSCATED_FONT),
+        )
+        assertEquals("正文。", result.chapters.single().blocks.single().text)
+    }
+
     // ── Refusing what it cannot read ──────────────────────────────────────────
 
     @Test
     fun `an encrypted book is refused by name rather than parsed into nonsense`() {
         val epub = zip(
             "META-INF/container.xml" to CONTAINER,
-            "META-INF/encryption.xml" to "<encryption/>",
+            "META-INF/encryption.xml" to ENCRYPTED_TEXT,
         )
         try {
-            parser.parseBookMetadata(epub)
+            EpubReader.read(epub)
             fail("expected a DRM refusal")
         } catch (e: AppException) {
-            assertEquals(Codes.EPUB_DRM, e.code)
+            assertEquals(Codes.BOOK_DRM, e.code)
         }
     }
 
     @Test
     fun `a book with no container is refused as malformed`() {
         try {
-            parser.parseBookMetadata(zip("OEBPS/chapter.xhtml" to "<html/>"))
+            EpubReader.read(zip("OEBPS/chapter.xhtml" to "<html/>"))
             fail("expected a malformed refusal")
         } catch (e: AppException) {
-            assertEquals(Codes.EPUB_MALFORMED, e.code)
+            assertEquals(Codes.BOOK_MALFORMED, e.code)
         }
     }
 
     // ── Building a book to read ───────────────────────────────────────────────
 
     private fun paragraphs(body: String): List<String> =
-        parser.parseChapterTexts(zip(CHAPTER_PATH to chapter(body)), CHAPTER_PATH)
+        book(chapter(body)).chapters.single().blocks.map { it.text }
+
+    private fun book(vararg chapters: String, extra: Array<Pair<String, String>> = emptyArray()) = EpubReader.read(
+        zip(
+            "META-INF/container.xml" to CONTAINER,
+            "OEBPS/content.opf" to opf(chapters.size),
+            *chapters.mapIndexed { i, c -> "OEBPS/c$i.xhtml" to c }.toTypedArray(),
+            *extra,
+        )
+    )
+
+    private fun opf(n: Int) = """<?xml version="1.0"?>
+        <package xmlns="http://www.idpf.org/2007/opf" version="3.0">
+          <metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>书</dc:title></metadata>
+          <manifest>${(0 until n).joinToString("") { """<item id="c$it" href="c$it.xhtml" media-type="application/xhtml+xml"/>""" }}</manifest>
+          <spine>${(0 until n).joinToString("") { """<itemref idref="c$it"/>""" }}</spine>
+        </package>"""
 
     private fun chapter(body: String) =
         """<?xml version="1.0" encoding="utf-8"?>
@@ -154,7 +229,16 @@ class EpubParserTest {
         }
 
     private companion object {
-        const val CHAPTER_PATH = "OEBPS/chapter.xhtml"
+        const val OBFUSCATED_FONT = """<encryption xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
+            <EncryptedData xmlns="http://www.w3.org/2001/04/xmlenc#">
+              <EncryptionMethod Algorithm="http://www.idpf.org/2008/embedding"/>
+              <CipherData><CipherReference URI="OEBPS/font.otf"/></CipherData>
+            </EncryptedData></encryption>"""
+        const val ENCRYPTED_TEXT = """<encryption xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
+            <EncryptedData xmlns="http://www.w3.org/2001/04/xmlenc#">
+              <EncryptionMethod Algorithm="http://www.w3.org/2001/04/xmlenc#aes128-cbc"/>
+              <CipherData><CipherReference URI="OEBPS/c0.xhtml"/></CipherData>
+            </EncryptedData></encryption>"""
         const val CONTAINER = """<?xml version="1.0"?>
             <container xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
               <rootfiles><rootfile full-path="OEBPS/content.opf"/></rootfiles>

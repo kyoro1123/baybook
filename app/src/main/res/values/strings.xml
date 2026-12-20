@@ -18,8 +18,9 @@
     <string name="error_engine_unsupported">这台手机的处理器不支持本地朗读和翻译</string>
     <string name="error_tts_failed">朗读出错了，再点一次播放试试</string>
     <string name="error_translation_failed">这一段没有翻译出来，再点一次「译」试试</string>
-    <string name="error_epub_drm">这本书有版权保护，无法导入</string>
-    <string name="error_epub_malformed">这个文件不是有效的 EPUB</string>
+    <string name="error_book_drm">这本书有版权保护，无法导入</string>
+    <string name="error_book_malformed">这本书的文件已损坏，无法导入</string>
+    <string name="error_book_unsupported">不支持这种格式，请导入 EPUB、MOBI、AZW3 或 TXT</string>
     <string name="error_disk_full">存储空间不足，去设置清理朗读缓存</string>
     <string name="error_unknown">出了点问题，可以重试</string>
     <string name="error_playback_unavailable">无法连接播放服务</string>

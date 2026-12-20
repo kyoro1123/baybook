@@ -35,7 +35,7 @@ import app.baybook.data.speech.SpeechSynthesizer
 import app.baybook.data.speech.speechMediaSourceFactory
 import app.baybook.domain.model.Language
 import app.baybook.domain.model.Speaker
-import app.baybook.data.repository.EpubRepository
+import app.baybook.data.repository.BookRepository
 import app.baybook.ui.design.GlassIconButton
 import app.baybook.ui.design.ListRow
 import app.baybook.ui.design.RowDivider
@@ -71,7 +71,7 @@ data class VoiceUiState(
 class VoicePickerViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     @param:ApplicationContext private val context: Context,
-    private val epubRepository: EpubRepository,
+    private val bookRepository: BookRepository,
     private val synthesizer: SpeechSynthesizer,
 ) : ViewModel() {
 
@@ -85,7 +85,7 @@ class VoicePickerViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            epubRepository.observeBook(bookId).filterNotNull().collect { book ->
+            bookRepository.observeBook(bookId).filterNotNull().collect { book ->
                 _state.update { it.copy(language = book.language, current = book.voice.speaker) }
             }
         }
@@ -93,7 +93,7 @@ class VoicePickerViewModel @Inject constructor(
 
     fun setVoice(speaker: Speaker) {
         stopPreview()
-        viewModelScope.launch { epubRepository.setVoice(bookId, speaker.id) }
+        viewModelScope.launch { bookRepository.setVoice(bookId, speaker.id) }
     }
 
     /** Tapping the sample that is playing stops it. */

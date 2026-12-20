@@ -28,7 +28,7 @@ import app.baybook.domain.reader.ReaderCommand
 import app.baybook.domain.reader.ReaderEvent
 import app.baybook.domain.reader.ReaderState
 import app.baybook.domain.reader.on
-import app.baybook.data.repository.EpubRepository
+import app.baybook.data.repository.BookRepository
 import app.baybook.ui.common.persist
 import app.baybook.ui.design.generatedCoverFile
 import app.baybook.ui.error.describe
@@ -107,7 +107,7 @@ data class ReaderUiState(
 class ReaderViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     @param:ApplicationContext private val context: Context,
-    private val epubRepository: EpubRepository,
+    private val bookRepository: BookRepository,
     private val progress: ProgressStore,
     private val settings: SettingsStore,
     private val translator: Translator,
@@ -178,7 +178,7 @@ class ReaderViewModel @Inject constructor(
      * translating in the previous direction.
      */
     private suspend fun observeBook() {
-        epubRepository.observeBook(bookId)
+        bookRepository.observeBook(bookId)
             .filterNotNull()
             .distinctUntilChanged()
             .collect { loaded ->
@@ -206,7 +206,7 @@ class ReaderViewModel @Inject constructor(
 
     /** The chapter list, with how far into each one the reader got. */
     private suspend fun observeChapters() {
-        epubRepository.observeBook(bookId).filterNotNull().collect { loaded ->
+        bookRepository.observeBook(bookId).filterNotNull().collect { loaded ->
             val read = progress.sentencesReadPerChapter(bookId)
             _chapters.value = loaded.chapters.map {
                 ChapterRow(
@@ -384,7 +384,7 @@ class ReaderViewModel @Inject constructor(
         playback?.stop()
         _uiState.update { it.copy(isLoading = true, error = null, waiting = false) }
 
-        runCatching { epubRepository.loadChapter(bookId, chapterId) }
+        runCatching { bookRepository.loadChapter(bookId, chapterId) }
             .onSuccess { chapter ->
                 val last = (chapter.text.sentenceCount - 1).coerceAtLeast(0)
                 val saved = at ?: if (fromStart) 0 else progress.positionIn(bookId, chapterId)

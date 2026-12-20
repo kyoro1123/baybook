@@ -1,4 +1,4 @@
-package app.baybook.data.epub
+package app.baybook.data.book
 
 import java.io.ByteArrayOutputStream
 

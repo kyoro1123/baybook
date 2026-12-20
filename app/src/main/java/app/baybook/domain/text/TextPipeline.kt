@@ -19,7 +19,10 @@ package app.baybook.domain.text
  * 2: a sentence with nothing to say — a scene divider, a leftover mark — is sent as it
  *    cleans, empty and all, instead of being turned into a comma the model cannot say
  *    either.
+ * 3: every format goes through one cleaner (`domain/book/BookCleaner`) at import:
+ *    front and back matter, notes, site stamps and vote requests come out, and each
+ *    chapter is stored as plain text, one paragraph a line.
  */
 object TextPipeline {
-    const val VERSION = 2
+    const val VERSION = 3
 }

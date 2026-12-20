@@ -23,9 +23,9 @@
 
 ---
 
-## Turn any EPUB into an audiobook
+## Turn any ebook into an audiobook
 
-Drop in an EPUB and hit play. Baybook turns the text into speech right there on your phone, sentence by sentence, as you listen. There's nothing to convert ahead of time and nothing to upload. Tap any sentence and it starts reading from there.
+Drop in an EPUB, MOBI, AZW3 or TXT file and hit play. Tables of contents, footnotes, copyright pages and the ads that pirate sites stamp into web novels are cleaned out on import, so you hear only the story. Baybook turns the text into speech right there on your phone, sentence by sentence, as you listen. There's nothing to convert ahead of time and nothing to upload. Tap any sentence and it starts reading from there.
 
 ### Reading and listening share one bookmark
 
@@ -75,7 +75,7 @@ On a phone that can't keep up, Baybook tells you up front instead of crashing, a
 
 1. Grab the latest `.apk` from [Releases](https://github.com/kyoro1123/baybook/releases/latest) and install it.
 2. Open the app and tap **Download the voice model**. Stay on Wi-Fi; you can start reading while it downloads.
-3. Tap **＋** to import an EPUB, then press play.
+3. Tap **＋** to import an EPUB, MOBI, AZW3 or TXT file, then press play.
 
 > Want automatic updates? Add this repo to [Obtainium](https://github.com/ImranR98/Obtainium).
 
@@ -106,5 +106,6 @@ The internals (native layer, streaming synthesis, paragraph splitting) are writt
 - [Hy-MT](https://huggingface.co/tencent/Hy-MT3-1.8B-GGUF) by Tencent Hunyuan and [llama.cpp](https://github.com/ggml-org/llama.cpp): the translator
 - [Literata](https://github.com/googlefonts/literata): English body text, SIL Open Font License
 - [Haze](https://github.com/chrisbanes/haze): the frosted glass
+- [foliate-js](https://github.com/johnfactotum/foliate-js): the MOBI and AZW3 reader is ported from its decoder, MIT License
 
 Models and fonts belong to their respective authors.

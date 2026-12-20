@@ -26,3 +26,6 @@ captures/
 # Local agent state
 .claude/
 
+
+# Test books for the import pipeline: copyrighted, never committed.
+/books/

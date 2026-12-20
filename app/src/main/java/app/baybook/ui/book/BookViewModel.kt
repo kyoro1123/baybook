@@ -5,7 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.baybook.domain.model.EpubBook
 import app.baybook.domain.model.Language
-import app.baybook.data.repository.EpubRepository
+import app.baybook.data.repository.BookRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -28,7 +28,7 @@ data class BookUiState(
 @HiltViewModel
 class BookViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
-    private val epubRepository: EpubRepository,
+    private val bookRepository: BookRepository,
 ) : ViewModel() {
 
     private val bookId: String = checkNotNull(savedStateHandle["bookId"])
@@ -38,18 +38,18 @@ class BookViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            epubRepository.observeBook(bookId).filterNotNull().collect { book ->
+            bookRepository.observeBook(bookId).filterNotNull().collect { book ->
                 _uiState.update { it.copy(book = book) }
             }
         }
     }
 
     fun setLanguage(language: Language) {
-        viewModelScope.launch { epubRepository.setLanguage(bookId, language) }
+        viewModelScope.launch { bookRepository.setLanguage(bookId, language) }
     }
 
     fun delete(onDone: () -> Unit) {
         val book = _uiState.value.book ?: return
-        viewModelScope.launch { epubRepository.deleteBook(book.id); onDone() }
+        viewModelScope.launch { bookRepository.deleteBook(book.id); onDone() }
     }
 }
