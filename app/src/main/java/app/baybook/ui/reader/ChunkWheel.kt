@@ -49,11 +49,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.TextLayoutResult
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.TextUnit
 import app.baybook.R
 import app.baybook.ui.theme.Palette
@@ -63,9 +59,6 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.platform.LocalDensity
 import kotlin.math.abs
-
-/** The sentence being spoken, as an offset range inside its chunk. */
-data class SpokenSentence(val chunk: Int, val range: IntRange)
 
 /**
  * The reading surface, and the only way to move around a chapter.
@@ -82,12 +75,13 @@ fun ChunkWheel(
     chunkCount: Int,
     chunkText: (Int) -> String,
     chunk: Int,
-    spoken: SpokenSentence?,
+    /** The chunk the voice is in, or null while a finger is on the page. */
+    spoken: Int?,
     onTouchDown: () -> Unit,
     onScrolledTo: (Int) -> Unit,
     onTouchUp: () -> Unit,
-    /** A tap at a character of a paragraph's text: chunk, then offset into it. */
-    onTap: (Int, Int) -> Unit,
+    /** A tap on a paragraph: read it. */
+    onTap: (Int) -> Unit,
     modifier: Modifier = Modifier,
     /** Follow [chunk] without animating: something else is dragging the position fast. */
     instant: Boolean = false,
@@ -222,38 +216,25 @@ fun ChunkWheel(
                     }
             ) {
                 items(chunkCount, key = { it }) { index ->
-                    val body = chunkText(index)
-                    val layout = remember { mutableStateOf<TextLayoutResult?>(null) }
-                    val lit = spoken?.takeIf { it.chunk == index }
                     // The paragraph in focus is the one the voice is in, while there is a
                     // voice; only without one is it whichever sits in the middle. During
                     // playback the wheel starts easing toward the next paragraph before
                     // the voice gets there, and lighting it on position alone made it
-                    // flash fully bright for a moment and then collapse to one sentence.
-                    val focused = index == (spoken?.chunk ?: centre)
+                    // flash bright before a word of it was spoken.
+                    val focused = index == (spoken ?: centre)
 
-                    // Every change of emphasis fades rather than switches: a paragraph
-                    // coming into focus, and the sentence inside it lighting up or going
-                    // out. The last lit range is held so it can fade out, not vanish.
+                    // A change of emphasis fades rather than switches.
                     val focus by animateFloatAsState(
                         if (focused) 1f else 0f, tween(EMPHASIS_MS), label = "focus",
                     )
-                    val sentence by animateFloatAsState(
-                        if (lit != null) 1f else 0f, tween(EMPHASIS_MS), label = "sentence",
-                    )
-                    val heldRange = remember { arrayOfNulls<IntRange>(1) }
-                    if (lit != null) heldRange[0] = lit.range
-                    val range = heldRange[0]
-
                     val paragraph = lerp(dim, bright, focus)
-                    val rest = lerp(paragraph, bright.copy(alpha = SENTENCE_REST), sentence)
 
                     Box(
                         modifier = Modifier
                             // Sized by its text, not by a third of the screen. A fixed
                             // box had to be wrong for every paragraph that was not
                             // exactly that long: the default settings put nine lines in
-                            // room for eight and ellipsised the sentence being read,
+                            // room for eight and ellipsised the paragraph being read,
                             // while a short paragraph floated in two thirds of nothing.
                             .fillMaxWidth()
                             .padding(vertical = GAP)
@@ -295,29 +276,7 @@ fun ChunkWheel(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = buildAnnotatedString {
-                                if (range == null || sentence == 0f) {
-                                    append(body)
-                                } else {
-                                    // As lyrics are lit: the line being sung at full
-                                    // brightness, the rest of the verse stepped back.
-                                    // Brightness alone, not weight — weight cannot fade,
-                                    // and a bolder sentence re-wraps its lines, which is
-                                    // a jump of its own. The accent colour stays reserved
-                                    // for things that can be pressed.
-                                    val from = range.first.coerceIn(0, body.length)
-                                    val to = (range.last + 1).coerceIn(from, body.length)
-                                    withStyle(SpanStyle(color = rest)) {
-                                        append(body.substring(0, from))
-                                    }
-                                    withStyle(SpanStyle(color = paragraph)) {
-                                        append(body.substring(from, to))
-                                    }
-                                    withStyle(SpanStyle(color = rest)) {
-                                        append(body.substring(to))
-                                    }
-                                }
-                            },
+                            text = chunkText(index),
                             // One size for every paragraph. Setting the centre one
                             // larger would change how tall it measures, so a paragraph
                             // would grow and shrink as it passed through the middle and
@@ -338,20 +297,12 @@ fun ChunkWheel(
                             // paragraph the moment it became the one being read.
                             modifier = Modifier
                                 .padding(horizontal = 32.dp)
-                                // A tap reads from the sentence under the finger. Inside
-                                // the padding, so a tap position is already in the text's
-                                // own coordinates.
-                                .pointerInput(index) {
-                                    detectTapGestures(
-                                        onTap = { at ->
-                                            layout.value?.let { onTap(index, it.getOffsetForPosition(at)) }
-                                        },
-                                    )
-                                }
+                                // The voice speaks a paragraph at a time, so a tap anywhere in
+                                // one reads it from the top.
+                                .pointerInput(index) { detectTapGestures(onTap = { onTap(index) }) }
                                 .semantics {
-                                    onClick(readFromHere) { onTap(index, 0); true }
+                                    onClick(readFromHere) { onTap(index); true }
                                 },
-                            onTextLayout = { layout.value = it },
                         )
                     }
                 }
@@ -378,9 +329,6 @@ private const val GLIDE_MS = 1200
 
 /** How long a change of emphasis takes: long enough to read as a fade, short enough to keep up with speech. */
 private const val EMPHASIS_MS = 600
-
-/** The rest of the paragraph while one sentence in it is lit. */
-private const val SENTENCE_REST = 0.5f
 
 /**
  * Opaque almost to the edges, so the text runs on under both bars and the glass has

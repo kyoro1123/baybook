@@ -7,7 +7,7 @@ package app.baybook.domain.reader
  *
  *  1. One position, two handles. The text and the progress bar both move it. While a
  *     finger is down the voice holds its breath; when it lifts, the voice carries on
- *     from the new place if it was speaking before. A tap on a sentence reads from it.
+ *     from the new place if it was speaking before. A tap on a paragraph reads it.
  *  2. Translation and voice are never on together. The translate button stops the
  *     voice and shows the paragraph's translation; pressed again it puts the card away
  *     and puts things back as they were — speaking again if it was speaking.
@@ -35,7 +35,10 @@ package app.baybook.domain.reader
  * that are awkward to reach by hand on a device.
  */
 data class ReaderState(
-    /** Sentence index. The only notion of position in the system. */
+    /**
+     * Sentence index, the only notion of position in the system. The screen and the
+     * voice move a chunk at a time, so in practice it is the first sentence of one.
+     */
     val sentence: Int = 0,
     val playing: Boolean = false,
     /** True only while a finger is on the wheel or the progress bar. */
@@ -145,7 +148,7 @@ private fun ReaderState.step(event: ReaderEvent): Transition = when (event) {
             listOf(ReaderCommand.SeekTo(event.sentence), ReaderCommand.SaveProgress(event.sentence)),
         )
 
-    // Unlike a jump, a tap starts the voice: pointing at a sentence is asking to hear it.
+    // Unlike a jump, a tap starts the voice: pointing at a paragraph is asking to hear it.
     // Seek before play, so not a syllable of the old position leaks out first.
     is ReaderEvent.Tap ->
         if (scrubbing) Transition(this)

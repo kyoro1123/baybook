@@ -5,16 +5,16 @@ package app.baybook.domain.text
  * sentence splitting) a book on the shelf was cleaned with.
  *
  * `sentenceCount` is counted once at import, and the sentence index is what reading
- * position, synthesised audio and the highlight are all addressed by — so any change
- * to how text is extracted, cleaned or split silently invalidates every book already
- * imported. Nothing crashes; the progress bar is just quietly wrong and the highlight
- * drifts away from the voice.
+ * positions are stored as — so any change to how text is extracted, cleaned or split
+ * silently invalidates every book already imported. Nothing crashes; the progress bar
+ * is just quietly wrong and a saved place lands somewhere else.
  *
  * Bump this in the same commit as such a change and the shelf re-cleans itself from
  * the original files on next open. Grouping sentences into chunks does not count.
  *
  * 1: the 2.0 baseline.
+ * 2: an overlong sentence is cut at a clause by size, so that it fits in one chunk.
  */
 object TextPipeline {
-    const val VERSION = 1
+    const val VERSION = 2
 }

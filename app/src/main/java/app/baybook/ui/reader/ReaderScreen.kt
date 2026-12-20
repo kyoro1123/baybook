@@ -144,7 +144,7 @@ fun ReaderScreen(
         onPlayPause = viewModel::onPlayPause,
         onToggleTranslation = viewModel::toggleTranslation,
         onTouchDown = viewModel::onTouchDown,
-        onTapText = viewModel::onTapText,
+        onTapChunk = viewModel::onTapChunk,
         onScrolledToChunk = viewModel::onScrolledToChunk,
         onScrub = viewModel::onScrub,
         onTouchUp = viewModel::onTouchUp,
@@ -166,7 +166,7 @@ fun ReaderContent(
     onPlayPause: () -> Unit,
     onToggleTranslation: () -> Unit,
     onTouchDown: () -> Unit,
-    onTapText: (chunk: Int, offset: Int) -> Unit,
+    onTapChunk: (chunk: Int) -> Unit,
     onScrolledToChunk: (Int) -> Unit,
     /** The progress bar, dragged to this fraction of the chapter. */
     onScrub: (Float) -> Unit,
@@ -251,18 +251,14 @@ fun ReaderContent(
                     chunkCount = chapter.grouping.chunkCount,
                     chunkText = { chapter.grouping.chunkText(it) },
                     chunk = state.chunk,
-                    // Shown whenever a finger is not on the wheel, not only while
-                    // playing. Pausing to look at something is exactly when you need
-                    // to see where the voice stopped. It does go during a drag, where
-                    // it would point at a sentence that is no longer under it.
-                    spoken = if (state.reader.scrubbing) null else SpokenSentence(
-                        state.chunk,
-                        chapter.grouping.highlightRange(state.reader.sentence),
-                    ),
+                    // Held whenever a finger is not on the wheel, not only while
+                    // playing: pausing to look at something is exactly when you need
+                    // to see where the voice stopped.
+                    spoken = if (state.reader.scrubbing) null else state.chunk,
                     onTouchDown = { barAwake = true; onTouchDown() },
                     onScrolledTo = onScrolledToChunk,
                     onTouchUp = onTouchUp,
-                    onTap = onTapText,
+                    onTap = onTapChunk,
                     textStyle = proseStyle(state.language, fontSize.sp),
                     // A finger on the progress bar: the page keeps up with it at once
                     // rather than animating toward each place the finger has already left.

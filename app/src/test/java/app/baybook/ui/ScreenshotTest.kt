@@ -219,7 +219,7 @@ class ScreenshotTest {
         ReaderContent(
             state = state, feedback = feedback, fontSize = 17,
             onBack = {}, onChapters = {}, onTypography = {}, onPlayback = {}, onModels = {},
-            onPlayPause = {}, onToggleTranslation = {}, onTapText = { _, _ -> },
+            onPlayPause = {}, onToggleTranslation = {}, onTapChunk = {},
             onTouchDown = {}, onScrolledToChunk = {}, onScrub = {}, onTouchUp = {},
             onDismissFeedback = {},
         )

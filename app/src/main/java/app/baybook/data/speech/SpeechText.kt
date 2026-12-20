@@ -7,7 +7,7 @@ import java.net.URLEncoder
 import java.security.MessageDigest
 
 /**
- * One sentence to be spoken, and everything needed to speak it.
+ * One chunk to be spoken, and everything needed to speak it.
  *
  * It travels to the player as a URI ([toUri]) so the data source that turns it into
  * sound needs nothing but the URI — no shared state, no lookup of which book or chapter
@@ -27,7 +27,7 @@ data class SpeechRequest(
     }
 
     /**
-     * The sampling seed, derived from the content so a sentence sounds the same every
+     * The sampling seed, derived from the content so a chunk sounds the same every
      * time it is made — which matters because a cancelled load is retried from the byte
      * it stopped at, and the retry has to produce the same bytes.
      */
@@ -69,12 +69,19 @@ data class SpeechRequest(
  */
 private val URL_RE = Regex("""https?://[\w\-._~:/?#\[\]@!${'$'}&'*+,;=%]+""")
 private val SPACES_RE = Regex("""\s+""")
-private val CJK_GAP_RE = Regex("""(?<=[一-鿿぀-ヿ])\s+(?=[一-鿿぀-ヿ])""")
+private val BARE_BREAK_RE = Regex("""([^\s\p{P}])[ \t]*\n""")
+private val CJK_GAP_RE = Regex("""(?<=[一-鿿぀-ヿ　-〿＀-￯])\s+(?=[一-鿿぀-ヿ　-〿＀-￯])""")
 private val VISUAL_RE = Regex("""["“”‘’「」『』《》〈〉〔〕【】（）()\[\]{}*_—－]""")
 private val REPEAT_RE = Regex("""([，。？！；：,.?!;:、])\1+""")
 
 fun cleanForTts(text: String): String = text
     .replace(URL_RE, "")
+    // A chunk can span paragraphs, and one ending without punctuation (a heading, a
+    // line of verse) would otherwise run straight into the next with no pause at all.
+    .replace(BARE_BREAK_RE) { m ->
+        val last = m.groupValues[1]
+        last + if (last[0].code in 0x2E80..0x9FFF) "。" else ". "
+    }
     .replace(SPACES_RE, " ")
     .trim()
     .replace(CJK_GAP_RE, "")
@@ -82,13 +89,13 @@ fun cleanForTts(text: String): String = text
     .replace(REPEAT_RE, "$1")
 
 /**
- * A long sentence, cut where a reader would breathe, for the voice only.
+ * An overlong passage, cut where a reader would breathe, for the voice only.
  *
- * The model's delivery drifts over a very long passage and the first sound takes longer
- * to arrive, so beyond about [MAX_PIECE_UNITS] a sentence is spoken as consecutive
- * pieces split at commas, semicolons and colons. The pieces join into one stream; the
- * highlight on screen still covers the whole sentence. A clause that is itself too long
- * is left whole rather than cut mid-phrase.
+ * Chunks are sized to be spoken whole, so this is a guard rather than the rule: beyond
+ * [MAX_PIECE_UNITS] the text is spoken as consecutive pieces split at commas, semicolons
+ * and colons, joined into one stream. A clause that is itself too long is left whole
+ * rather than cut mid-phrase, and a last piece too short to be spoken safely (see
+ * [MIN_PIECE_UNITS]) rides with the one before.
  */
 fun speechPieces(text: String): List<String> {
     if (units(text) <= MAX_PIECE_UNITS) return listOf(text)
@@ -111,7 +118,11 @@ fun speechPieces(text: String): List<String> {
         }
         current.append(clause)
     }
-    if (current.isNotBlank()) pieces += current.toString().trim()
+    if (current.isNotBlank()) {
+        val tail = current.toString().trim()
+        if (pieces.isNotEmpty() && units(tail) < MIN_PIECE_UNITS) pieces[pieces.lastIndex] += tail
+        else pieces += tail
+    }
     return pieces.filter { it.isNotBlank() }
 }
 
@@ -138,5 +149,9 @@ internal fun units(text: String): Int {
  */
 internal fun maxFrames(text: String): Int = minOf(30 + 7 * units(text), 2000)
 
-private const val MAX_PIECE_UNITS = 80
+/** As long as the longest chunk: see `ChapterText.STRETCH`. */
+private const val MAX_PIECE_UNITS = 160
+
+/** Given a few words alone, the model tends to echo the tail of the last one. */
+private const val MIN_PIECE_UNITS = 40
 private val CLAUSE_BREAKS = setOf('，', '；', '：', ',', ';', ':')

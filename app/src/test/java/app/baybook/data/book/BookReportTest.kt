@@ -1,6 +1,7 @@
 package app.baybook.data.book
 
 import app.baybook.domain.book.BookCleaner
+import app.baybook.domain.text.ChapterText
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import java.io.File
@@ -34,16 +35,33 @@ class BookReportTest {
             }
             val (source, clean) = result.getOrNull() ?: continue
             val chars = clean.chapters.sumOf { c -> c.paragraphs.sumOf { it.length } }
+            // Every chunk as the voice will get it, with its size in units.
+            val chunks = clean.chapters.flatMap { c ->
+                val text = ChapterText.of(c.paragraphs)
+                val grouping = text.group()
+                (0 until grouping.chunkCount).map { k ->
+                    val range = grouping.sentenceRange(k)
+                    val size = ChapterText.units(text.text, text.sentenceStarts[range.first], text.sentenceStarts[range.last + 1])
+                    size to grouping.chunkText(k)
+                }
+            }
+            val short = chunks.filter { it.first < SHORTEST }
+            val long = chunks.filter { it.first > LONGEST }
             summary.appendLine(
                 "${file.name}: ${BookFiles.sniff(file)} \"${source.title}\" / ${source.author}, " +
                     "${source.chapters.size} -> ${clean.chapters.size} chapters, $chars chars, " +
-                    "${clean.removed.size} removals, $ms ms",
+                    "${clean.removed.size} removals, ${chunks.size} chunks " +
+                    "(${short.size} under $SHORTEST, ${long.size} over $LONGEST), $ms ms",
             )
             report.appendLine("${source.title} / ${source.author} / ${source.language}").appendLine()
             report.appendLine("== Removed, by reason")
             clean.removed.groupBy { it.reason }.forEach { (reason, items) ->
                 report.appendLine("-- $reason (${items.size})")
                 items.take(REMOVAL_SAMPLES).forEach { report.appendLine("   [${it.chapter.take(20)}] ${it.text.take(120)}") }
+            }
+            report.appendLine().appendLine("== Chunks under $SHORTEST or over $LONGEST units")
+            (short + long).take(REMOVAL_SAMPLES).forEach { (size, text) ->
+                report.appendLine("   [$size] ${text.replace('\n', '/').take(120)}")
             }
             report.appendLine().appendLine("== Chapters")
             clean.chapters.forEachIndexed { i, c ->
@@ -62,5 +80,7 @@ class BookReportTest {
         const val REMOVAL_SAMPLES = 40
         const val DETAIL_CHAPTERS = 6
         const val OPENING_LINES = 8
+        const val SHORTEST = 40
+        const val LONGEST = 160
     }
 }

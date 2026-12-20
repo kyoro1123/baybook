@@ -77,26 +77,27 @@ data class ReaderUiState(
     @param:StringRes val error: Int? = null,
     /** The voice's model is not on the phone yet: nothing can be heard until it is. */
     val needsVoice: Boolean = false,
-    /** Listening to silence: the sentence wanted is still being spoken into existence. */
+    /** Listening to silence: the chunk wanted is still being spoken into existence. */
     val waiting: Boolean = false,
     val translation: TranslationState? = null,
 ) {
     val chunk: Int get() = chapter?.grouping?.chunkOf(reader.sentence) ?: 0
 
     /**
-     * Where in the chapter, by sentence. Not minutes: the voice is made as it plays, so
-     * any time figure before it has spoken would be invented.
+     * Where in the chapter, by chunk — the steps the page and the voice move in. Not
+     * minutes: the voice is made as it plays, so any time figure before it has spoken
+     * would be invented.
      */
     val positionLabel: String
         get() {
-            val total = chapter?.text?.sentenceCount ?: 0
-            return if (total == 0) "" else "${reader.sentence + 1}/$total"
+            val total = chapter?.grouping?.chunkCount ?: 0
+            return if (total == 0) "" else "${chunk + 1}/$total"
         }
 
     val progress: Float
         get() {
-            val total = chapter?.text?.sentenceCount ?: 0
-            return if (total > 1) reader.sentence.toFloat() / (total - 1) else 0f
+            val total = chapter?.grouping?.chunkCount ?: 0
+            return if (total > 1) chunk.toFloat() / (total - 1) else 0f
         }
 }
 
@@ -228,23 +229,27 @@ class ReaderViewModel @Inject constructor(
      * position, not a second position.
      */
     fun onScrub(fraction: Float) {
-        val total = _uiState.value.chapter?.text?.sentenceCount ?: return
-        if (total == 0) return
-        send(ReaderEvent.Scrolled(Math.round(fraction.coerceIn(0f, 1f) * (total - 1))))
+        val grouping = _uiState.value.chapter?.grouping ?: return
+        if (grouping.isEmpty) return
+        val chunk = Math.round(fraction.coerceIn(0f, 1f) * (grouping.chunkCount - 1))
+        send(ReaderEvent.Scrolled(grouping.firstSentenceOf(chunk)))
     }
 
     /**
-     * A tap on the page: read from the sentence under the finger. Without a voice the
-     * tap still moves the place, so listening starts there once it can.
+     * A tap on a paragraph: read it from its start, the smallest step the voice takes.
+     * Without a voice the tap still moves the place, so listening starts there once it can.
      */
-    fun onTapText(chunk: Int, offset: Int) {
+    fun onTapChunk(chunk: Int) {
         val grouping = _uiState.value.chapter?.grouping ?: return
-        val sentence = grouping.sentenceAt(chunk, offset)
+        val sentence = grouping.firstSentenceOf(chunk)
         send(if (_uiState.value.needsVoice) ReaderEvent.Jump(sentence) else ReaderEvent.Tap(sentence))
     }
 
     /** Running out of chapter is not a reason to stop listening — unless asked to be. */
     private fun advance() {
+        // Positions are kept at the start of a chunk, so without this a chapter heard to
+        // the end would be saved as its last chunk begun rather than finished.
+        _uiState.value.chapter?.let { saveProgress((it.text.sentenceCount - 1).coerceAtLeast(0)) }
         if (_sleep.value == SleepOption.CHAPTER) {
             _sleep.value = SleepOption.OFF
             return
@@ -305,7 +310,8 @@ class ReaderViewModel @Inject constructor(
      * rest is what the screen should be showing while it works.
      */
     private fun onPlayback(event: PlaybackEvent) = when (event) {
-        is PlaybackEvent.Advanced -> send(ReaderEvent.PlaybackAdvanced(event.sentence))
+        is PlaybackEvent.Advanced ->
+            _uiState.value.chapter?.let { send(ReaderEvent.PlaybackAdvanced(it.grouping.firstSentenceOf(event.chunk))) }
         PlaybackEvent.Ended -> send(ReaderEvent.ChapterEnded)
         // This screen's own play and pause arrive here too; the machine ignores the
         // ones it already agrees with.
@@ -333,7 +339,7 @@ class ReaderViewModel @Inject constructor(
     private fun run(command: ReaderCommand, player: ChapterPlayback) = when (command) {
         ReaderCommand.Play -> if (_uiState.value.needsVoice) Unit else player.play()
         ReaderCommand.Pause -> player.pause()
-        is ReaderCommand.SeekTo -> player.seekToSentence(command.sentence)
+        is ReaderCommand.SeekTo -> _uiState.value.chapter?.let { player.seekToChunk(it.grouping.chunkOf(command.sentence)) }
         is ReaderCommand.SaveProgress -> saveProgress(command.sentence)
         ReaderCommand.NextChapter -> advance()
         ReaderCommand.ShowTranslation -> showTranslation()
@@ -369,7 +375,9 @@ class ReaderViewModel @Inject constructor(
                 val saved = at ?: if (fromStart) 0 else progress.positionIn(bookId, chapterId)
                 // A chapter heard to its last sentence is finished; opening it again
                 // means hearing it again, not landing on its final line.
-                val start = if (at == null && saved >= last) 0 else saved.coerceIn(0, last)
+                val wanted = if (at == null && saved >= last) 0 else saved.coerceIn(0, last)
+                // The voice starts at the top of a chunk, so the place does too.
+                val start = chapter.grouping.firstSentenceOf(chapter.grouping.chunkOf(wanted))
 
                 // A spine entry with nothing speakable on it — a cover, a divider — has
                 // nothing to play; a voice that is not downloaded cannot play anything.
@@ -388,7 +396,7 @@ class ReaderViewModel @Inject constructor(
                     // A blank page is not a place to stop listening.
                     if (autoPlay) advance()
                 } else {
-                    prepare(chapter, start, play)
+                    prepare(chapter, chapter.grouping.chunkOf(start), play)
                 }
             }
             .onFailure { e -> _uiState.update { it.copy(error = e.describe(), isLoading = false) } }

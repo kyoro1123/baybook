@@ -3,9 +3,9 @@ package app.baybook.data.speech
 import java.io.File
 
 /**
- * Finished sentences on disk, addressed by [SpeechRequest.key], with a size ceiling.
+ * Finished chunks of speech on disk, addressed by [SpeechRequest.key], with a size ceiling.
  *
- * Raw 16-bit PCM, the same bytes the live stream carries, so a cached sentence and a
+ * Raw 16-bit PCM, the same bytes the live stream carries, so a cached chunk and a
  * freshly made one go through the same extractor. Content addressing means there is
  * nothing to invalidate: another voice, an engine upgrade or edited text is simply a
  * different key, and the old files age out under [limitBytes] by last use.
@@ -18,13 +18,13 @@ class SpeechCache(
 
     /**
      * The running total, counted from disk once and kept up to date after that. Twenty
-     * thousand sentences is a long directory walk to repeat after every one of them.
+     * thousand chunks is a long directory walk to repeat after every one of them.
      */
     private var total: Long = -1
 
     fun file(key: String): File = File(File(root, key.take(2)), "$key.pcm")
 
-    /** The cached sentence, marked as just used; null when it has not been made yet. */
+    /** The cached chunk, marked as just used; null when it has not been made yet. */
     fun get(key: String): File? {
         val file = file(key)
         if (!file.exists()) return null

@@ -15,18 +15,18 @@ import javax.inject.Singleton
 import kotlin.concurrent.withLock
 
 /**
- * Turns sentences into sound, one at a time, in the order the player asks for them.
+ * Turns chunks of text into sound, one at a time, in the order the player asks for them.
  *
  * There is no prefetch list and no plan. The player already reads ahead — ExoPlayer
  * buffers the next items of the playlist while the current one plays — so whatever it
  * opens is, by construction, what is needed next. The rules are only these:
  *
- *  - The most recent request goes first. Tapping a sentence far ahead opens it while
+ *  - The most recent request goes first. Tapping a paragraph far ahead opens it while
  *    the old position may still be being made; the new one is what the reader wants.
- *  - Work nobody is reading any more is stopped. When the player abandons a sentence
+ *  - Work nobody is reading any more is stopped. When the player abandons a chunk
  *    (a jump, a chapter change) it closes the source, and the running synthesis is
  *    cancelled within about one audio frame.
- *  - A finished sentence goes into the cache, so the next time it is a file.
+ *  - A finished chunk goes into the cache, so the next time it is a file.
  *
  * One worker thread, because the native engine is single-threaded and the CPU has
  * nothing to spare for a second one. It yields to translation between pieces
@@ -157,10 +157,10 @@ class SpeechSynthesizer @Inject constructor(
 }
 
 /**
- * One sentence's PCM as it is being made: a growing buffer that readers block on.
+ * One chunk's PCM as it is being made: a growing buffer that readers block on.
  *
  * Readers read by absolute byte position, so ExoPlayer can retry a load from where it
- * stopped — which it does after [abort], when a sentence was cancelled under a reader
+ * stopped — which it does after [abort], when a chunk was cancelled under a reader
  * that still wanted it.
  */
 class SpeechStream internal constructor(val request: SpeechRequest) {
@@ -206,7 +206,7 @@ class SpeechStream internal constructor(val request: SpeechRequest) {
         grew.signalAll()
     }
 
-    /** Blocks until there are bytes at [position]; -1 once the sentence is complete. */
+    /** Blocks until there are bytes at [position]; -1 once the chunk is complete. */
     fun read(position: Long, buffer: ByteArray, offset: Int, length: Int): Int {
         lock.lock()
         try {

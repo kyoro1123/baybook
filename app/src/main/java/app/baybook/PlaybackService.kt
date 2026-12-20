@@ -50,12 +50,12 @@ class PlaybackService : MediaSessionService() {
                 /* handleAudioFocus = */ true,
             )
             .setHandleAudioBecomingNoisy(true)
-            // Each sentence is a playlist item whose audio is made when the player
+            // Each chunk is a playlist item whose audio is made when the player
             // opens it. Reading ahead is therefore what drives synthesis ahead.
             .setMediaSourceFactory(speechMediaSourceFactory(synthesizer))
             .setLoadControl(
                 DefaultLoadControl.Builder()
-                    // Up to a minute ahead, about fifteen sentences. Starting needs only a
+                    // Up to a minute ahead, two or three chunks. Starting needs only a
                     // quarter second in hand: the model streams faster than real time, so
                     // waiting for more is only waiting.
                     .setBufferDurationsMs(30_000, 60_000, 250, 1_000)
@@ -100,9 +100,9 @@ class PlaybackService : MediaSessionService() {
 
 /**
  * What the system's own controls offer — the island, the lock screen, the notification,
- * headphones: play and pause, nothing else. A playlist item is a sentence a few seconds
- * long, so a progress bar or a skip there moves through one sentence, which nobody can
- * aim with; moving through the book is the reader's job, on its own screen.
+ * headphones: play and pause, nothing else. A playlist item is one paragraph's worth
+ * of speech, so a progress bar or a skip there moves through one paragraph, which nobody
+ * can aim with; moving through the book is the reader's job, on its own screen.
  * The app's own controller keeps every command.
  */
 @UnstableApi

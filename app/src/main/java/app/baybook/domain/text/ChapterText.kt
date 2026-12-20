@@ -1,5 +1,6 @@
 package app.baybook.domain.text
 
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
@@ -8,9 +9,11 @@ import kotlin.math.roundToInt
  * Sentences are stored as offsets rather than separate strings because they are
  * contiguous: any run of them — and therefore any display chunk — is one substring.
  *
- * The sentence is the system's only atom: the synthesis unit, the sync unit, and the
- * unit reading progress is stored in. Chunks are a grouping over sentences (see
- * [Grouping]), derived on load and never stored.
+ * The sentence is the unit reading progress is stored in, because it does not move
+ * when the grouping does. What is shown and what is spoken is the chunk (see
+ * [Grouping]): a run of sentences, derived on load and never stored. The voice gets a
+ * whole chunk at a time because the model mishandles very short input, trailing off
+ * into echoes of its last word.
  *
  * Nothing here knows what language the text is in. Sizing counts CJK characters and
  * Latin words in the same pass, and the sentence rules apply to both scripts, so mixed
@@ -27,8 +30,8 @@ class ChapterText(
     fun sentence(index: Int): String = span(index, index + 1).trim()
 
     /**
-     * The text of sentences `[from, toExclusive)`. Not trimmed, so offsets into the
-     * result stay exact for highlighting.
+     * The text of sentences `[from, toExclusive)`, untrimmed: a chunk is exactly the
+     * concatenation of its sentences.
      */
     fun span(from: Int, toExclusive: Int): String =
         text.substring(sentenceStarts[from], sentenceStarts[toExclusive])
@@ -36,47 +39,104 @@ class ChapterText(
     fun sentences(): List<String> = List(sentenceCount) { sentence(it) }
 
     /**
-     * Groups sentences into blocks of about [target] units for the wheel, following the
-     * book's own paragraphs.
-     *
-     * A block is what the eye takes in at once and what 译 translates, so it
-     * should read as a whole: never half of one paragraph glued to half of the next.
+     * Groups sentences into blocks of about [target] units, following the book's own
+     * paragraphs. A block is what the wheel shows, what the voice speaks in one go and
+     * what 译 translates, so it should read as a whole: never half of one paragraph
+     * glued to half of the next.
      *
      * - A paragraph up to [STRETCH] times the target stays whole — cutting a 140-unit
-     *   paragraph in two to hit 100 makes two fragments of one thought.
+     *   paragraph in two to hit 100 makes two fragments of one thought. That is also the
+     *   most a block may hold, so one always fits on the screen.
      * - Short paragraphs in a row (dialogue, mostly) are gathered up to the target, so a
      *   page of one-line exchanges does not become a wheel of slivers.
-     * - A long paragraph is cut into round(size / target) blocks of nearly equal size,
-     *   at sentence ends — not greedily, which leaves a stub at the end.
+     * - A long paragraph is cut into blocks of nearly equal size at sentence ends — not
+     *   greedily, which leaves a stub at the end.
+     * - A block still under [MIN_SHARE] of the target joins a neighbour, because the
+     *   voice cannot be trusted with a few words on their own (see the class comment).
+     *   If the two together would be too big, they are shared out again as two.
      *
      * A unit is one CJK character or a quarter of a Latin word, so both scripts get a
      * comparable visual density. Sentences are never touched: only where blocks begin.
      */
     fun group(target: Int = BLOCK_TARGET): Grouping {
         if (sentenceCount == 0) return Grouping(this, intArrayOf(0))
+        val most = (target * STRETCH).toInt()
+        val sizes = IntArray(sentenceCount) { units(text, sentenceStarts[it], sentenceStarts[it + 1]) }
         val starts = ArrayList<Int>()
         // A run of whole short paragraphs still open for more.
         var openUnits = -1
 
         for ((first, end) in paragraphs()) {
-            val sizes = IntArray(end - first) { units(sentenceStarts[first + it], sentenceStarts[first + it + 1]) }
-            val total = sizes.sum()
+            val total = (first until end).sumOf { sizes[it] }
             when {
                 total <= target && openUnits >= 0 && openUnits + total <= target -> openUnits += total
-                total <= target * STRETCH -> {
+                total <= most -> {
                     starts.add(first)
                     openUnits = if (total < target) total else -1
                 }
                 else -> {
-                    balancedCuts(sizes, (total.toFloat() / target).roundToInt())
-                        .forEach { starts.add(first + it) }
+                    val paragraph = sizes.copyOfRange(first, end)
+                    var parts = maxOf((total.toFloat() / target).roundToInt(), (total + most - 1) / most)
+                    var cuts = balancedCuts(paragraph, parts)
+                    // Even shares can still leave one over the limit when the sentences
+                    // are lumpy; one more block is always enough eventually, since no
+                    // sentence is longer than a block may be.
+                    while (parts < paragraph.size && largest(paragraph, cuts) > most) {
+                        cuts = balancedCuts(paragraph, ++parts)
+                    }
+                    cuts.forEach { starts.add(first + it) }
                     openUnits = -1
                 }
             }
         }
         starts.add(sentenceCount)
+        mergeShort(starts, sizes, (target * MIN_SHARE).toInt(), most)
         return Grouping(this, starts.toIntArray())
     }
+
+    /**
+     * Folds every block under [least] units into whichever neighbour makes the smaller
+     * result. Where that would pass [most], the pair is cut again into two even blocks;
+     * if the sentences are too lumpy for that to help, the short block is left alone.
+     * Only a chapter shorter than [least] altogether ends with one under it.
+     */
+    private fun mergeShort(starts: MutableList<Int>, sizes: IntArray, least: Int, most: Int) {
+        val prefix = IntArray(sizes.size + 1).also { for (i in sizes.indices) it[i + 1] = it[i] + sizes[i] }
+        fun size(block: Int) = prefix[starts[block + 1]] - prefix[starts[block]]
+        var block = 0
+        while (block < starts.size - 1) {
+            val blocks = starts.size - 1
+            if (blocks == 1 || size(block) >= least) {
+                block++
+                continue
+            }
+            // Each neighbour, as the index of the pair's first block: the smaller pair
+            // first, the one before on a tie.
+            val pairs = listOfNotNull((block - 1).takeIf { block > 0 }, block.takeIf { block < blocks - 1 })
+                .sortedBy { size(it) + size(it + 1) }
+            val merge = pairs.firstOrNull { size(it) + size(it + 1) <= most }
+            if (merge != null) {
+                starts.removeAt(merge + 1)
+                block = merge
+                continue
+            }
+            // Both halves at least [least] out of under [least] + [most] keeps each
+            // within [most] as well.
+            for (pair in pairs) {
+                val from = starts[pair]
+                val to = starts[pair + 2]
+                val cut = from + balancedCuts(sizes.copyOfRange(from, to), 2)[1]
+                if (cut != starts[pair + 1] && prefix[cut] - prefix[from] >= least && prefix[to] - prefix[cut] >= least) {
+                    starts[pair + 1] = cut
+                    break
+                }
+            }
+            block++
+        }
+    }
+
+    private fun largest(sizes: IntArray, cuts: List<Int>): Int =
+        (cuts + sizes.size).zipWithNext { a, b -> (a until b).sumOf { sizes[it] } }.max()
 
     /** Sentence ranges `[first, end)` of each paragraph, in order. */
     private fun paragraphs(): List<Pair<Int, Int>> {
@@ -138,24 +198,6 @@ class ChapterText(
         return starts.toList()
     }
 
-    /** Visual size of `text[from, to)`, counting both scripts, without allocating. */
-    private fun units(from: Int, to: Int): Int {
-        var squares = 0
-        var words = 0
-        var inWord = false
-        for (i in from until to) {
-            val c = text[i]
-            when {
-                isSquare(c) -> { squares++; inWord = false }
-                // Quotes and dashes are not words: a line of dialogue in curly quotes
-                // would otherwise weigh eight units more than the same line without.
-                !c.isLetterOrDigit() -> inWord = false
-                !inWord -> { inWord = true; words++ }
-            }
-        }
-        return squares + words * LATIN_WORD_WEIGHT
-    }
-
     companion object {
         /**
          * About a hundred units per block: a comfortable paragraph in Chinese and English
@@ -166,15 +208,29 @@ class ChapterText(
         /** One English word occupies roughly four CJK character widths on screen. */
         const val LATIN_WORD_WEIGHT = 4
 
-        /** How far past the target a paragraph may run before it is cut. */
+        /**
+         * How far past the target a paragraph may run before it is cut, and so the
+         * largest a block may be: 160 units is about eight lines of Chinese on a phone,
+         * comfortably one screen, and about forty seconds of speech.
+         */
         const val STRETCH = 1.6f
 
         /**
-         * Guard against pathological input — a "sentence" running thousands of
-         * characters without terminal punctuation. A constant, deliberately not a
-         * function of the block size, so sentence boundaries never depend on layout.
+         * The smallest a block may be, as a share of the target: 40 units, about ten
+         * English words or two seconds of speech and more. Below that the voice tends to
+         * repeat the tail of its last word.
          */
-        const val HARD_CAP_CHARS = 400
+        const val MIN_SHARE = 0.4f
+
+        /**
+         * The longest a sentence may be, in units, so that a block can always hold one.
+         * A constant, deliberately not a function of the target passed to [group], so
+         * sentence boundaries never depend on layout.
+         */
+        const val SENTENCE_CAP = (BLOCK_TARGET * STRETCH).toInt()
+
+        /** Where a sentence too long for a block may be cut, best first. */
+        private const val CLAUSE_MARKS = "，；：、,;:"
 
         private const val ENDERS = "。！？…!?"
         private const val OPENERS = "「『“‘（("
@@ -233,23 +289,65 @@ class ChapterText(
             return ChapterText(text, capLongSentences(text, starts))
         }
 
+        /** Visual size of `text[from, to)`, counting both scripts, without allocating. */
+        internal fun units(text: String, from: Int, to: Int): Int {
+            var squares = 0
+            var words = 0
+            var inWord = false
+            for (i in from until to) {
+                val c = text[i]
+                when {
+                    isSquare(c) -> { squares++; inWord = false }
+                    // Quotes and dashes are not words: a line of dialogue in curly quotes
+                    // would otherwise weigh eight units more than the same line without.
+                    !c.isLetterOrDigit() -> inWord = false
+                    !inWord -> { inWord = true; words++ }
+                }
+            }
+            return squares + words * LATIN_WORD_WEIGHT
+        }
+
         private fun capLongSentences(text: String, starts: List<Int>): IntArray {
             if (starts.size < 2) return starts.toIntArray()
             val out = ArrayList<Int>(starts.size)
             out.add(starts[0])
             for (k in 1 until starts.size) {
-                var from = starts[k - 1]
-                val to = starts[k]
-                while (to - from > HARD_CAP_CHARS) {
-                    var cut = from + HARD_CAP_CHARS
-                    val space = text.lastIndexOf(' ', cut)
-                    if (space > from) cut = space + 1
-                    out.add(cut)
-                    from = cut
-                }
-                out.add(to)
+                halve(text, starts[k - 1], starts[k], out)
+                out.add(starts[k])
             }
             return out.toIntArray()
+        }
+
+        /**
+         * Adds the cuts that bring `text[from, to)` within [SENTENCE_CAP], each as near
+         * the middle of what it cuts as the text allows: after a clause mark if there is
+         * one, else after a space, else wherever the middle falls.
+         */
+        private fun halve(text: String, from: Int, to: Int, out: MutableList<Int>) {
+            val total = units(text, from, to)
+            if (total <= SENTENCE_CAP) return
+            val middle = total / 2
+            var clause = -1
+            var space = -1
+            var forced = -1
+            for (i in from + 1 until to) {
+                val c = text[i - 1]
+                if (c !in CLAUSE_MARKS && c != ' ' && forced >= 0) continue
+                val distance = abs(units(text, from, i) - middle)
+                fun nearer(best: Int) = best < 0 || distance < abs(units(text, from, best) - middle)
+                when {
+                    c in CLAUSE_MARKS -> if (nearer(clause)) clause = i
+                    c == ' ' -> if (nearer(space)) space = i
+                }
+                if (forced < 0 && units(text, from, i) >= middle) forced = i
+            }
+            var cut = if (clause > 0) clause else if (space > 0) space else forced
+            if (cut <= from || cut >= to) return
+            // Spaces after the mark belong to the piece before, as they do after a full stop.
+            while (cut < to - 1 && text[cut].isWhitespace()) cut++
+            halve(text, from, cut, out)
+            out.add(cut)
+            halve(text, cut, to, out)
         }
 
         private val ABBREVIATIONS =
@@ -278,8 +376,9 @@ class ChapterText(
 }
 
 /**
- * Sentences grouped into display chunks. Derived from a [ChapterText]; grouping allocates
- * one array and touches no strings, so it can never invalidate audio or move the reading position — both are addressed by sentence index.
+ * Sentences grouped into chunks: what the wheel shows and the voice speaks. Derived from
+ * a [ChapterText]; grouping allocates one array and touches no strings. Regrouping
+ * changes which audio is wanted, but never the reading position, which is a sentence.
  */
 class Grouping(
     private val source: ChapterText,
@@ -293,7 +392,7 @@ class Grouping(
      *
      * An EPUB spine routinely contains pages with nothing speakable on them — a cover,
      * a section divider — and those parse to a chapter with no sentences at all. The
-     * screen reads a chunk index and a highlight range before it gets to check whether
+     * screen reads a chunk index before it gets to check whether
      * there is anything to show, so out-of-range has to mean "nothing", not a crash.
      */
     val isEmpty: Boolean get() = chunkCount == 0
@@ -312,26 +411,6 @@ class Grouping(
         return if (hit >= 0) hit else -hit - 2
     }
 
-    /**
-     * The sentence under a character of [chunk]'s rendered text — where a tap landed.
-     * Offsets past the end belong to the last sentence: a tap in the slack after a short
-     * final line still means that line.
-     */
-    fun sentenceAt(chunk: Int, offset: Int): Int {
-        val range = sentenceRange(chunk)
-        if (range.isEmpty()) return 0
-        val base = source.sentenceStarts[range.first]
-        return range.lastOrNull { source.sentenceStarts[it] - base <= offset } ?: range.first
-    }
-
     /** First sentence of [chunk] — where playback resumes when the reader lands there. */
-    fun firstSentenceOf(chunk: Int): Int = chunkStarts[chunk.coerceIn(0, chunkCount)]
-
-    /** Where [sentence] sits inside the rendered text of its chunk, for highlighting. */
-    fun highlightRange(sentence: Int): IntRange {
-        if (sentence !in 0 until source.sentenceCount) return IntRange.EMPTY
-        val chunkStart = source.sentenceStarts[chunkStarts[chunkOf(sentence)]]
-        return (source.sentenceStarts[sentence] - chunkStart) until
-            (source.sentenceStarts[sentence + 1] - chunkStart)
-    }
+    fun firstSentenceOf(chunk: Int): Int = chunkStarts[chunk.coerceIn(0, (chunkCount - 1).coerceAtLeast(0))]
 }

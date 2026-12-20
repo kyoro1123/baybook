@@ -25,13 +25,13 @@
 
 ## Turn any ebook into an audiobook
 
-Drop in an EPUB, MOBI, AZW3 or TXT file and hit play. Tables of contents, footnotes, copyright pages and the ads that pirate sites stamp into web novels are cleaned out on import, so you hear only the story. Baybook turns the text into speech right there on your phone, sentence by sentence, as you listen. There's nothing to convert ahead of time and nothing to upload. Tap any sentence and it starts reading from there.
+Drop in an EPUB, MOBI, AZW3 or TXT file and hit play. Tables of contents, footnotes, copyright pages and the ads that pirate sites stamp into web novels are cleaned out on import, so you hear only the story. Baybook turns the text into speech right there on your phone, a paragraph at a time, as you listen. There's nothing to convert ahead of time and nothing to upload. Tap any paragraph and it starts reading from there.
 
 ### Reading and listening share one bookmark
 
-<img src="docs/images/listen_en.png" alt="The sentence being read is highlighted" />
+<img src="docs/images/listen_en.png" alt="The paragraph being read is lit" />
 
-- The sentence being read lights up, and the page glides along with the voice.
+- The paragraph being read lights up, and the page glides along with the voice.
 - Touch the text and the voice waits for you. Let go and it picks up right where you stopped.
 - Keeps going with the screen off. Play/pause from your lock screen, notification shade or headphones, with the book's cover on show.
 

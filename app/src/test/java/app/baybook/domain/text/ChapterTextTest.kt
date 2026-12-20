@@ -54,13 +54,22 @@ class ChapterTextTest {
 
     @Test
     fun `caps a pathologically long sentence`() {
-        val runOn = "字".repeat(ChapterText.HARD_CAP_CHARS * 2 + 50)
+        val runOn = "字".repeat(ChapterText.SENTENCE_CAP * 2 + 50)
         val text = text(runOn)
         assertTrue("expected the run-on to be split", text.sentenceCount >= 3)
         for (i in 0 until text.sentenceCount) {
-            val length = text.sentenceStarts[i + 1] - text.sentenceStarts[i]
-            assertTrue("sentence $i is $length chars", length <= ChapterText.HARD_CAP_CHARS)
+            val size = ChapterText.units(text.text, text.sentenceStarts[i], text.sentenceStarts[i + 1])
+            assertTrue("sentence $i is $size units", size <= ChapterText.SENTENCE_CAP)
         }
+    }
+
+    @Test
+    fun `a sentence too long for a chunk is cut after a clause mark`() {
+        val clause = "这一句话写得很长很长很长很长很长，"
+        val text = text(clause.repeat(15) + "终于完了。")
+        assertTrue(text.sentenceCount >= 2)
+        assertEquals(text.text, text.span(0, text.sentenceCount))
+        for (i in 0 until text.sentenceCount - 1) assertTrue(text.sentence(i).endsWith("，"))
     }
 
     @Test
@@ -190,36 +199,51 @@ class ChapterTextTest {
         assertTrue(sizes.max() - sizes.min() <= 1)
     }
 
-    // ── Highlighting ──────────────────────────────────────────────────────────
+    // ── Bounds: every chunk speakable, every chunk on one screen ─────────────
 
-    @Test
-    fun `highlight range selects exactly the spoken sentence inside its chunk`() {
-        val text = text("第一句。第二句。第三句。第四句。")
-        val grouping = text.group(100)
-        for (sentence in 0 until text.sentenceCount) {
-            val chunk = grouping.chunkOf(sentence)
-            val body = grouping.chunkText(chunk)
-            val range = grouping.highlightRange(sentence)
-            assertEquals(
-                text.span(sentence, sentence + 1),
-                body.substring(range.first, range.last + 1)
-            )
-        }
+    private fun sizes(text: ChapterText, grouping: Grouping) = (0 until grouping.chunkCount).map {
+        val range = grouping.sentenceRange(it)
+        ChapterText.units(text.text, text.sentenceStarts[range.first], text.sentenceStarts[range.last + 1])
     }
 
     @Test
-    fun `a tap anywhere inside a sentence finds that sentence`() {
-        val text = text("第一句。第二句。第三句。第四句。")
-        val grouping = text.group(100)
-        for (sentence in 0 until text.sentenceCount) {
-            val chunk = grouping.chunkOf(sentence)
-            val range = grouping.highlightRange(sentence)
-            assertEquals(sentence, grouping.sentenceAt(chunk, range.first))
-            assertEquals(sentence, grouping.sentenceAt(chunk, range.last))
-        }
-        // The slack after the last line still belongs to the last sentence.
-        val last = text.sentenceCount - 1
-        assertEquals(last, grouping.sentenceAt(grouping.chunkOf(last), 10_000))
+    fun `a short paragraph between two long ones joins a neighbour`() {
+        // The case that made the voice echo "observer": one line alone between two
+        // paragraphs too big to gather it.
+        val long = "这是一个相当长的段落用来占满一整块的位置。".repeat(6)
+        val text = text(long, "他是旁观者。", long)
+        val grouping = text.group()
+        assertEquals(2, grouping.chunkCount)
+        sizes(text, grouping).forEach { assertTrue("$it units", it >= 40) }
+    }
+
+    @Test
+    fun `a short paragraph too big to fold in shares a block out evenly`() {
+        val long = "一二三四五六七八九。".repeat(15)
+        val text = text(long, "一二三四五六七八九十一二三四五六七八九。", long)
+        val sizes = sizes(text, text.group())
+        sizes.forEach { assertTrue("$it units in $sizes", it in 40..160) }
+    }
+
+    @Test
+    fun `no chunk is too short to speak or too long for the screen`() {
+        val text = text(
+            "第一章",
+            "他来了。",
+            "“好。”",
+            "这是一个相当长的段落，用来占满一整块的位置，后面还有更多的字。".repeat(9),
+            "He was an observer.",
+            "It was a long walk home, and the night was cold. " .repeat(12).trim(),
+            "完。",
+        )
+        val sizes = sizes(text, text.group())
+        sizes.forEach { assertTrue("$it units in $sizes", it in 40..160) }
+    }
+
+    @Test
+    fun `a chapter shorter than the minimum is still one chunk`() {
+        val grouping = text("第一章").group()
+        assertEquals(1, grouping.chunkCount)
     }
 
     // ── No sentence is ever blank ─────────────────────────────────────────────
@@ -256,7 +280,7 @@ class ChapterTextTest {
     @Test
     fun `sentences stay exactly contiguous once the newline is absorbed`() {
         // Absorbing it must not lose a character: the spans still have to tile the
-        // whole chapter, or highlighting drifts away from the audio.
+        // whole chapter, or a chunk loses text.
         val chapter = text("你好。", "世界。", "Third one.")
         assertEquals(chapter.text, chapter.span(0, chapter.sentenceCount))
     }
@@ -266,13 +290,12 @@ class ChapterTextTest {
     @Test
     fun `a chapter with nothing speakable is empty rather than broken`() {
         // A cover page or a section divider parses to this, and the reader asks it for
-        // a chunk index and a highlight range before it checks whether it is empty.
+        // a chunk index before it checks whether it is empty.
         val blank = ChapterText.of(emptyList())
         val grouping = blank.group(150)
         assertEquals(0, blank.sentenceCount)
         assertTrue(grouping.isEmpty)
         assertEquals(0, grouping.chunkOf(0))
-        assertEquals(IntRange.EMPTY, grouping.highlightRange(0))
         assertEquals("", grouping.chunkText(0))
         assertEquals(IntRange.EMPTY, grouping.sentenceRange(0))
     }
@@ -281,6 +304,6 @@ class ChapterTextTest {
     fun `a sentence past the end does not read off the array`() {
         val grouping = ChapterText.of(listOf("一句话。")).group(150)
         assertEquals(0, grouping.chunkOf(99))
-        assertEquals(IntRange.EMPTY, grouping.highlightRange(99))
+        assertEquals(0, grouping.firstSentenceOf(99))
     }
 }

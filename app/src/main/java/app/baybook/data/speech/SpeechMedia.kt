@@ -34,7 +34,7 @@ fun speechMediaSourceFactory(synthesizer: SpeechSynthesizer): MediaSource.Factor
     )
 
 /**
- * A sentence's bytes: the cached file when it exists, otherwise the live stream, which
+ * A chunk's bytes: the cached file when it exists, otherwise the live stream, which
  * blocks [read] until the model has produced more. A blocked read is what ExoPlayer
  * shows as buffering — the player needs no idea that the audio is being made.
  */
@@ -92,7 +92,7 @@ class SpeechDataSource(private val synthesizer: SpeechSynthesizer) : BaseDataSou
 
 /**
  * Raw 16-bit mono PCM at [NativeTts.SAMPLE_RATE] with no header. WAV would need its length up front,
- * which a sentence still being spoken does not have; a made-up length becomes a
+ * which a chunk still being spoken does not have; a made-up length becomes a
  * made-up duration on the lock screen.
  */
 @OptIn(UnstableApi::class)

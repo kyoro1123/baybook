@@ -21,8 +21,8 @@ import kotlin.coroutines.resume
 
 /** What the player has to say for itself. Everything else it does, it is told to do. */
 sealed interface PlaybackEvent {
-    /** The player moved on to this sentence by itself. */
-    data class Advanced(val sentence: Int) : PlaybackEvent
+    /** The player moved on to this chunk by itself. */
+    data class Advanced(val chunk: Int) : PlaybackEvent
 
     data object Ended : PlaybackEvent
 
@@ -36,12 +36,12 @@ sealed interface PlaybackEvent {
 }
 
 /**
- * A chapter as a playlist: one item per sentence, item i is sentence i.
+ * A chapter as a playlist: one item per chunk, item i is chunk i.
  *
- * Each item's URI carries its sentence's text, voice and language; the playback
+ * Each item's URI carries its chunk's text, voice and language; the playback
  * service's data source turns that into sound when the player reaches for it, so the
  * whole chapter is "loaded" at once without a byte of audio existing yet. A jump is a
- * seek to an item, the current sentence is the current item, the end of the playlist
+ * seek to an item, the current chunk is the current item, the end of the playlist
  * is the end of the chapter. Nothing here knows the audio is made on the spot.
  */
 class ChapterPlayback private constructor(
@@ -69,7 +69,7 @@ class ChapterPlayback private constructor(
 
         override fun onPlayerError(error: PlaybackException) {
             android.util.Log.w("ChapterPlayback", "player error ${error.errorCodeName}", error)
-            // One quiet retry from where it stopped: a sentence cancelled at the wrong
+            // One quiet retry from where it stopped: a chunk cancelled at the wrong
             // moment, or the model reloading after a long pause, deserves another go
             // before the reader hears about it.
             if (!retried && player.mediaItemCount > 0) {
@@ -104,16 +104,16 @@ class ChapterPlayback private constructor(
         player.release()
     }
 
-    fun seekToSentence(sentence: Int) {
+    fun seekToChunk(chunk: Int) {
         if (player.mediaItemCount == 0) return
-        player.seekTo(sentence.coerceIn(0, player.mediaItemCount - 1), 0L)
+        player.seekTo(chunk.coerceIn(0, player.mediaItemCount - 1), 0L)
     }
 
-    /** The whole chapter, positioned at [from]. Starts sounding only if [play] is true. */
+    /** The whole chapter, positioned at chunk [from]. Starts sounding only if [play] is true. */
     fun load(chapter: Chapter, voice: VoiceSpec, from: Int, play: Boolean, metadata: MediaMetadata) {
         retried = false
-        val items = (0 until chapter.text.sentenceCount).map { index ->
-            val request = SpeechRequest(cleanForTts(chapter.text.sentence(index)), voice.speaker, voice.language)
+        val items = (0 until chapter.grouping.chunkCount).map { index ->
+            val request = SpeechRequest(cleanForTts(chapter.grouping.chunkText(index)), voice.speaker, voice.language)
             MediaItem.Builder()
                 .setMediaId("${chapter.id}#$index")
                 .setUri(request.toUri())
