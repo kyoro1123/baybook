@@ -94,7 +94,8 @@ class Translator @Inject constructor(
 
         val work = synchronized(inFlight) {
             inFlight.getOrPut(message) {
-                Work().also { w -> w.result = scope.async { generate(w, message, text, cached) } }
+                val plain = prompt(text, null, to).takeIf { it != message }
+                Work().also { w -> w.result = scope.async { generate(w, message, plain, text, to, cached) } }
             }.also { it.waiters++ }
         }
         try {
@@ -120,15 +121,27 @@ class Translator @Inject constructor(
         }
     }
 
-    private suspend fun generate(work: Work, message: String, text: String, cached: File): String? = try {
+    /**
+     * [plain] is the same request without the background paragraph: asked instead when
+     * the answer looks like it translated the background too.
+     */
+    private suspend fun generate(
+        work: Work, message: String, plain: String?, text: String, to: Language, cached: File,
+    ): String? = try {
         mutex.withLock {
             unload?.cancel()
             val h = withContext(engine) { open() }
             synchronized(inFlight) { work.running = h }
             val maxTokens = (text.length * 3 + 64).coerceAtMost(1536)
             val started = SystemClock.elapsedRealtime()
-            val result = gate.translating {
+            var result = gate.translating {
                 withContext(engine) { NativeMt.generate(h, message, maxTokens, text.hashCode()) }
+            }
+            if (plain != null && result != null && overruns(text, result, to)) {
+                Log.w(TAG, "translation ran past its paragraph; asking again without background")
+                result = gate.translating {
+                    withContext(engine) { NativeMt.generate(h, plain, maxTokens, text.hashCode()) }
+                }
             }
             synchronized(inFlight) { work.running = 0L }
             Log.i(TAG, "translated ${text.length} chars in ${SystemClock.elapsedRealtime() - started} ms")
@@ -172,23 +185,39 @@ class Translator @Inject constructor(
     private companion object {
         const val TAG = "Translator"
         const val IDLE_UNLOAD_MS = 120_000L
-        const val MODEL_VERSION = 1
+        const val MODEL_VERSION = 2
         const val ABANDON_GRACE_MS = 1_000L
     }
 }
 
 /**
- * Hy-MT's own prompt wording: Chinese instructions when translating into English or
- * between Chinese and another language, English instructions into Chinese.
+ * Hy-MT3's own prompt wording, word for word from its model card ("Default Translation"
+ * and, with background, "Structured Data 2"): a 1.8B model follows the phrasing it was
+ * trained on far better than a paraphrase, and a paraphrased background prompt is how
+ * the background ends up translated along with the text. Chinese instructions into
+ * English, English instructions into Chinese, each naming the language in its own words.
  */
 internal fun prompt(text: String, previous: String?, to: Language): String {
     val context = previous?.trim()?.takeIf { it.isNotEmpty() }
     return if (to == Language.EN) {
         if (context == null) "将以下文本翻译为英语，注意只需要输出翻译后的结果，不要额外解释：\n\n$text"
-        else "【背景信息】\n$context\n\n请结合背景信息，将以下文本翻译为英语。注意不要翻译背景信息，只需要输出翻译后的结果，不要额外解释：\n【待翻译文本】\n$text"
+        else "【背景信息】\n$context\n\n请结合背景信息将以下文本翻译为英语。\n\n【待翻译文本】\n$text"
     } else {
-        if (context == null) "Translate the following segment into Chinese, without additional explanation.\n\n$text"
-        else "[Context]\n$context\n\nUsing the context above, translate the following segment into Chinese. " +
-            "Do not translate the context, and output only the translation, without additional explanation.\n[Segment]\n$text"
+        if (context == null) "Translate the following text into Chinese. Note that you should only output the translated result without any additional explanation:\n\n$text"
+        else "[Background Information]\n$context\n\nPlease translate the following text into Chinese, " +
+            "taking the provided background information into consideration.\n\n[Source Text]\n$text"
     }
+}
+
+/**
+ * Whether a translation is far longer than [text] alone could come to: the sign that
+ * the model translated the background paragraph as well. Translations into English
+ * run about three letters to a Chinese character, into Chinese under a third of a
+ * character to a letter; the bound allows 1.6 times that plus a line's slack, so a
+ * wordy translation passes and an extra paragraph about as long as this one does not.
+ * A wrong call costs only a second translation, without the background.
+ */
+internal fun overruns(text: String, translation: String, to: Language): Boolean {
+    val (perChar, slack) = if (to == Language.EN) 3.0 to 30 else 0.3 to 10
+    return translation.length > text.length * perChar * 1.6 + slack
 }
