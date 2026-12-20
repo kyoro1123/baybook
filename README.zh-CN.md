@@ -1,10 +1,10 @@
 <div align="center">
 
-<img src="docs/images/icon.png" width="128" alt="Baybook 图标：一只惊讶的比格" />
+<img src="docs/images/icon.png" width="128" alt="Baybook 图标：一只大喊的边牧" />
 
 # Baybook
 
-**能读，也能听的电子书。一只比格，在你手机里给你念书。**
+**能读，也能听的电子书。一只边牧，在你手机里给你念书。**
 
 [English](README.md) · **简体中文**
 

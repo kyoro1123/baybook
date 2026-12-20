@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/images/icon.png" width="128" alt="Baybook icon: a startled beagle" />
+<img src="docs/images/icon.png" width="128" alt="Baybook icon: a shouting border collie" />
 
 # Baybook
 
