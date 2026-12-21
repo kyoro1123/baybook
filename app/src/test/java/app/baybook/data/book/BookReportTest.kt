@@ -1,5 +1,6 @@
 package app.baybook.data.book
 
+import app.baybook.data.speech.cleanForTts
 import app.baybook.domain.book.BookCleaner
 import app.baybook.domain.text.ChapterText
 import org.junit.Assume.assumeTrue
@@ -71,6 +72,11 @@ class BookReportTest {
                 }
             }
             File(out, file.nameWithoutExtension.take(40) + "." + file.extension + ".txt").writeText(report.toString())
+            // The opening chunks exactly as the voice receives them, one per line, for
+            // listening tests of the speech engine on real text.
+            File(out, file.nameWithoutExtension.take(40) + "." + file.extension + ".spoken.txt").writeText(
+                chunks.take(SPOKEN_SAMPLES).joinToString("\n") { cleanForTts(it.second).replace('\n', ' ') },
+            )
         }
         File(out, "_summary.txt").writeText(summary.toString())
         println(summary)
@@ -82,5 +88,6 @@ class BookReportTest {
         const val OPENING_LINES = 8
         const val SHORTEST = 40
         const val LONGEST = 160
+        const val SPOKEN_SAMPLES = 200
     }
 }
