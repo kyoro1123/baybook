@@ -6,13 +6,13 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -38,7 +38,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.RecordVoiceOver
@@ -57,11 +56,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -74,9 +73,10 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.baybook.R
-import app.baybook.ui.chapterTitle
 import app.baybook.ui.bookTitle
+import app.baybook.ui.chapterTitle
 import app.baybook.ui.design.BackButton
+import app.baybook.ui.design.ChosenTick
 import app.baybook.ui.design.Feedback
 import app.baybook.ui.design.FeedbackOverlay
 import app.baybook.ui.design.FeedbackTone
@@ -86,6 +86,7 @@ import app.baybook.ui.design.GlassStyle
 import app.baybook.ui.design.GlassTopBar
 import app.baybook.ui.design.ListRow
 import app.baybook.ui.design.LocalHazeState
+import app.baybook.ui.design.MOTION_MS
 import app.baybook.ui.design.PanelInset
 import app.baybook.ui.design.RowDivider
 import app.baybook.ui.design.Section
@@ -201,6 +202,7 @@ fun ReaderContent(
                     subtitleEnd = state.positionLabel,
                     navigation = { BackButton(onBack) },
                     onTitleClick = onChapters,
+                    titleClickLabel = stringResource(R.string.chapters),
                     quiet = !barAwake,
                     onWake = { barAwake = true },
                 )
@@ -213,8 +215,8 @@ fun ReaderContent(
                 state.translation?.let { shown = it }
                 AnimatedVisibility(
                     visible = state.translation != null,
-                    enter = fadeIn(tween(200)) + expandVertically(tween(200), expandFrom = Alignment.Top),
-                    exit = fadeOut(tween(200)) + shrinkVertically(tween(200), shrinkTowards = Alignment.Top),
+                    enter = fadeIn(tween(MOTION_MS)) + expandVertically(tween(MOTION_MS), expandFrom = Alignment.Top),
+                    exit = fadeOut(tween(MOTION_MS)) + shrinkVertically(tween(MOTION_MS), shrinkTowards = Alignment.Top),
                 ) {
                     shown?.let { TranslationCard(it, proseStyle(state.language.translateTo)) }
                 }
@@ -249,34 +251,36 @@ fun ReaderContent(
             label = "chapter",
             modifier = Modifier.fillMaxSize(),
         ) { chapter ->
-          Box(Modifier.fillMaxSize()) {
-            when {
-                chapter == null -> if (state.isLoading) CircularProgressIndicator(
-                    Modifier.align(Alignment.Center).size(28.dp),
-                    color = Palette.SecondaryLabel,
-                    strokeWidth = 2.5.dp,
-                )
-
-                else -> ChunkWheel(
-                    chunkCount = chapter.grouping.chunkCount,
-                    chunkText = { chapter.grouping.chunkText(it) },
-                    chunk = state.chunk,
-                    // Held whenever a finger is not on the wheel, not only while
-                    // playing: pausing to look at something is exactly when you need
-                    // to see where the voice stopped.
-                    spoken = if (state.reader.scrubbing) null else state.chunk,
-                    onTouchDown = { barAwake = true; onTouchDown() },
-                    onScrolledTo = onScrolledToChunk,
-                    onTouchUp = onTouchUp,
-                    onTap = onTapChunk,
-                    textStyle = proseStyle(state.language, fontSize.sp),
-                    // A finger on the progress bar: the page keeps up with it at once
-                    // rather than animating toward each place the finger has already left.
-                    instant = state.reader.scrubbing,
-                    modifier = Modifier.fillMaxSize(),
-                )
+            Box(Modifier.fillMaxSize()) {
+                if (chapter == null) {
+                    if (state.isLoading) {
+                        CircularProgressIndicator(
+                            Modifier.align(Alignment.Center).size(28.dp),
+                            color = Palette.SecondaryLabel,
+                            strokeWidth = 2.5.dp,
+                        )
+                    }
+                } else {
+                    ChunkWheel(
+                        chunkCount = chapter.grouping.chunkCount,
+                        chunkText = { chapter.grouping.chunkText(it) },
+                        chunk = state.chunk,
+                        // Held whenever a finger is not on the wheel, not only while
+                        // playing: pausing to look at something is exactly when you need
+                        // to see where the voice stopped.
+                        spoken = if (state.reader.scrubbing) null else state.chunk,
+                        onTouchDown = { barAwake = true; onTouchDown() },
+                        onScrolledTo = onScrolledToChunk,
+                        onTouchUp = onTouchUp,
+                        onTap = onTapChunk,
+                        textStyle = proseStyle(state.language, fontSize.sp),
+                        // A finger on the progress bar: the page keeps up with it at once
+                        // rather than animating toward each place the finger has already left.
+                        instant = state.reader.scrubbing,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
             }
-          }
         }
     }
 }
@@ -340,23 +344,26 @@ private fun PlayerBar(
                 exit = fadeOut(tween(MOTION_MS)) + shrinkVertically(tween(MOTION_MS)),
                 modifier = Modifier.align(Alignment.CenterHorizontally),
             ) {
-              Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Row(
                     Modifier
-                        .align(Alignment.CenterHorizontally)
+                        .padding(bottom = 6.dp)
                         .clip(RoundedCornerShape(12.dp))
                         .pressable(label = stringResource(R.string.get_voice_model), onClick = onModels)
                         .padding(horizontal = 10.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(stringResource(R.string.voice_model_missing), style = MaterialTheme.typography.labelMedium, color = Palette.SecondaryLabel)
-                    Text(stringResource(R.string.go_download), style = MaterialTheme.typography.labelMedium, color = Palette.Accent)
+                    val style = MaterialTheme.typography.labelMedium
+                    Text(stringResource(R.string.voice_model_missing), style = style, color = Palette.SecondaryLabel)
+                    Text(stringResource(R.string.go_download), style = style, color = Palette.Accent)
                 }
-                Spacer(Modifier.height(6.dp))
-              }
             }
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                SheetButton(caption = stringResource(R.string.typography), description = stringResource(R.string.typography_description), onClick = onTypography, modifier = Modifier.align(Alignment.CenterStart)) {
+                SheetButton(
+                    caption = stringResource(R.string.typography),
+                    description = stringResource(R.string.typography_description),
+                    onClick = onTypography,
+                    modifier = Modifier.align(Alignment.CenterStart),
+                ) {
                     Text("Aa", style = MaterialTheme.typography.titleMedium)
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -589,12 +596,13 @@ private fun rateLabel(rate: Float): String {
  *
  * The same panel as the player, in amber glass ([GlassStyle.Amber]): set apart from the
  * page by hue rather than brightness, and thick enough that the text behind it does not
- * show through. As tall as the translation needs, up to most of the screen — a fixed short card cut
- * long paragraphs off mid-sentence.
+ * show through. As tall as the translation needs, up to most of the screen — a fixed
+ * short card cut long paragraphs off mid-sentence.
  */
 @Composable
 private fun TranslationCard(state: TranslationState, prose: TextStyle) {
-    val tallest = LocalConfiguration.current.screenHeightDp.dp * 0.6f
+    // The window's height, not the configuration's: right in split screen and on foldables.
+    val tallest = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() } * 0.6f
     Column(
         Modifier
             .padding(horizontal = PanelInset)
@@ -690,12 +698,7 @@ private fun PlaybackSheet(
                     if (index > 0) RowDivider()
                     ListRow(
                         title = option.label(),
-                        trailing = {
-                            // A tick means "chosen", and is used for nothing else.
-                            if (sleep == option) {
-                                Icon(Icons.Rounded.Check, stringResource(R.string.chosen), tint = Palette.Accent, modifier = Modifier.size(20.dp))
-                            }
-                        },
+                        trailing = { ChosenTick(sleep == option) },
                         onClick = {
                             viewModel.setSleepTimer(option)
                             onDismiss()
@@ -714,7 +717,5 @@ private fun PlaybackSheet(
 private val RATES = listOf(0.75f, 1f, 1.5f, 2f)
 /** Long enough that a glance at the chapter name is never cut short. */
 private const val BAR_IDLE_MS = 4_000L
-/** Every state change on this screen: about 200 ms, easing out, no springs. */
-private const val MOTION_MS = 200
 private const val MIN_FONT = 13
 private const val MAX_FONT = 28

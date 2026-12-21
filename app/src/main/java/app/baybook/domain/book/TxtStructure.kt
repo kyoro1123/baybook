@@ -167,7 +167,7 @@ object TxtStructure {
 
     /** A comma or colon at the end means the line goes on: "第二部，我还没想好……：" is a sentence. */
     internal fun isHeading(line: String): Boolean =
-        line.last() !in CONTINUES && (line.length <= CN_HEADING_MAX && CN_HEADING.containsMatchIn(line)) ||
+        (line.last() !in CONTINUES && line.length <= CN_HEADING_MAX && CN_HEADING.containsMatchIn(line)) ||
             (line.length <= EN_HEADING_MAX && EN_HEADING.containsMatchIn(line))
 
     private val CN_HEADING = Regex(

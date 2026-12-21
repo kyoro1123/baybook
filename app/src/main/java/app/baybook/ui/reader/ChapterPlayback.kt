@@ -2,6 +2,7 @@ package app.baybook.ui.reader
 
 import android.content.ComponentName
 import android.content.Context
+import android.util.Log
 import androidx.annotation.OptIn
 import androidx.core.content.ContextCompat
 import androidx.media3.common.MediaItem
@@ -68,7 +69,7 @@ class ChapterPlayback private constructor(
         }
 
         override fun onPlayerError(error: PlaybackException) {
-            android.util.Log.w("ChapterPlayback", "player error ${error.errorCodeName}", error)
+            Log.w(TAG, "player error ${error.errorCodeName}", error)
             // One quiet retry from where it stopped: a chunk cancelled at the wrong
             // moment, or the model reloading after a long pause, deserves another go
             // before the reader hears about it.
@@ -126,6 +127,8 @@ class ChapterPlayback private constructor(
     }
 
     companion object {
+        private const val TAG = "ChapterPlayback"
+
         /**
          * Null when the media session cannot be reached, so that the caller holds either
          * a working player or nothing — never an object that is unsafe to use.

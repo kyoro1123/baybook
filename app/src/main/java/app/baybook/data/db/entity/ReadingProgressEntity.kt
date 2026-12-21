@@ -23,5 +23,4 @@ data class ReadingProgressEntity(
     val sentenceIndex: Int,
 )
 
-
 fun ReadingPosition.toEntity() = ReadingProgressEntity(bookId, chapterId, sentenceIndex)

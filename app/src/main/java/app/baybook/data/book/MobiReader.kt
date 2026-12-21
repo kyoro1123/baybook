@@ -7,8 +7,8 @@ import app.baybook.domain.book.SourceChapter
 import app.baybook.domain.error.AppException
 import app.baybook.domain.error.ErrorCode
 import org.jsoup.Jsoup
-import java.io.File
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.nio.charset.Charset
 
 /**
@@ -209,8 +209,7 @@ object MobiReader {
 
     /** PalmDOC: LZ77 with literals, back-references and space+character pairs. */
     internal fun palmDoc(input: ByteArray): ByteArray {
-        val out = ByteArrayOutputStream(input.size * 2)
-        var buf = ByteArray(0)
+        var buf = ByteArray(input.size * 2)
         var n = 0
         fun push(b: Int) {
             if (n == buf.size) buf = buf.copyOf(maxOf(64, buf.size * 2))
@@ -241,8 +240,7 @@ object MobiReader {
             }
             i++
         }
-        out.write(buf, 0, n)
-        return out.toByteArray()
+        return buf.copyOf(n)
     }
 
     /** HUFF/CDIC: Huffman codes into a dictionary whose entries may themselves be compressed. */

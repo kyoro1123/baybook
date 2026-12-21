@@ -150,7 +150,7 @@ object BookCleaner {
         // Circled numbers in the running text mark notes; a paragraph opening with one
         // of those same numbers is the note itself.
         val markersInText = chapter.blocks
-            .flatMap { block -> block.text.drop(1).filter { it in CIRCLED } .toList() }
+            .flatMap { block -> block.text.drop(1).filter { it in CIRCLED }.toList() }
             .toSet()
 
         val out = mutableListOf<Block>()
@@ -232,7 +232,6 @@ object BookCleaner {
         return if (a.isNotEmpty() && a == b) listOf(blocks[0]) + blocks.drop(2) else blocks
     }
 
-    /** One pause between scenes, and none at the very start or end of a chapter. */
     /**
      * An author's or site's aside: a vote request, a "to be continued at …". Tacked onto
      * a story paragraph or a chapter heading in brackets, only the bracket goes;
@@ -252,8 +251,7 @@ object BookCleaner {
         }
     }
 
-    private val ASIDE_OPENERS = charArrayOf('（', '(', '【', '[')
-
+    /** One pause between scenes, and none at the very start or end of a chapter. */
     private fun tidyBreaks(blocks: List<Block>): List<Block> {
         val out = mutableListOf<Block>()
         for (block in blocks) {
@@ -294,6 +292,8 @@ object BookCleaner {
 
     private val GUTENBERG_START = Regex("(?i)\\*{3}\\s*START\\s+OF\\s+(THE|THIS)\\s+PROJECT\\s+GUTENBERG")
     private val GUTENBERG_END = Regex("(?i)\\*{3}\\s*END\\s+OF\\s+(THE|THIS)\\s+PROJECT\\s+GUTENBERG")
+
+    private val ASIDE_OPENERS = charArrayOf('（', '(', '【', '[')
 
     private const val CIRCLED = "①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳"
 

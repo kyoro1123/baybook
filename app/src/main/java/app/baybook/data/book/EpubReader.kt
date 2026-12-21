@@ -7,6 +7,7 @@ import app.baybook.domain.error.AppException
 import app.baybook.domain.error.ErrorCode
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
+import org.jsoup.nodes.Element
 import org.jsoup.parser.Parser
 import java.io.File
 import java.util.zip.ZipFile
@@ -91,7 +92,7 @@ object EpubReader {
     // ── What the book says is not for reading aloud ───────────────────────────
 
     /** A page whose body or top section declares itself a table of contents, a copyright page, an index. */
-    private fun declaresUnspoken(body: org.jsoup.nodes.Element): Boolean {
+    private fun declaresUnspoken(body: Element): Boolean {
         val types = (listOf(body) + body.children().take(1))
             .flatMap { it.attr("epub:type").split(' ') + it.attr("role").removePrefix("doc-").split(' ') }
         return types.any { it in UNSPOKEN_TYPES }

@@ -60,7 +60,6 @@ android {
         targetSdk = 36
         versionCode = commitCount
         versionName = "2.0 ($commitHash)"
-        buildConfigField("String", "COMMIT", "\"$commitHash\"")
 
         // The voice and the translator run on 64-bit ARM with dot-product and i8mm
         // instructions; nothing else could keep up with speech in real time.

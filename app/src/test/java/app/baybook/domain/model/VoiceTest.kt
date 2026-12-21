@@ -2,6 +2,7 @@ package app.baybook.domain.model
 
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import java.io.File
 
 class VoiceTest {
 
@@ -28,9 +29,9 @@ class VoiceTest {
     @Test
     fun `every voice ships its embedding`() {
         // The engine reads assets/voices/<id>.npy; a missing one would fail only when picked.
-        val dir = java.io.File("src/main/assets/voices")
+        val dir = File("src/main/assets/voices")
         Speaker.entries.forEach { speaker ->
-            assertEquals(speaker.id, 896L, java.io.File(dir, "${speaker.id}.npy").length())
+            assertEquals(speaker.id, 896L, File(dir, "${speaker.id}.npy").length())
         }
     }
 }

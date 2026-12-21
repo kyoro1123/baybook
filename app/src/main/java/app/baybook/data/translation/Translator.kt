@@ -7,8 +7,8 @@ import app.baybook.data.device.DeviceProfile
 import app.baybook.data.model.ModelFile
 import app.baybook.data.model.ModelStore
 import app.baybook.data.speech.InferenceGate
-import app.baybook.domain.error.ErrorCode
 import app.baybook.domain.error.AppException
+import app.baybook.domain.error.ErrorCode
 import app.baybook.domain.model.Language
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope

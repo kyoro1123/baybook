@@ -25,7 +25,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
@@ -85,9 +84,9 @@ object GlassStyle {
 /**
  * Real frosted glass: blurs whatever [state] captures behind this node.
  *
- * Only for things that sit over content — the bars, the translation, a notice. A card
+ * Only for things that sit over content — the bars, the translation, a notice. A group
  * that scrolls with the content has nothing behind it but black, which blurring does
- * not change; that is what [card] is for, at a fraction of the cost.
+ * not change; it gets only an outline (see [Section]).
  */
 fun Modifier.glass(state: HazeState?, shape: Shape, style: HazeStyle = GlassStyle.Smoke): Modifier =
     clip(shape).then(
@@ -114,10 +113,6 @@ fun Modifier.panel(
     style: HazeStyle = GlassStyle.Smoke,
     edge: Color = Palette.GlassEdge,
 ): Modifier = glass(state, shape, style).border(1.dp, edge, shape)
-
-/** A solid surface within the content. */
-fun Modifier.card(shape: Shape, fill: Color = Palette.Elevated): Modifier =
-    clip(shape).background(fill)
 
 /**
  * Press feedback, the one kind in the app: what the control shows — its words, its
@@ -155,6 +150,12 @@ fun Modifier.pressable(
 
 private const val PRESSED_ALPHA = 0.45f
 private const val PRESS_FADE_MS = 180
+
+/**
+ * Every state change in the app — a glyph swapping, a card growing, a tick moving: about
+ * 200 ms, easing out, no springs. Slower variants are multiples of it.
+ */
+const val MOTION_MS = 200
 
 /**
  * A screen: black ground, content that the glass can see, and bars over it.

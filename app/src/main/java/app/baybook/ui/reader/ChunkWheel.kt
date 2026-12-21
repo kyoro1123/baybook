@@ -6,7 +6,6 @@ import androidx.compose.animation.core.EaseInOutCubic
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.snapping.SnapPosition
@@ -16,12 +15,10 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -49,15 +46,11 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.dp
 import app.baybook.R
 import app.baybook.ui.theme.Palette
-
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.platform.LocalDensity
 import kotlin.math.abs
 
 /**
@@ -82,11 +75,11 @@ fun ChunkWheel(
     onTouchUp: () -> Unit,
     /** A tap on a paragraph: read it. */
     onTap: (Int) -> Unit,
+    /** How the book's text is set: see [proseStyle]. */
+    textStyle: TextStyle,
     modifier: Modifier = Modifier,
     /** Follow [chunk] without animating: something else is dragging the position fast. */
     instant: Boolean = false,
-    /** How the book's text is set: see [proseStyle]. */
-    textStyle: TextStyle,
 ) {
     if (chunkCount == 0) return
     val readFromHere = stringResource(R.string.read_from_here)
@@ -208,7 +201,8 @@ fun ChunkWheel(
                     .nestedScroll(touch)
                     // Text dissolves toward the edges instead of being painted over. A
                     // gradient of the background colour would show as a band under the
-                    // glass bars. This is an alpha mask, so whatever is behind the page shows through untouched.
+                    // glass bars. This is an alpha mask, so whatever is behind the page
+                    // shows through untouched.
                     .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
                     .drawWithContent {
                         drawContent()
@@ -307,7 +301,6 @@ fun ChunkWheel(
                     }
                 }
             }
-
         }
     }
 }

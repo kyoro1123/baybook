@@ -25,7 +25,6 @@ object EpubPaths {
         return parts.joinToString("/")
     }
 
-
     /**
      * Percent-decoding only.
      *

@@ -14,8 +14,8 @@ import app.baybook.domain.book.BookCleaner
 import app.baybook.domain.book.Cover
 import app.baybook.domain.error.AppException
 import app.baybook.domain.error.ErrorCode
-import app.baybook.domain.model.Chapter
 import app.baybook.domain.model.Book
+import app.baybook.domain.model.Chapter
 import app.baybook.domain.model.Language
 import app.baybook.domain.text.ChapterText
 import app.baybook.domain.text.TextPipeline

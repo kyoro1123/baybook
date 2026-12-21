@@ -43,7 +43,6 @@ fun NavGraph(navController: NavHostController = rememberNavController()) {
         },
         popExitTransition = { slideOutHorizontally(tween(PUSH_MS, easing = easing)) { it } },
     ) {
-
         composable(Screen.Library.route) {
             LibraryScreen(
                 onBookOpen = { bookId -> navController.navigate(Screen.Reader.createRoute(bookId)) },

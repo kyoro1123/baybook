@@ -2,9 +2,9 @@ package app.baybook.ui.theme
 
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
 
 /**
@@ -36,8 +36,7 @@ object Palette {
     val TertiaryLabel = Color(0x61D9D4CB)
 
     val Separator = Color(0x1FFFFFFF)
-    /** Fills for controls: a segmented track, a stepper, a filled round button. */
-    val Fill = Color(0x38FFFFFF)
+    /** Fills for controls: a progress track, a chosen segment, a disabled button. */
     val SecondaryFill = Color(0x1FFFFFFF)
     val TertiaryFill = Color(0x14FFFFFF)
 
@@ -56,7 +55,6 @@ object Palette {
     /** Text and glyphs on a filled accent: amber is light, so it carries dark type. */
     val OnAccent = Color(0xFF1A1206)
     val Destructive = Color(0xFFFF6961)
-    val Positive = Color(0xFF4CD07D)
     val Caution = Color(0xFFFFD25F)
 
     /** Glass tint: what the blur is darkened toward. Light enough that the text beneath shows. */

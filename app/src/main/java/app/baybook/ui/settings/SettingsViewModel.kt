@@ -8,12 +8,12 @@ import app.baybook.data.model.ModelPack
 import app.baybook.data.model.ModelStore
 import app.baybook.data.speech.SpeechCache
 import dagger.hilt.android.lifecycle.HiltViewModel
-import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import javax.inject.Inject
 
 /**
  * Global settings: the models on the phone, the space spoken audio takes, and which

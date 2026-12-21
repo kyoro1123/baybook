@@ -9,10 +9,6 @@ import androidx.core.content.edit
 import androidx.core.net.toUri
 import app.baybook.R
 import dagger.hilt.android.qualifiers.ApplicationContext
-import java.io.File
-import java.security.MessageDigest
-import javax.inject.Inject
-import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -22,6 +18,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import java.io.File
+import java.security.MessageDigest
+import javax.inject.Inject
+import javax.inject.Singleton
 
 /** The two things a reader can be missing: a voice, and a translator. */
 enum class ModelPack(@param:StringRes val label: Int) {
@@ -120,7 +120,6 @@ class ModelStore @Inject constructor(
      */
     fun path(file: ModelFile): File? = sequenceOf(File(dir, file.fileName), File(sideloaded, file.fileName))
         .firstOrNull { it.length() == file.bytes && it.canRead() }
-
 
     fun bytes(pack: ModelPack): Long = ModelFile.entries.filter { it.pack == pack }.sumOf { it.bytes }
 

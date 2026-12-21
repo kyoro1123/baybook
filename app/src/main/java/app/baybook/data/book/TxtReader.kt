@@ -4,8 +4,8 @@ import app.baybook.domain.book.SourceBook
 import app.baybook.domain.book.TxtStructure
 import java.io.File
 import java.nio.ByteBuffer
-import java.nio.charset.Charset
 import java.nio.charset.CharacterCodingException
+import java.nio.charset.Charset
 import java.nio.charset.CodingErrorAction
 
 /**
@@ -66,10 +66,11 @@ object TxtReader {
 
     /** "《诡秘之主》作者：爱潜水的乌贼" names the book with its author attached. */
     private fun titleFromName(name: String): String {
-        val quoted = Regex("《([^》]+)》").find(name)?.groupValues?.get(1)
+        val quoted = BOOK_QUOTE.find(name)?.groupValues?.get(1)
         return (quoted ?: name.substringBefore("作者").substringBefore(" - ")).trim()
     }
 
+    private val BOOK_QUOTE = Regex("《([^》]+)》")
     private val GB18030 = Charset.forName("GB18030")
     private val BIG5 = Charset.forName("Big5")
     private val WINDOWS_1252 = Charset.forName("windows-1252")

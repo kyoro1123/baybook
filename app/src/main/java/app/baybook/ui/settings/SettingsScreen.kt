@@ -16,10 +16,10 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -41,6 +41,7 @@ import app.baybook.ui.design.GlassScaffold
 import app.baybook.ui.design.GlassTopBar
 import app.baybook.ui.design.LargeTitle
 import app.baybook.ui.design.ListRow
+import app.baybook.ui.design.MOTION_MS
 import app.baybook.ui.design.PillButton
 import app.baybook.ui.design.RowDivider
 import app.baybook.ui.design.Section
@@ -210,7 +211,7 @@ private fun ModelRow(
             AnimatedContent(
                 targetState = state,
                 contentKey = { it::class },
-                transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(150)) },
+                transitionSpec = { fadeIn(tween(MOTION_MS)) togetherWith fadeOut(tween(MOTION_MS * 3 / 4)) },
                 contentAlignment = Alignment.CenterEnd,
                 label = "pack",
             ) { shown ->
@@ -224,7 +225,7 @@ private fun ModelRow(
                     // The ring fills with the download: the system reports how far it is,
                     // so a spinner that says only "busy" was throwing that away.
                     is PackState.Downloading -> {
-                        val fraction by animateFloatAsState(shown.fraction, tween(400), label = "download")
+                        val fraction by animateFloatAsState(shown.fraction, tween(MOTION_MS * 2), label = "download")
                         CircularProgressIndicator(
                             progress = { fraction },
                             modifier = Modifier.size(20.dp),

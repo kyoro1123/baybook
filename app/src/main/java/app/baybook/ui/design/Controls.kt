@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -29,7 +28,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -37,14 +35,12 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.ArrowBackIosNew
-import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Remove
-import androidx.compose.material.icons.rounded.Visibility
-import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -61,14 +57,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -76,9 +70,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -112,13 +103,15 @@ fun GlassTopBar(
     subtitleEnd: String? = null,
     navigation: (@Composable () -> Unit)? = null,
     onTitleClick: (() -> Unit)? = null,
+    /** What tapping the title does, for TalkBack: "Chapters". */
+    titleClickLabel: String? = null,
     quiet: Boolean = false,
     onWake: () -> Unit = {},
     actions: (@Composable RowScope.() -> Unit)? = null,
 ) {
     val presence by animateFloatAsState(
         targetValue = if (quiet) 0f else 1f,
-        animationSpec = tween(if (quiet) 600 else 200),
+        animationSpec = tween(if (quiet) MOTION_MS * 3 else MOTION_MS),
         label = "bar",
     )
     Box(
@@ -173,7 +166,7 @@ fun GlassTopBar(
                     .matchParentSize()
                     .padding(horizontal = inset, vertical = PillShrink * (1f - presence))
                 Box(glass.panel(LocalHazeState.current))
-                BarContent(title, subtitle, subtitleEnd, navigation, onTitleClick, presence, quiet, { titleWidth = it }, actions)
+                BarContent(title, subtitle, subtitleEnd, navigation, onTitleClick, titleClickLabel, presence, quiet, { titleWidth = it }, actions)
                 if (quiet) WakeArea(glass, onWake)
             }
         }
@@ -280,6 +273,7 @@ private fun BarContent(
     subtitleEnd: String?,
     navigation: (@Composable () -> Unit)?,
     onTitleClick: (() -> Unit)?,
+    titleClickLabel: String?,
     presence: Float,
     quiet: Boolean,
     onTitleWidth: (Int) -> Unit,
@@ -294,7 +288,7 @@ private fun BarContent(
                 .align(Alignment.Center)
                 .padding(horizontal = 56.dp)
                 .then(
-                    if (onTitleClick != null) Modifier.pressable(label = stringResource(R.string.chapters), onClick = onTitleClick)
+                    if (onTitleClick != null) Modifier.pressable(label = titleClickLabel, onClick = onTitleClick)
                     else Modifier
                 )
                 .padding(horizontal = 10.dp, vertical = 4.dp),
@@ -315,8 +309,8 @@ private fun BarContent(
             // the shorter pill.
             AnimatedVisibility(
                 visible = !(subtitle.isNullOrEmpty() && subtitleEnd.isNullOrEmpty()) && !quiet,
-                enter = fadeIn(tween(200)) + expandVertically(tween(200)),
-                exit = fadeOut(tween(400)) + shrinkVertically(tween(400)),
+                enter = fadeIn(tween(MOTION_MS)) + expandVertically(tween(MOTION_MS)),
+                exit = fadeOut(tween(MOTION_MS * 2)) + shrinkVertically(tween(MOTION_MS * 2)),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (!subtitle.isNullOrEmpty()) {
@@ -376,9 +370,9 @@ fun BackButton(onClick: () -> Unit) {
 }
 
 /**
- * A round icon button. Bare by default — a glyph in a bar, with a circle of light only
- * while pressed. [filled] rings it with a hairline in the glyph's colour, as the player
- * draws its translate button, for buttons that sit inside a list.
+ * A round icon button. Bare by default — a glyph in a bar. [filled] rings it with a
+ * hairline in the glyph's colour, as the player draws its translate button, for buttons
+ * that sit inside a list.
  */
 @Composable
 fun GlassIconButton(
@@ -419,10 +413,7 @@ fun GlassIconButton(
  */
 enum class ButtonKind { Filled, Tinted, Destructive }
 
-/**
- * The one button shape, a capsule like everything round on the player. Filled for the
- * single primary action on a surface; the rest are an amber outline, not a tinted slab.
- */
+/** The one button shape, a capsule like everything round on the player; see [ButtonKind]. */
 @Composable
 fun PillButton(
     text: String,
@@ -487,7 +478,7 @@ fun SegmentedControl(
         val width = maxWidth / options.size
         val offset by animateDpAsState(
             targetValue = width * selected.coerceIn(0, options.lastIndex),
-            animationSpec = tween(200),
+            animationSpec = tween(MOTION_MS),
             label = "thumb",
         )
         if (selected in options.indices) {
@@ -566,6 +557,19 @@ private fun StepHalf(icon: ImageVector, label: String, enabled: Boolean, onClick
     }
 }
 
+/**
+ * "This one": the tick at the end of a row in a single-choice list, and nothing else. It
+ * fades out of one row as it fades into the next, in a fixed slot so the row never shifts.
+ */
+@Composable
+fun ChosenTick(chosen: Boolean) {
+    Box(Modifier.size(24.dp), contentAlignment = Alignment.CenterEnd) {
+        AnimatedVisibility(chosen, enter = fadeIn(tween(MOTION_MS)), exit = fadeOut(tween(MOTION_MS))) {
+            Icon(Icons.Rounded.Check, stringResource(R.string.chosen), tint = Palette.Accent, modifier = Modifier.size(20.dp))
+        }
+    }
+}
+
 // ── Grouped lists ─────────────────────────────────────────────────────────────
 
 /**
@@ -621,20 +625,15 @@ fun RowDivider(inset: Dp = 16.dp) {
     )
 }
 
-/**
- * One row. [onClick] makes it pressable; [chevron] says it leads somewhere. Titles are
- * coloured only to mean something — accent for an action, red for a destructive one.
- */
+/** One row. [onClick] makes it pressable; [enabled] false greys it out and ignores taps. */
 @Composable
 fun ListRow(
     title: String,
     modifier: Modifier = Modifier,
     subtitle: String? = null,
-    titleColor: Color = Palette.Label,
     leading: (@Composable () -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
     value: String? = null,
-    chevron: Boolean = false,
     enabled: Boolean = true,
     onClick: (() -> Unit)? = null,
 ) {
@@ -652,7 +651,7 @@ fun ListRow(
             Text(
                 title,
                 style = MaterialTheme.typography.bodyLarge,
-                color = if (enabled) titleColor else Palette.TertiaryLabel,
+                color = if (enabled) Palette.Label else Palette.TertiaryLabel,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -670,9 +669,6 @@ fun ListRow(
             Text(value, style = MaterialTheme.typography.bodyLarge, color = Palette.SecondaryLabel, maxLines = 1)
         }
         trailing?.invoke()
-        if (chevron) {
-            Icon(Icons.Rounded.ChevronRight, null, tint = Palette.TertiaryLabel, modifier = Modifier.size(20.dp))
-        }
     }
 }
 

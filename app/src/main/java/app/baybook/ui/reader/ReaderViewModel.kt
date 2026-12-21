@@ -8,19 +8,18 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.media3.common.MediaMetadata
 import app.baybook.R
-import app.baybook.ui.chapterTitle
-import app.baybook.ui.bookTitle
 import app.baybook.data.device.DeviceProfile
 import app.baybook.data.model.ModelPack
 import app.baybook.data.model.ModelStore
 import app.baybook.data.model.PackState
+import app.baybook.data.repository.BookRepository
 import app.baybook.data.repository.ProgressStore
 import app.baybook.data.repository.SettingsStore
 import app.baybook.data.speech.SpeechSynthesizer
 import app.baybook.data.translation.Translator
 import app.baybook.domain.error.ErrorCode
-import app.baybook.domain.model.Chapter
 import app.baybook.domain.model.Book
+import app.baybook.domain.model.Chapter
 import app.baybook.domain.model.Language
 import app.baybook.domain.model.ReadingPosition
 import app.baybook.domain.model.VoiceSpec
@@ -28,13 +27,12 @@ import app.baybook.domain.reader.ReaderCommand
 import app.baybook.domain.reader.ReaderEvent
 import app.baybook.domain.reader.ReaderState
 import app.baybook.domain.reader.on
-import app.baybook.data.repository.BookRepository
+import app.baybook.ui.bookTitle
+import app.baybook.ui.chapterTitle
 import app.baybook.ui.design.generatedCoverFile
 import app.baybook.ui.error.describe
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
-import java.io.File
-import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -49,6 +47,8 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.io.File
+import javax.inject.Inject
 
 /** What "读到这里就别念了" can mean: a span of minutes, or the end of what you are on. */
 enum class SleepOption(val minutes: Int?) {
@@ -301,6 +301,7 @@ class ReaderViewModel @Inject constructor(
         translateJob = null
         _uiState.update { it.copy(translation = null) }
     }
+
     fun dismissError() = _uiState.update { it.copy(error = null) }
 
     /**
@@ -387,9 +388,7 @@ class ReaderViewModel @Inject constructor(
                 // Decided before the state is published, so the reader never shows a
                 // pause button for audio that was never going to start.
                 send(ReaderEvent.ChapterLoaded(start, play))
-                _uiState.update {
-                    it.copy(chapter = chapter, isLoading = false)
-                }
+                _uiState.update { it.copy(chapter = chapter, isLoading = false) }
                 progress.markChapterOpened(bookId, chapterId)
 
                 if (blank) {

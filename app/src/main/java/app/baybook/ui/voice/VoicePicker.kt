@@ -1,23 +1,15 @@
 package app.baybook.ui.voice
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.Crossfade
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import android.content.Context
 import androidx.annotation.OptIn
 import androidx.annotation.StringRes
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Stop
-import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -31,29 +23,32 @@ import androidx.lifecycle.viewModelScope
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import app.baybook.R
+import app.baybook.data.repository.BookRepository
 import app.baybook.data.speech.SpeechRequest
 import app.baybook.data.speech.SpeechSynthesizer
 import app.baybook.data.speech.speechMediaSourceFactory
 import app.baybook.domain.model.Language
 import app.baybook.domain.model.Speaker
-import app.baybook.data.repository.BookRepository
+import app.baybook.ui.design.ChosenTick
 import app.baybook.ui.design.GlassIconButton
 import app.baybook.ui.design.ListRow
+import app.baybook.ui.design.MOTION_MS
 import app.baybook.ui.design.RowDivider
 import app.baybook.ui.design.Section
 import app.baybook.ui.theme.Palette
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
-import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import javax.inject.Inject
 
 data class VoiceUiState(
     val language: Language = Language.ZH,
@@ -124,7 +119,7 @@ class VoicePickerViewModel @Inject constructor(
                         if (state == Player.STATE_ENDED) _state.update { it.copy(previewing = null) }
                     }
 
-                    override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                    override fun onPlayerError(error: PlaybackException) {
                         _state.update { it.copy(previewing = null) }
                     }
                 })
@@ -193,9 +188,8 @@ private fun voiceDetail(speaker: Speaker): String =
     stringResource(R.string.voice_detail, stringResource(speaker.words.accent), stringResource(speaker.words.sound))
 
 /**
- * A voice. The tick on the right means "this one", and is used for nothing else in the
- * app; hearing it is the round button on the left, since that is what the choice is
- * really about.
+ * A voice: chosen with the row, marked by the tick; heard with the round button on the
+ * left, since how it sounds is what the choice is really about.
  */
 @Composable
 private fun VoiceRow(
@@ -213,7 +207,7 @@ private fun VoiceRow(
         leading = {
             Box(Modifier.size(32.dp), contentAlignment = Alignment.Center) {
                 // Play and stop fade into each other; the ring around them stays put.
-                Crossfade(previewing, animationSpec = tween(200), label = "preview") { on ->
+                Crossfade(previewing, animationSpec = tween(MOTION_MS), label = "preview") { on ->
                     GlassIconButton(
                         if (on) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
                         if (on) stringResource(R.string.stop_preview) else stringResource(R.string.preview_voice, name),
@@ -224,12 +218,7 @@ private fun VoiceRow(
             }
         },
         trailing = {
-            Row(Modifier.width(24.dp), horizontalArrangement = Arrangement.End) {
-                // The tick leaves one row as it arrives at the other.
-                AnimatedVisibility(selected, enter = fadeIn(tween(200)), exit = fadeOut(tween(200))) {
-                    Icon(Icons.Rounded.Check, stringResource(R.string.chosen), tint = Palette.Accent, modifier = Modifier.size(20.dp))
-                }
-            }
+            ChosenTick(selected)
         },
         onClick = onClick,
     )

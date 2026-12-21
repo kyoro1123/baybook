@@ -3,24 +3,25 @@ package app.baybook.ui.library
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.baybook.data.device.DeviceProfile
+import app.baybook.data.model.ModelPack
+import app.baybook.data.model.ModelStore
+import app.baybook.data.model.PackState
 import app.baybook.data.repository.BookRepository
+import app.baybook.data.repository.ProgressStore
+import app.baybook.domain.model.Book
+import app.baybook.domain.model.Language
 import app.baybook.ui.error.describe
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
-import app.baybook.data.device.DeviceProfile
-import app.baybook.data.model.ModelPack
-import app.baybook.data.model.ModelStore
-import app.baybook.data.model.PackState
-import app.baybook.data.repository.ProgressStore
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
-import app.baybook.domain.model.Book
-import app.baybook.domain.model.Language
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -45,7 +46,7 @@ class LibraryViewModel @Inject constructor(
 
     /** How far through each book, from where it resumes; follows the reader as it listens. */
     val progress: StateFlow<Map<String, Float>> =
-        combine(bookRepository.observeBooks(), progressStore.observePositions()) { books, positions ->
+        combine(books.filterNotNull(), progressStore.observePositions()) { books, positions ->
             books.associate { book ->
                 val at = book.lastChapterId?.let { positions[book.id]?.get(it) } ?: 0
                 book.id to book.progressAt(at)

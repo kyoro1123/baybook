@@ -1,17 +1,18 @@
 package app.baybook.ui.library
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts.OpenDocument
+import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts.OpenDocument
-import androidx.annotation.StringRes
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.basicMarquee
+import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -62,9 +63,9 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.baybook.R
-import app.baybook.ui.bookTitle
 import app.baybook.domain.book.matching
 import app.baybook.domain.model.Book
+import app.baybook.ui.bookTitle
 import app.baybook.ui.design.CoverArt
 import app.baybook.ui.design.Feedback
 import app.baybook.ui.design.FeedbackOverlay
@@ -74,8 +75,8 @@ import app.baybook.ui.design.GlassScaffold
 import app.baybook.ui.design.GlassSearchBar
 import app.baybook.ui.design.GlassTopBar
 import app.baybook.ui.design.LargeTitle
+import app.baybook.ui.design.MOTION_MS
 import app.baybook.ui.design.PillButton
-import androidx.compose.foundation.border
 import app.baybook.ui.design.pressable
 import app.baybook.ui.theme.Palette
 
@@ -158,29 +159,29 @@ fun LibraryContent(
             // The bar and the search field fade into each other rather than swapping.
             AnimatedContent(
                 targetState = query != null,
-                transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(150)) },
+                transitionSpec = { fadeIn(tween(MOTION_MS)) togetherWith fadeOut(tween(MOTION_MS * 3 / 4)) },
                 label = "search",
             ) { searching ->
-            if (searching) {
-                GlassSearchBar(
-                    query = query.orEmpty(),
-                    onQuery = onQuery,
-                    placeholder = stringResource(R.string.search_books_hint),
-                    onClose = { onQuery(null) },
-                )
-            } else {
-                GlassTopBar(
-                    actions = {
-                        // Only once there is a shelf to search: on an empty one it is a
-                        // button that can find nothing.
-                        if (!books.isNullOrEmpty()) {
-                            GlassIconButton(Icons.Rounded.Search, stringResource(R.string.search_books), { onQuery("") })
-                        }
-                        ImportButton(importing, onClick = onImport)
-                        GlassIconButton(Icons.Rounded.Settings, stringResource(R.string.settings), onSettingsOpen)
-                    },
-                )
-            }
+                if (searching) {
+                    GlassSearchBar(
+                        query = query.orEmpty(),
+                        onQuery = onQuery,
+                        placeholder = stringResource(R.string.search_books_hint),
+                        onClose = { onQuery(null) },
+                    )
+                } else {
+                    GlassTopBar(
+                        actions = {
+                            // Only once there is a shelf to search: on an empty one it is a
+                            // button that can find nothing.
+                            if (!books.isNullOrEmpty()) {
+                                GlassIconButton(Icons.Rounded.Search, stringResource(R.string.search_books), { onQuery("") })
+                            }
+                            ImportButton(importing, onClick = onImport)
+                            GlassIconButton(Icons.Rounded.Settings, stringResource(R.string.settings), onSettingsOpen)
+                        },
+                    )
+                }
             }
         },
         overlay = { padding ->
@@ -245,19 +246,19 @@ fun LibraryContent(
 
 @Composable
 private fun ImportButton(importing: Boolean, onClick: () -> Unit) {
-    Crossfade(importing, animationSpec = tween(200), label = "import") { busy ->
-    if (!busy) {
-        GlassIconButton(Icons.Rounded.Add, stringResource(R.string.import_book), onClick)
-    } else {
-        val label = stringResource(R.string.importing)
-        Box(
-            Modifier.size(44.dp)
-                .semantics { contentDescription = label },
-            contentAlignment = Alignment.Center,
-        ) {
-            CircularProgressIndicator(Modifier.size(20.dp), color = Palette.Label, strokeWidth = 2.dp)
+    Crossfade(importing, animationSpec = tween(MOTION_MS), label = "import") { busy ->
+        if (!busy) {
+            GlassIconButton(Icons.Rounded.Add, stringResource(R.string.import_book), onClick)
+        } else {
+            val label = stringResource(R.string.importing)
+            Box(
+                Modifier.size(44.dp)
+                    .semantics { contentDescription = label },
+                contentAlignment = Alignment.Center,
+            ) {
+                CircularProgressIndicator(Modifier.size(20.dp), color = Palette.Label, strokeWidth = 2.dp)
+            }
         }
-    }
     }
 }
 
@@ -279,7 +280,7 @@ private fun BookTile(book: Book, progress: Float, onOpen: () -> Unit, onDetails:
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(2f / 3f)
-                .clip(androidx.compose.foundation.shape.RoundedCornerShape(8.dp))
+                .clip(RoundedCornerShape(8.dp))
                 .combinedClickable(
                     onClickLabel = stringResource(R.string.start_listening),
                     onLongClickLabel = details,

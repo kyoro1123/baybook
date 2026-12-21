@@ -1,8 +1,8 @@
 package app.baybook.data.book
 
 import app.baybook.domain.book.Block
-import app.baybook.domain.error.ErrorCode
 import app.baybook.domain.error.AppException
+import app.baybook.domain.error.ErrorCode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail

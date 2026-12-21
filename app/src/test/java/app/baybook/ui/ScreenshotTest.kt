@@ -2,39 +2,38 @@ package app.baybook.ui
 
 import android.app.Application
 import android.graphics.Bitmap
+import android.graphics.Canvas
+import androidx.activity.ComponentActivity
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.foundation.background
-import androidx.compose.foundation.shape.RoundedCornerShape
-import app.baybook.ui.library.BookDetails
-import android.graphics.Canvas
-import androidx.activity.ComponentActivity
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import app.baybook.data.model.ModelPack
+import app.baybook.data.model.PackState
+import app.baybook.domain.model.Book
 import app.baybook.domain.model.Chapter
 import app.baybook.domain.model.ChapterInfo
-import app.baybook.domain.model.Book
 import app.baybook.domain.model.Language
 import app.baybook.domain.reader.ReaderState
 import app.baybook.domain.text.ChapterText
-import app.baybook.data.model.ModelPack
-import app.baybook.data.model.PackState
+import app.baybook.ui.design.BackButton
 import app.baybook.ui.design.ButtonKind
 import app.baybook.ui.design.Feedback
 import app.baybook.ui.design.FeedbackTone
 import app.baybook.ui.design.GlassScaffold
 import app.baybook.ui.design.GlassTopBar
-import app.baybook.ui.design.BackButton
 import app.baybook.ui.design.ListRow
 import app.baybook.ui.design.LocalBlurEnabled
 import app.baybook.ui.design.PillButton
@@ -42,13 +41,14 @@ import app.baybook.ui.design.RowDivider
 import app.baybook.ui.design.Section
 import app.baybook.ui.design.SegmentedControl
 import app.baybook.ui.design.Stepper
+import app.baybook.ui.library.BookDetails
 import app.baybook.ui.library.LibraryContent
 import app.baybook.ui.reader.ReaderContent
 import app.baybook.ui.reader.ReaderUiState
 import app.baybook.ui.reader.TranslationState
 import app.baybook.ui.settings.SettingsContent
-import app.baybook.ui.theme.Palette
 import app.baybook.ui.theme.BaybookTheme
+import app.baybook.ui.theme.Palette
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -235,13 +235,10 @@ class ScreenshotTest {
                     ListRow("朗读模型", subtitle = "已就绪 · 1063 MB")
                     RowDivider()
                     ListRow("字号", value = "17", trailing = { Stepper({}, {}, true, true) })
-                    RowDivider()
-                    ListRow("手动设置", chevron = true, onClick = {})
-                    RowDivider()
-                    ListRow("删除本书", titleColor = Palette.Destructive, onClick = {})
                 }
                 Box(Modifier.padding(16.dp)) { PillButton("下载", {}) }
                 Box(Modifier.padding(horizontal = 16.dp)) { PillButton("导入书籍", {}, kind = ButtonKind.Tinted) }
+                Box(Modifier.padding(16.dp)) { PillButton("删除本书", {}, kind = ButtonKind.Destructive) }
             }
         }
     }

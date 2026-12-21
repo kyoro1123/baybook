@@ -6,11 +6,11 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
-import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.ForwardingPlayer
 import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.CommandButton
@@ -86,7 +86,7 @@ class PlaybackService : MediaSessionService() {
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo) = mediaSession
 
-    // Stop the service when user swipes away the app and nothing is playing.
+    // Swiping the app away ends the service unless it is still reading aloud.
     override fun onTaskRemoved(rootIntent: Intent?) {
         val player = mediaSession?.player
         if (player == null || !player.playWhenReady || player.mediaItemCount == 0) stopSelf()
@@ -144,13 +144,15 @@ private class ParagraphSkips(player: Player) : ForwardingPlayer(player) {
     }
 }
 
-// Debounces Media3 notification posts to avoid Android's rate-limiter (Shedding warnings).
-// Each addMediaItem / timeline change fires EVENT_TIMELINE_CHANGED and triggers a notification
-// post; batching the initial items helps, but this wrapper is a safety net for edge cases.
+/**
+ * At most one notification update per [MIN_INTERVAL_MS]. Loading a chapter changes the
+ * timeline once per paragraph, and each change asks for a new notification; posted as
+ * fast as that, the system's rate limiter starts dropping them ("Shedding"), and the
+ * one it drops may be the last, leaving the notification stale. Only the latest waits.
+ */
 @UnstableApi
 private class ThrottledNotificationProvider(
     private val delegate: DefaultMediaNotificationProvider,
-    private val minIntervalMs: Long = 300L
 ) : MediaNotification.Provider {
 
     private val handler = Handler(Looper.getMainLooper())
@@ -166,7 +168,7 @@ private class ThrottledNotificationProvider(
         mediaSession, customLayout, actionFactory
     ) { notification ->
         pending?.let { handler.removeCallbacks(it) }
-        val delay = (lastPostMs + minIntervalMs - SystemClock.elapsedRealtime()).coerceAtLeast(0L)
+        val delay = (lastPostMs + MIN_INTERVAL_MS - SystemClock.elapsedRealtime()).coerceAtLeast(0L)
         val run = Runnable {
             lastPostMs = SystemClock.elapsedRealtime()
             onNotificationChangedCallback.onNotificationChanged(notification)
@@ -180,4 +182,8 @@ private class ThrottledNotificationProvider(
         action: String,
         extras: Bundle
     ): Boolean = delegate.handleCustomCommand(session, action, extras)
+
+    private companion object {
+        const val MIN_INTERVAL_MS = 300L
+    }
 }

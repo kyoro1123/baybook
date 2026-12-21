@@ -1,10 +1,15 @@
 package app.baybook.ui.design
 
-import androidx.compose.ui.graphics.toArgb
-
-import java.io.File
-
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.Shader
+import android.graphics.Typeface
+import android.text.StaticLayout
+import android.text.TextPaint
+import android.text.TextUtils
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -26,13 +31,17 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.createBitmap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import android.graphics.Color as AndroidColor
+import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -51,8 +60,8 @@ fun CoverArt(
     corner: Dp = 8.dp,
     elevation: Dp = 10.dp,
 ) {
-    val bitmap by produceState<ImageBitmap?>(CoverCache.peek(path), path) {
-        if (value == null && path != null) value = CoverCache.load(path)?.image
+    val bitmap by produceState(CoverCache.peek(path), path) {
+        if (value == null && path != null) value = CoverCache.load(path)
     }
     val shape = RoundedCornerShape(corner)
     Box(
@@ -83,17 +92,15 @@ fun CoverArt(
 }
 
 private object CoverCache {
-    class Entry(val image: ImageBitmap)
+    private val entries = ConcurrentHashMap<String, ImageBitmap>()
 
-    private val entries = ConcurrentHashMap<String, Entry>()
-
-    fun peek(path: String?): ImageBitmap? = path?.let { entries[it]?.image }
+    fun peek(path: String?): ImageBitmap? = path?.let { entries[it] }
 
     /**
      * Decoded once, downsampled to what a cover is ever drawn at. A full-resolution
      * cover is several megabytes of pixels for a thumbnail.
      */
-    suspend fun load(path: String): Entry? = entries[path] ?: withContext(Dispatchers.IO) {
+    suspend fun load(path: String): ImageBitmap? = entries[path] ?: withContext(Dispatchers.IO) {
         runCatching {
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeFile(path, bounds)
@@ -101,18 +108,21 @@ private object CoverCache {
             while (bounds.outWidth / (sample * 2) >= TARGET_WIDTH) sample *= 2
             val bitmap = BitmapFactory.decodeFile(path, BitmapFactory.Options().apply { inSampleSize = sample })
                 ?: return@runCatching null
-            Entry(bitmap.asImageBitmap()).also { entries[path] = it }
+            bitmap.asImageBitmap().also { entries[path] = it }
         }.getOrNull()
     }
 
     const val TARGET_WIDTH = 360
 }
 
-/** Two stops of one muted hue, picked by the title so a book keeps its colour. Muted so a shelf of them does not out-shout the black around it. */
+/**
+ * Two stops of one muted hue, picked by the title so a book keeps its colour. Muted so a
+ * shelf of them does not out-shout the black around it.
+ */
 private fun generatedColours(title: String): Pair<Color, Color> {
     val hue = ((title.hashCode().toLong() and 0xFFFFFFFFL) % 360L).toFloat()
-    val top = Color(android.graphics.Color.HSVToColor(floatArrayOf(hue, 0.32f, 0.42f)))
-    val bottom = Color(android.graphics.Color.HSVToColor(floatArrayOf((hue + 24f) % 360f, 0.38f, 0.20f)))
+    val top = Color(AndroidColor.HSVToColor(floatArrayOf(hue, 0.32f, 0.42f)))
+    val bottom = Color(AndroidColor.HSVToColor(floatArrayOf((hue + 24f) % 360f, 0.38f, 0.20f)))
     return top to bottom
 }
 
@@ -126,29 +136,29 @@ fun generatedCoverFile(title: String, dir: File): File {
     val file = File(dir, "generated_${(title.hashCode().toLong() and 0xFFFFFFFFL)}_v1.png")
     if (file.exists()) return file
     val size = 360
-    val bitmap = android.graphics.Bitmap.createBitmap(size, size, android.graphics.Bitmap.Config.ARGB_8888)
-    val canvas = android.graphics.Canvas(bitmap)
+    val bitmap = createBitmap(size, size)
+    val canvas = Canvas(bitmap)
     val (top, bottom) = generatedColours(title)
-    canvas.drawPaint(android.graphics.Paint().apply {
-        shader = android.graphics.LinearGradient(
-            0f, 0f, 0f, size.toFloat(), top.toArgb(), bottom.toArgb(), android.graphics.Shader.TileMode.CLAMP,
+    canvas.drawPaint(Paint().apply {
+        shader = LinearGradient(
+            0f, 0f, 0f, size.toFloat(), top.toArgb(), bottom.toArgb(), Shader.TileMode.CLAMP,
         )
     })
-    val paint = android.text.TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+    val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.White.copy(alpha = 0.92f).toArgb()
         textSize = 46f
-        typeface = android.graphics.Typeface.DEFAULT_BOLD
+        typeface = Typeface.DEFAULT_BOLD
     }
     val inset = 32
-    val layout = android.text.StaticLayout.Builder
+    val layout = StaticLayout.Builder
         .obtain(title, 0, title.length, paint, size - 2 * inset)
         .setMaxLines(4)
-        .setEllipsize(android.text.TextUtils.TruncateAt.END)
+        .setEllipsize(TextUtils.TruncateAt.END)
         .build()
     canvas.translate(inset.toFloat(), inset.toFloat())
     layout.draw(canvas)
     dir.mkdirs()
-    file.outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+    file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
     bitmap.recycle()
     return file
 }

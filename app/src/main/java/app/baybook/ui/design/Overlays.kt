@@ -20,9 +20,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
@@ -34,6 +34,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -87,7 +91,7 @@ fun GlassSheet(
                 .padding(bottom = SheetInset)
                 .fillMaxWidth()
                 .clip(PanelShape)
-                .background(SheetFill)
+                .background(WindowPanelFill)
                 .border(1.dp, Palette.GlassEdge, PanelShape),
         ) {
             Box(
@@ -112,10 +116,11 @@ fun GlassSheet(
 }
 
 /**
- * The panel's material where it cannot blur: the same fill glass falls back to, so a sheet
- * reads as the player's panel rather than a lighter card of its own.
+ * The panel's material in a window of its own (a sheet, an alert), where nothing behind
+ * can be blurred: the same fill glass falls back to, so it reads as the player's panel
+ * rather than a lighter card of its own.
  */
-private val SheetFill = Palette.GlassFallback
+private val WindowPanelFill = Palette.GlassFallback
 
 /** Tighter than [PanelInset]: a sheet is large, and a wide margin would only waste the screen. */
 private val SheetInset = 8.dp
@@ -149,7 +154,7 @@ fun GlassAlert(
             Modifier
                 .widthIn(min = 270.dp, max = 320.dp)
                 .clip(PanelShape)
-                .background(AlertFill)
+                .background(WindowPanelFill)
                 .border(1.dp, Palette.GlassEdge, PanelShape),
         ) {
             Column(
@@ -212,8 +217,6 @@ private fun Hairline() {
     Box(Modifier.fillMaxWidth().height(0.5.dp).background(Palette.Separator))
 }
 
-private val AlertFill = Palette.GlassFallback
-
 // ── Feedback ──────────────────────────────────────────────────────────────────
 
 /**
@@ -245,6 +248,9 @@ fun BoxScope.FeedbackOverlay(
     modifier: Modifier = Modifier,
 ) {
     val bottomBar = padding.calculateBottomPadding()
+    // Cleared the moment it is dismissed, but the fade-out still needs words to fade.
+    var shown by remember { mutableStateOf(feedback) }
+    if (feedback != null) shown = feedback
     // Keyed on the message so a second one arriving during the first restarts the clock.
     LaunchedEffect(feedback?.message) {
         if (feedback != null) {
@@ -255,8 +261,8 @@ fun BoxScope.FeedbackOverlay(
 
     AnimatedVisibility(
         visible = feedback != null,
-        enter = fadeIn(tween(200)) + slideInVertically(tween(200)) { it / 3 },
-        exit = fadeOut(tween(200)),
+        enter = fadeIn(tween(MOTION_MS)) + slideInVertically(tween(MOTION_MS)) { it / 3 },
+        exit = fadeOut(tween(MOTION_MS)),
         modifier = modifier
             .align(Alignment.BottomCenter)
             .then(if (bottomBar > 0.dp) Modifier.padding(bottom = bottomBar) else Modifier.navigationBarsPadding())
@@ -273,11 +279,11 @@ fun BoxScope.FeedbackOverlay(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            if (feedback?.tone == FeedbackTone.Alarm) {
+            if (shown?.tone == FeedbackTone.Alarm) {
                 Box(Modifier.size(7.dp).clip(CircleShape).background(Palette.Destructive))
             }
             Text(
-                text = feedback?.message.orEmpty(),
+                text = shown?.message.orEmpty(),
                 style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
                 textAlign = TextAlign.Center,
             )
