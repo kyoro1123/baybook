@@ -57,7 +57,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
@@ -459,8 +458,6 @@ private fun PlayButton(playing: Boolean, busy: Boolean, enabled: Boolean, onClic
             .pressable(
                 enabled = enabled,
                 label = label,
-                // A white wash on a white disc shows nothing; darken it instead.
-                highlight = Color.Black.copy(alpha = 0.16f),
                 onClick = onClick,
             )
             .semantics { contentDescription = label },

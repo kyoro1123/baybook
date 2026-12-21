@@ -25,7 +25,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -121,47 +120,18 @@ fun Modifier.card(shape: Shape, fill: Color = Palette.Elevated): Modifier =
     clip(shape).background(fill)
 
 /**
- * Press feedback: a light wash over the control the instant a finger lands, fading as
- * it lifts. Nothing moves and nothing bounces — a control that shrinks and springs back
- * feels like it is resisting the finger.
+ * Press feedback, the one kind in the app: what the control shows — its words, its
+ * glyph — dims while a finger is down and comes back as it lifts. Nothing is drawn over
+ * it: a grey patch on smoked glass read as a separate rectangle under the finger (the
+ * chapter title, the segmented controls), so the dimming that title already used is now
+ * every control's. Nothing moves and nothing bounces either — a control that shrinks and
+ * springs back feels like it is resisting the finger.
  *
- * Draws within whatever clip comes before it, so put this after `clip(shape)`.
+ * Only what comes after it in the chain dims, so a button's own fill and outline, put
+ * before it, stay as they are: the solid play disc stays solid and its glyph dims.
  */
 fun Modifier.pressable(
     enabled: Boolean = true,
-    role: Role? = Role.Button,
-    label: String? = null,
-    highlight: Color = Palette.PressHighlight,
-    onClick: () -> Unit,
-): Modifier = composed {
-    val source = remember { MutableInteractionSource() }
-    val pressed by source.collectIsPressedAsState()
-    val wash by animateFloatAsState(
-        targetValue = if (pressed) 1f else 0f,
-        animationSpec = if (pressed) snap() else tween(PRESS_FADE_MS),
-        label = "press",
-    )
-    drawWithContent {
-        drawContent()
-        if (wash > 0f) drawRect(highlight.copy(alpha = highlight.alpha * wash))
-    }.clickable(
-        interactionSource = source,
-        indication = null,
-        enabled = enabled,
-        onClickLabel = label,
-        role = role,
-        onClick = onClick,
-    )
-}
-
-private const val PRESS_FADE_MS = 180
-
-/**
- * Press feedback for words and glyphs that sit straight on glass, like a bar's title: the
- * content dims while a finger is on it. A wash there would draw a box inside the panel,
- * a second shape on a surface whose only shape is its own outline.
- */
-fun Modifier.pressDim(
     role: Role? = Role.Button,
     label: String? = null,
     onClick: () -> Unit,
@@ -169,18 +139,22 @@ fun Modifier.pressDim(
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
     val alpha by animateFloatAsState(
-        targetValue = if (pressed) 0.45f else 1f,
+        targetValue = if (pressed) PRESSED_ALPHA else 1f,
         animationSpec = if (pressed) snap() else tween(PRESS_FADE_MS),
-        label = "dim",
+        label = "press",
     )
-    graphicsLayer { this.alpha = alpha }.clickable(
+    clickable(
         interactionSource = source,
         indication = null,
+        enabled = enabled,
         onClickLabel = label,
         role = role,
         onClick = onClick,
-    )
+    ).graphicsLayer { this.alpha = alpha }
 }
+
+private const val PRESSED_ALPHA = 0.45f
+private const val PRESS_FADE_MS = 180
 
 /**
  * A screen: black ground, content that the glass can see, and bars over it.

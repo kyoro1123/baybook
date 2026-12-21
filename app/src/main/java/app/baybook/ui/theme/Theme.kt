@@ -65,8 +65,6 @@ object Palette {
     val GlassFallback = Color(0xF2181715)
     /** The one hairline glass gets, on the edge that meets the content. */
     val GlassEdge = Color(0x14FFFFFF)
-    /** Laid over a control while a finger is on it. */
-    val PressHighlight = Color(0x1FFFFFFF)
 }
 
 private val GlassScheme = darkColorScheme(
