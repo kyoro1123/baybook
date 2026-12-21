@@ -43,7 +43,7 @@ data class SpeechRequest(
          * Bumped whenever the model files or synthesis settings change, which retires the
          * cache. Never reset: a number used before would serve that engine's old audio.
          */
-        const val ENGINE_VERSION = 5
+        const val ENGINE_VERSION = 6
 
         fun fromUri(uri: String): SpeechRequest? {
             if (!uri.startsWith("$SCHEME://")) return null

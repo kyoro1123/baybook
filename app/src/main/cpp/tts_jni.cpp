@@ -17,6 +17,7 @@
 #include <cmath>
 #include <cstdint>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "ggml-cpu.h"
@@ -39,6 +40,29 @@ constexpr jint STATUS_CANCELLED = -5;
 // doubling up to about a second (15 frames a second), where the codec is efficient.
 constexpr int FIRST_WINDOW = 4;
 constexpr int MAX_WINDOW = 16;
+
+// The same loudness and brightness asked of every passage. Left unknown, the model picks
+// both afresh each time: a passage tends to start loud and fade, and the next starts loud
+// again, as if a different reader had taken over (upstream issue #12, where the authors
+// point to these condition rows). Values are bucketed by the checkpoint's own edges, so a
+// retrained model with other edges still gets the nearest bucket. Speaking rate stays
+// unknown: the model paces itself to the text, which reads more naturally than a fixed rate.
+constexpr double LOUDNESS_LUFS = -19.0;
+constexpr double FMAX_HZ = 18000.0;
+
+std::vector<int32_t> condition_buckets(const zonos3_model & model) {
+    if (model.hp.n_cond == 0) return {};
+    // Start all unknown (the bucket count is the unknown id), then fill what we set.
+    std::vector<int32_t> buckets(model.hp.cond_bucket_counts.begin(), model.hp.cond_bucket_counts.end());
+    const std::pair<const char *, double> wanted[] = {{"loudness", LOUDNESS_LUFS}, {"fmax", FMAX_HZ}};
+    for (const auto & [name, value] : wanted) {
+        const int index = zonos3_condition_index(model, name);
+        if (index < 0) continue;
+        const int bucket = zonos3_condition_bucket(model, index, value);
+        if (bucket >= 0) buckets[index] = bucket;
+    }
+    return buckets;
+}
 
 struct Engine {
     zonos3_model      model;
@@ -188,6 +212,7 @@ Java_app_baybook_data_speech_NativeTts_synthesize(
     }
     zonos3_prompt_options options;
     options.speaker_embedding = speaker.data();
+    options.condition_buckets = condition_buckets(model);
     zonos3_prompt prompt;
     std::string err;
     if (!zonos3_build_prompt(model, spoken(*engine, utf8(env, text), utf8(env, language)), options, prompt, &err)) {
