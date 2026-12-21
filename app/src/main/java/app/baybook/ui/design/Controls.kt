@@ -54,6 +54,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -165,7 +166,9 @@ fun GlassTopBar(
                 val pill = titleWidth + (PillMargin * 2).roundToPx()
                 (((barWidth - pill) / 2).coerceAtLeast(0) * (1f - presence)).toDp()
             }
-            Box(Modifier.fillMaxWidth().height(56.dp).onSizeChanged { barWidth = it.width }) {
+            // At least 56dp, and taller when a large system font needs it: fixed, the
+            // title and the chapter line under it were clipped at the bottom.
+            Box(Modifier.fillMaxWidth().heightIn(min = 56.dp).onSizeChanged { barWidth = it.width }) {
                 val glass = Modifier
                     .matchParentSize()
                     .padding(horizontal = inset, vertical = PillShrink * (1f - presence))
@@ -191,7 +194,15 @@ fun GlassSearchBar(
 ) {
     val focus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
-    LaunchedEffect(Unit) { focus.requestFocus() }
+    // Only when the field first opens. Coming back from a book found through it, the
+    // results are what is wanted, not the keyboard over them.
+    var opened by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        if (!opened) {
+            opened = true
+            focus.requestFocus()
+        }
+    }
     Row(
         Modifier
             .fillMaxWidth()
@@ -274,7 +285,7 @@ private fun BarContent(
     onTitleWidth: (Int) -> Unit,
     actions: (@Composable RowScope.() -> Unit)?,
 ) {
-    Box(Modifier.fillMaxSize().padding(horizontal = 4.dp)) {
+    Box(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 4.dp)) {
         Box(Modifier.align(Alignment.CenterStart).graphicsLayer { alpha = presence }) {
             navigation?.invoke()
         }
@@ -401,7 +412,12 @@ fun GlassIconButton(
 
 // ── Buttons ───────────────────────────────────────────────────────────────────
 
-enum class ButtonKind { Filled, Tinted }
+/**
+ * Filled: the one primary action on a surface. Tinted: an amber outline. Destructive: the
+ * same outline in red — never filled, since a destructive action is never the primary one
+ * (a solid button gets pressed without being read).
+ */
+enum class ButtonKind { Filled, Tinted, Destructive }
 
 /**
  * The one button shape, a capsule like everything round on the player. Filled for the
@@ -415,15 +431,17 @@ fun PillButton(
     kind: ButtonKind = ButtonKind.Filled,
     enabled: Boolean = true,
 ) {
+    val outlined = kind != ButtonKind.Filled
+    val tone = if (kind == ButtonKind.Destructive) Palette.Destructive else Palette.Accent
     val container = when {
-        kind == ButtonKind.Tinted -> Color.Transparent
+        outlined -> Color.Transparent
         enabled -> Palette.Accent
         else -> Palette.TertiaryFill
     }
     val content = when {
         !enabled -> Palette.TertiaryLabel
         kind == ButtonKind.Filled -> Palette.OnAccent
-        else -> Palette.Accent
+        else -> tone
     }
     Box(
         modifier = modifier
@@ -431,8 +449,8 @@ fun PillButton(
             .clip(CircleShape)
             .background(container)
             .then(
-                if (kind == ButtonKind.Tinted) {
-                    Modifier.border(1.dp, (if (enabled) Palette.Accent else Palette.TertiaryLabel).copy(alpha = OUTLINE_ALPHA), CircleShape)
+                if (outlined) {
+                    Modifier.border(1.dp, (if (enabled) tone else Palette.TertiaryLabel).copy(alpha = OUTLINE_ALPHA), CircleShape)
                 } else Modifier
             )
             .pressable(enabled = enabled, onClick = onClick)

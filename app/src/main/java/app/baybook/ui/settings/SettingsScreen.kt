@@ -1,5 +1,11 @@
 package app.baybook.ui.settings
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
@@ -10,6 +16,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -198,17 +205,39 @@ private fun ModelRow(
         title = stringResource(pack.label),
         subtitle = subtitle,
         trailing = {
-            when (state) {
-                PackState.Missing, PackState.Failed -> PillButton(
-                    stringResource(if (state == PackState.Failed) R.string.retry else R.string.download),
-                    onDownload,
-                    kind = ButtonKind.Tinted,
-                    enabled = enabled,
-                )
-                is PackState.Downloading, PackState.Verifying ->
-                    CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = Palette.Accent)
-                PackState.Ready ->
-                    Icon(Icons.Rounded.Check, ready, tint = Palette.SecondaryLabel, modifier = Modifier.size(20.dp))
+            // Button, ring, tick: each gives way to the next by fading, keyed on the kind of
+            // state so the ring is not rebuilt on every percent.
+            AnimatedContent(
+                targetState = state,
+                contentKey = { it::class },
+                transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(150)) },
+                contentAlignment = Alignment.CenterEnd,
+                label = "pack",
+            ) { shown ->
+                when (shown) {
+                    PackState.Missing, PackState.Failed -> PillButton(
+                        stringResource(if (shown == PackState.Failed) R.string.retry else R.string.download),
+                        onDownload,
+                        kind = ButtonKind.Tinted,
+                        enabled = enabled,
+                    )
+                    // The ring fills with the download: the system reports how far it is,
+                    // so a spinner that says only "busy" was throwing that away.
+                    is PackState.Downloading -> {
+                        val fraction by animateFloatAsState(shown.fraction, tween(400), label = "download")
+                        CircularProgressIndicator(
+                            progress = { fraction },
+                            modifier = Modifier.size(20.dp),
+                            strokeWidth = 2.dp,
+                            color = Palette.Accent,
+                            trackColor = Palette.SecondaryFill,
+                        )
+                    }
+                    PackState.Verifying ->
+                        CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = Palette.Accent)
+                    PackState.Ready ->
+                        Icon(Icons.Rounded.Check, ready, tint = Palette.SecondaryLabel, modifier = Modifier.size(20.dp))
+                }
             }
         },
     )

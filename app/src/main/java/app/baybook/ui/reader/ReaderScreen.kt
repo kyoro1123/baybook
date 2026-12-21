@@ -1,7 +1,12 @@
 package app.baybook.ui.reader
 
 import android.view.HapticFeedbackConstants
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -235,16 +240,25 @@ fun ReaderContent(
     ) { _ ->
         // The page runs under both bars on purpose: they are glass, and glass over
         // nothing is just grey. The wheel's centre is the screen's centre either way.
-        Box(Modifier.fillMaxSize()) {
-            val chapter = state.chapter
+        // Loading, and one chapter giving way to another, cross-fade: the page used to
+        // swap in a single frame, the one place in the reader that jumped.
+        AnimatedContent(
+            targetState = if (state.isLoading) null else state.chapter,
+            // By id: comparing whole chapters, text and all, on every frame would be waste.
+            contentKey = { it?.id },
+            transitionSpec = { fadeIn(tween(MOTION_MS)) togetherWith fadeOut(tween(MOTION_MS)) },
+            label = "chapter",
+            modifier = Modifier.fillMaxSize(),
+        ) { chapter ->
+          Box(Modifier.fillMaxSize()) {
             when {
-                state.isLoading -> CircularProgressIndicator(
+                chapter == null -> if (state.isLoading) CircularProgressIndicator(
                     Modifier.align(Alignment.Center).size(28.dp),
                     color = Palette.SecondaryLabel,
                     strokeWidth = 2.5.dp,
                 )
 
-                chapter != null -> ChunkWheel(
+                else -> ChunkWheel(
                     chunkCount = chapter.grouping.chunkCount,
                     chunkText = { chapter.grouping.chunkText(it) },
                     chunk = state.chunk,
@@ -263,6 +277,7 @@ fun ReaderContent(
                     modifier = Modifier.fillMaxSize(),
                 )
             }
+          }
         }
     }
 }
@@ -320,7 +335,13 @@ private fun PlayerBar(
                 onEnd = onScrubEnd,
             )
             Spacer(Modifier.height(2.dp))
-            if (state.needsVoice) {
+            AnimatedVisibility(
+                visible = state.needsVoice,
+                enter = fadeIn(tween(MOTION_MS)) + expandVertically(tween(MOTION_MS)),
+                exit = fadeOut(tween(MOTION_MS)) + shrinkVertically(tween(MOTION_MS)),
+                modifier = Modifier.align(Alignment.CenterHorizontally),
+            ) {
+              Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Row(
                     Modifier
                         .align(Alignment.CenterHorizontally)
@@ -333,6 +354,7 @@ private fun PlayerBar(
                     Text(stringResource(R.string.go_download), style = MaterialTheme.typography.labelMedium, color = Palette.Accent)
                 }
                 Spacer(Modifier.height(6.dp))
+              }
             }
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 SheetButton(caption = stringResource(R.string.typography), description = stringResource(R.string.typography_description), onClick = onTypography, modifier = Modifier.align(Alignment.CenterStart)) {
@@ -396,14 +418,17 @@ private fun SheetButton(
 private fun TranslateToggle(on: Boolean, onClick: () -> Unit) {
     val name = stringResource(R.string.translation)
     val status = stringResource(if (on) R.string.translation_shown else R.string.translation_hidden)
+    // The ring fills and empties rather than switching in a frame; the outline stays
+    // under the fill, so the shape never changes, only what is inside it.
+    val fill by animateColorAsState(if (on) Palette.Accent else Palette.Accent.copy(alpha = 0f), tween(MOTION_MS), label = "fill")
+    val tint by animateColorAsState(if (on) Palette.OnAccent else Palette.Label, tween(MOTION_MS), label = "tint")
+    val edge by animateColorAsState(if (on) Palette.Accent else Palette.SecondaryLabel, tween(MOTION_MS), label = "edge")
     Box(
         Modifier
             .size(44.dp)
             .clip(CircleShape)
-            .then(
-                if (on) Modifier.background(Palette.Accent)
-                else Modifier.border(1.dp, Palette.SecondaryLabel, CircleShape)
-            )
+            .background(fill)
+            .border(1.dp, edge, CircleShape)
             .pressable(label = stringResource(if (on) R.string.hide_translation else R.string.show_translation), onClick = onClick)
             .semantics {
                 contentDescription = name
@@ -414,11 +439,13 @@ private fun TranslateToggle(on: Boolean, onClick: () -> Unit) {
         Icon(
             Icons.Rounded.Translate,
             contentDescription = null,
-            tint = if (on) Palette.OnAccent else Palette.Label,
+            tint = tint,
             modifier = Modifier.size(22.dp),
         )
     }
 }
+
+private enum class PlayGlyph { Play, Pause, Busy }
 
 /** The one solid shape on the screen, and the only control found without looking. */
 @Composable
@@ -439,15 +466,29 @@ private fun PlayButton(playing: Boolean, busy: Boolean, enabled: Boolean, onClic
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
-        if (busy && playing) {
-            CircularProgressIndicator(Modifier.size(24.dp), color = Palette.Background, strokeWidth = 2.5.dp)
-        } else {
-            Icon(
-                if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                contentDescription = null,
-                tint = if (enabled) Palette.Background else Palette.TertiaryLabel,
-                modifier = Modifier.size(32.dp),
-            )
+        // Play, pause and "making the voice" fade into one another: the button is pressed
+        // and watched, and a glyph that swaps in one frame reads as a flicker.
+        Crossfade(
+            targetState = when {
+                busy && playing -> PlayGlyph.Busy
+                playing -> PlayGlyph.Pause
+                else -> PlayGlyph.Play
+            },
+            animationSpec = tween(MOTION_MS),
+            label = "play",
+        ) { glyph ->
+            Box(Modifier.size(32.dp), contentAlignment = Alignment.Center) {
+                if (glyph == PlayGlyph.Busy) {
+                    CircularProgressIndicator(Modifier.size(24.dp), color = Palette.Background, strokeWidth = 2.5.dp)
+                } else {
+                    Icon(
+                        if (glyph == PlayGlyph.Pause) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                        contentDescription = null,
+                        tint = if (enabled) Palette.Background else Palette.TertiaryLabel,
+                        modifier = Modifier.size(32.dp),
+                    )
+                }
+            }
         }
     }
 }
@@ -565,13 +606,26 @@ private fun TranslationCard(state: TranslationState, prose: TextStyle) {
             .panel(LocalHazeState.current, style = GlassStyle.Amber, edge = Palette.AmberGlassEdge)
             .padding(horizontal = 22.dp, vertical = 16.dp),
     ) {
-        Box(Modifier.heightIn(max = tallest).verticalScroll(rememberScrollState())) {
-            val style = MaterialTheme.typography.bodyLarge
-            when {
-                state.loading -> Text(stringResource(R.string.translating), style = style, color = Palette.SecondaryLabel)
-                state.failure != null -> Text(stringResource(state.failure), style = style, color = Palette.Destructive)
-                // The translation is prose; the messages around it are not.
-                else -> Text(state.translated.orEmpty(), style = prose, color = Palette.Label)
+        // "Translating…" gives way to the translation by cross-fading while the card
+        // grows to the new height, instead of the text and the card's size both
+        // jumping in one frame when the model finishes.
+        AnimatedContent(
+            targetState = state,
+            contentKey = { if (it.loading) 0 else if (it.failure != null) 1 else 2 },
+            transitionSpec = {
+                (fadeIn(tween(MOTION_MS, delayMillis = MOTION_MS / 2)) togetherWith fadeOut(tween(MOTION_MS / 2)))
+                    .using(SizeTransform(clip = false) { _, _ -> tween(MOTION_MS * 3 / 2) })
+            },
+            label = "translation",
+        ) { shown ->
+            Box(Modifier.heightIn(max = tallest).verticalScroll(rememberScrollState())) {
+                val style = MaterialTheme.typography.bodyLarge
+                when {
+                    shown.loading -> Text(stringResource(R.string.translating), style = style, color = Palette.SecondaryLabel)
+                    shown.failure != null -> Text(stringResource(shown.failure), style = style, color = Palette.Destructive)
+                    // The translation is prose; the messages around it are not.
+                    else -> Text(shown.translated.orEmpty(), style = prose, color = Palette.Label)
+                }
             }
         }
     }
@@ -663,5 +717,7 @@ private fun PlaybackSheet(
 private val RATES = listOf(0.75f, 1f, 1.5f, 2f)
 /** Long enough that a glance at the chapter name is never cut short. */
 private const val BAR_IDLE_MS = 4_000L
+/** Every state change on this screen: about 200 ms, easing out, no springs. */
+private const val MOTION_MS = 200
 private const val MIN_FONT = 13
 private const val MAX_FONT = 28

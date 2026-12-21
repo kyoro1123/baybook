@@ -1,6 +1,7 @@
 package app.baybook.ui.library
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
@@ -25,10 +26,11 @@ import app.baybook.domain.model.Language
 import app.baybook.ui.bookTitle
 import app.baybook.ui.design.AlertAction
 import app.baybook.ui.design.AlertRole
+import app.baybook.ui.design.ButtonKind
+import app.baybook.ui.design.PillButton
 import app.baybook.ui.design.CoverArt
 import app.baybook.ui.design.GlassAlert
 import app.baybook.ui.design.GlassSheet
-import app.baybook.ui.design.ListRow
 import app.baybook.ui.design.Section
 import app.baybook.ui.design.SegmentedControl
 import app.baybook.ui.theme.Palette
@@ -105,8 +107,14 @@ fun BookDetails(book: Book, onLanguage: (Language) -> Unit, onDelete: () -> Unit
             )
         }
 
-        Section {
-            ListRow(title = stringResource(R.string.delete_book), titleColor = Palette.Destructive, onClick = onDelete)
-        }
+        // A capsule in the panel's own outline, red: the same kind of control as every
+        // other button on glass, and not the primary one — that is never the destructive
+        // action. A red word in a list row read as a setting, not as a button.
+        PillButton(
+            stringResource(R.string.delete_book),
+            onDelete,
+            kind = ButtonKind.Destructive,
+            modifier = Modifier.padding(horizontal = 20.dp).padding(top = 8.dp).fillMaxWidth(),
+        )
     }
 }

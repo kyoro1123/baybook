@@ -1,5 +1,10 @@
 package app.baybook.ui.voice
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import android.content.Context
 import androidx.annotation.OptIn
 import androidx.annotation.StringRes
@@ -207,17 +212,23 @@ private fun VoiceRow(
         subtitle = detail,
         leading = {
             Box(Modifier.size(32.dp), contentAlignment = Alignment.Center) {
-                GlassIconButton(
-                    if (previewing) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
-                    if (previewing) stringResource(R.string.stop_preview) else stringResource(R.string.preview_voice, name),
-                    onPreview,
-                    size = 32.dp, tint = Palette.Accent, filled = true,
-                )
+                // Play and stop fade into each other; the ring around them stays put.
+                Crossfade(previewing, animationSpec = tween(200), label = "preview") { on ->
+                    GlassIconButton(
+                        if (on) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
+                        if (on) stringResource(R.string.stop_preview) else stringResource(R.string.preview_voice, name),
+                        onPreview,
+                        size = 32.dp, tint = Palette.Accent, filled = true,
+                    )
+                }
             }
         },
         trailing = {
             Row(Modifier.width(24.dp), horizontalArrangement = Arrangement.End) {
-                if (selected) Icon(Icons.Rounded.Check, stringResource(R.string.chosen), tint = Palette.Accent, modifier = Modifier.size(20.dp))
+                // The tick leaves one row as it arrives at the other.
+                AnimatedVisibility(selected, enter = fadeIn(tween(200)), exit = fadeOut(tween(200))) {
+                    Icon(Icons.Rounded.Check, stringResource(R.string.chosen), tint = Palette.Accent, modifier = Modifier.size(20.dp))
+                }
             }
         },
         onClick = onClick,

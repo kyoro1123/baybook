@@ -1,6 +1,12 @@
 package app.baybook.ui.library
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.OpenDocument
 import androidx.annotation.StringRes
@@ -119,7 +125,9 @@ fun LibraryScreen(
         needsVoice = needsVoice,
         query = query,
         onQuery = { query = it },
-        onImport = { if (!importing) launcher.launch(BOOK_TYPES) },
+        // Importing ends the search: the new book may not match what was typed, and
+        // seeming not to arrive is worse than the field closing.
+        onImport = { if (!importing) { query = null; launcher.launch(BOOK_TYPES) } },
         onBookOpen = onBookOpen,
         onBookDetails = { detailsId = it },
         onSettingsOpen = onSettingsOpen,
@@ -147,9 +155,15 @@ fun LibraryContent(
 ) {
     GlassScaffold(
         topBar = {
-            if (query != null) {
+            // The bar and the search field fade into each other rather than swapping.
+            AnimatedContent(
+                targetState = query != null,
+                transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(150)) },
+                label = "search",
+            ) { searching ->
+            if (searching) {
                 GlassSearchBar(
-                    query = query,
+                    query = query.orEmpty(),
                     onQuery = onQuery,
                     placeholder = stringResource(R.string.search_books_hint),
                     onClose = { onQuery(null) },
@@ -166,6 +180,7 @@ fun LibraryContent(
                         GlassIconButton(Icons.Rounded.Settings, stringResource(R.string.settings), onSettingsOpen)
                     },
                 )
+            }
             }
         },
         overlay = { padding ->
@@ -213,7 +228,10 @@ fun LibraryContent(
                     }
                 }
                 items(shelf, key = { it.id }) { book ->
+                    // Narrowing the shelf, books fade out and the rest slide into the gaps;
+                    // an imported book fades in rather than appearing.
                     BookTile(
+                        modifier = Modifier.animateItem(),
                         book = book,
                         progress = progress[book.id] ?: 0f,
                         onOpen = { onBookOpen(book.id) },
@@ -227,7 +245,8 @@ fun LibraryContent(
 
 @Composable
 private fun ImportButton(importing: Boolean, onClick: () -> Unit) {
-    if (!importing) {
+    Crossfade(importing, animationSpec = tween(200), label = "import") { busy ->
+    if (!busy) {
         GlassIconButton(Icons.Rounded.Add, stringResource(R.string.import_book), onClick)
     } else {
         val label = stringResource(R.string.importing)
@@ -239,11 +258,12 @@ private fun ImportButton(importing: Boolean, onClick: () -> Unit) {
             CircularProgressIndicator(Modifier.size(20.dp), color = Palette.Label, strokeWidth = 2.dp)
         }
     }
+    }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun BookTile(book: Book, progress: Float, onOpen: () -> Unit, onDetails: () -> Unit) {
+private fun BookTile(book: Book, progress: Float, onOpen: () -> Unit, onDetails: () -> Unit, modifier: Modifier = Modifier) {
     val details = stringResource(R.string.book_details)
     // Each line is held to its style's line height. Left to itself a line is as tall as
     // its font, and a Latin title and a Chinese one are a few pixels apart, so a row of
@@ -252,7 +272,7 @@ private fun BookTile(book: Book, progress: Float, onOpen: () -> Unit, onDetails:
     val captionStyle = MaterialTheme.typography.labelMedium
     val titleLine = with(LocalDensity.current) { titleStyle.lineHeight.toDp() }
     val captionLine = with(LocalDensity.current) { captionStyle.lineHeight.toDp() }
-    Column {
+    Column(modifier) {
         CoverArt(
             title = bookTitle(book.title),
             path = book.coverImagePath,

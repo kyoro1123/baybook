@@ -19,6 +19,8 @@ import android.graphics.Canvas
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.platform.LocalDensity
 import app.baybook.domain.model.Chapter
 import app.baybook.domain.model.ChapterInfo
 import app.baybook.domain.model.Book
@@ -109,6 +111,20 @@ class ScreenshotTest {
             onImport = {}, onBookOpen = {}, onBookDetails = {}, onSettingsOpen = {}, onDismissError = {},
         )
     }
+
+    @Test
+    fun library_large_font() = shoot("library_large_font", fontScale = 1.5f) {
+        LibraryContent(
+            books = Books,
+            progress = Books.associate { it.id to 0.37f },
+            importing = false,
+            error = null,
+            onImport = {}, onBookOpen = {}, onBookDetails = {}, onSettingsOpen = {}, onDismissError = {},
+        )
+    }
+
+    @Test
+    fun reader_large_font() = shoot("reader_large_font", fontScale = 1.5f) { Reader(ReaderFixture) }
 
     @Test
     fun library_empty() = shoot("library_empty") {
@@ -241,9 +257,14 @@ class ScreenshotTest {
         )
     }
 
-    private fun shoot(name: String, content: @Composable () -> Unit) {
+    /** [fontScale] stands in for the phone's font size setting, which Robolectric cannot set. */
+    private fun shoot(name: String, fontScale: Float = 1f, content: @Composable () -> Unit) {
         compose.setContent {
-            CompositionLocalProvider(LocalBlurEnabled provides false) {
+            val density = LocalDensity.current
+            CompositionLocalProvider(
+                LocalBlurEnabled provides false,
+                LocalDensity provides Density(density.density, density.fontScale * fontScale),
+            ) {
                 BaybookTheme { Box(Modifier.fillMaxSize()) { content() } }
             }
         }
