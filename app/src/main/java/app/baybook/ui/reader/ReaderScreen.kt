@@ -191,13 +191,10 @@ fun ReaderContent(
             Column(Modifier.fillMaxWidth()) {
                 GlassTopBar(
                     title = bookTitle(state.bookTitle),
-                    // "Chapter 3 · 120/480": which chapter, and how far into it.
-                    subtitle = listOf(
-                        state.chapter?.let { chapterTitle(it.title, it.index) }.orEmpty(),
-                        state.positionLabel,
-                    )
-                        .filter { it.isNotEmpty() }
-                        .joinToString(" · "),
+                    // "Chapter 3 · 120/480": which chapter, and how far into it. A long
+                    // chapter name is cut short, the position never.
+                    subtitle = state.chapter?.let { chapterTitle(it.title, it.index) },
+                    subtitleEnd = state.positionLabel,
                     navigation = { BackButton(onBack) },
                     onTitleClick = onChapters,
                     quiet = !barAwake,

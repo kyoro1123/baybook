@@ -95,6 +95,22 @@ class ScreenshotTest {
     }
 
     @Test
+    fun library_search() = shoot("library_search") {
+        LibraryContent(
+            books = Books, importing = false, error = null, query = "三",
+            onImport = {}, onBookOpen = {}, onBookDetails = {}, onSettingsOpen = {}, onDismissError = {},
+        )
+    }
+
+    @Test
+    fun library_search_none() = shoot("library_search_none") {
+        LibraryContent(
+            books = Books, importing = false, error = null, query = "百年孤独",
+            onImport = {}, onBookOpen = {}, onBookDetails = {}, onSettingsOpen = {}, onDismissError = {},
+        )
+    }
+
+    @Test
     fun library_empty() = shoot("library_empty") {
         LibraryContent(
             books = emptyList(), importing = false, error = null, needsVoice = true,
@@ -252,7 +268,7 @@ class ScreenshotTest {
         val Books = listOf(
             book("1", "月之珊瑚", "奈须蘑菇", 12, 3),
             book("2", "三体", "刘慈欣", 36, 0),
-            book("3", "A Tale of Two Cities", "Charles Dickens", 45, 17),
+            book("3", "A Tale of Two Cities: A Story of the French Revolution", "Charles Dickens", 45, 17),
             book("4", "活着", "余华", 10, 10),
         )
 

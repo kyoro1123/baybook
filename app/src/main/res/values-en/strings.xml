@@ -26,6 +26,10 @@
 
     <!-- Library -->
     <string name="library">Library</string>
+    <string name="search_books">Search books</string>
+    <string name="search_books_hint">Title or author</string>
+    <string name="search_books_none">Nothing matches “%1$s”</string>
+    <string name="close_search">Close search</string>
     <string name="settings">Settings</string>
     <string name="import_book">Import book</string>
     <string name="importing">Importing</string>

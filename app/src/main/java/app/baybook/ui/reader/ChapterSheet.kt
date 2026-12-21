@@ -134,7 +134,9 @@ private fun ChapterRowItem(
                     current -> Palette.Accent
                     else -> Palette.Label
                 },
-                maxLines = 1,
+                // Two lines: a list need not line up the way a shelf does, and the end of a
+                // long chapter name is often the part that tells it apart.
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
             row.subtitle()?.let {

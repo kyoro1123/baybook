@@ -85,7 +85,7 @@ fun BookDetails(book: Book, onLanguage: (Language) -> Unit, onDelete: () -> Unit
                     overflow = TextOverflow.Ellipsis,
                 )
                 book.author?.let {
-                    Text(it, style = MaterialTheme.typography.bodyMedium, color = Palette.SecondaryLabel, maxLines = 1)
+                    Text(it, style = MaterialTheme.typography.bodyMedium, color = Palette.SecondaryLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 Text(
                     pluralStringResource(R.plurals.chapter_count, book.chapterCount, book.chapterCount),

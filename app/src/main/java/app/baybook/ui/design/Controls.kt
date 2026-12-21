@@ -37,6 +37,8 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.ArrowBackIosNew
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
@@ -47,6 +49,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -55,6 +58,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -63,6 +68,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -101,6 +107,8 @@ import app.baybook.ui.theme.Palette
 fun GlassTopBar(
     title: String = "",
     subtitle: String? = null,
+    /** Said after [subtitle] and never cut short, however long the subtitle: a position. */
+    subtitleEnd: String? = null,
     navigation: (@Composable () -> Unit)? = null,
     onTitleClick: (() -> Unit)? = null,
     quiet: Boolean = false,
@@ -162,9 +170,79 @@ fun GlassTopBar(
                     .matchParentSize()
                     .padding(horizontal = inset, vertical = PillShrink * (1f - presence))
                 Box(glass.panel(LocalHazeState.current))
-                BarContent(title, subtitle, navigation, onTitleClick, presence, quiet, { titleWidth = it }, actions)
+                BarContent(title, subtitle, subtitleEnd, navigation, onTitleClick, presence, quiet, { titleWidth = it }, actions)
                 if (quiet) WakeArea(glass, onWake)
             }
+        }
+    }
+}
+
+/**
+ * The top bar while searching: the field is a capsule of the same glass, the way out a
+ * small round panel beside it, where the back button sits on other screens. The field
+ * takes the keyboard as it appears, so one tap on the magnifier is enough to type.
+ */
+@Composable
+fun GlassSearchBar(
+    query: String,
+    onQuery: (String) -> Unit,
+    placeholder: String,
+    onClose: () -> Unit,
+) {
+    val focus = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    LaunchedEffect(Unit) { focus.requestFocus() }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .statusBarsPadding()
+            .padding(horizontal = PanelInset)
+            .padding(top = 4.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(
+            Modifier
+                .weight(1f)
+                .height(SmallPanel)
+                .panel(LocalHazeState.current, CircleShape)
+                .padding(start = 16.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Rounded.Search, null, tint = Palette.SecondaryLabel, modifier = Modifier.size(20.dp))
+            BasicTextField(
+                value = query,
+                onValueChange = onQuery,
+                singleLine = true,
+                textStyle = MaterialTheme.typography.bodyLarge.copy(color = Palette.Label),
+                cursorBrush = SolidColor(Palette.Accent),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
+                modifier = Modifier.weight(1f).padding(horizontal = 10.dp).focusRequester(focus),
+                decorationBox = { field ->
+                    Box(contentAlignment = Alignment.CenterStart) {
+                        if (query.isEmpty()) {
+                            Text(
+                                placeholder,
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = Palette.TertiaryLabel,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        field()
+                    }
+                },
+            )
+            if (query.isNotEmpty()) {
+                GlassIconButton(Icons.Rounded.Close, stringResource(R.string.clear), { onQuery("") }, size = 40.dp, tint = Palette.SecondaryLabel, iconSize = 18.dp)
+            }
+        }
+        Box(
+            Modifier.size(SmallPanel).panel(LocalHazeState.current, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            GlassIconButton(Icons.Rounded.Close, stringResource(R.string.close_search), onClose, iconSize = 22.dp)
         }
     }
 }
@@ -188,6 +266,7 @@ private val SmallPanel = 48.dp
 private fun BarContent(
     title: String,
     subtitle: String?,
+    subtitleEnd: String?,
     navigation: (@Composable () -> Unit)?,
     onTitleClick: (() -> Unit)?,
     presence: Float,
@@ -224,19 +303,30 @@ private fun BarContent(
             // Folds away rather than only fading, so the title settles into the middle of
             // the shorter pill.
             AnimatedVisibility(
-                visible = !subtitle.isNullOrEmpty() && !quiet,
+                visible = !(subtitle.isNullOrEmpty() && subtitleEnd.isNullOrEmpty()) && !quiet,
                 enter = fadeIn(tween(200)) + expandVertically(tween(200)),
                 exit = fadeOut(tween(400)) + shrinkVertically(tween(400)),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        subtitle.orEmpty(),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = Palette.SecondaryLabel,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
+                    if (!subtitle.isNullOrEmpty()) {
+                        Text(
+                            subtitle,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = Palette.SecondaryLabel,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                    }
+                    if (!subtitleEnd.isNullOrEmpty()) {
+                        Text(
+                            if (subtitle.isNullOrEmpty()) subtitleEnd else " · $subtitleEnd",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = Palette.SecondaryLabel,
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    }
                     if (onTitleClick != null) {
                         Icon(
                             Icons.Rounded.KeyboardArrowDown, null,

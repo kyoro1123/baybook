@@ -1,9 +1,11 @@
 package app.baybook.ui.library
 
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.OpenDocument
 import androidx.annotation.StringRes
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,6 +20,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -27,6 +30,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.MoreHoriz
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -35,11 +39,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -51,6 +57,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.baybook.R
 import app.baybook.ui.bookTitle
+import app.baybook.domain.book.matching
 import app.baybook.domain.model.Book
 import app.baybook.ui.design.CoverArt
 import app.baybook.ui.design.Feedback
@@ -58,6 +65,7 @@ import app.baybook.ui.design.FeedbackOverlay
 import app.baybook.ui.design.FeedbackTone
 import app.baybook.ui.design.GlassIconButton
 import app.baybook.ui.design.GlassScaffold
+import app.baybook.ui.design.GlassSearchBar
 import app.baybook.ui.design.GlassTopBar
 import app.baybook.ui.design.LargeTitle
 import app.baybook.ui.design.PillButton
@@ -88,6 +96,10 @@ fun LibraryScreen(
         uri?.let { viewModel.import(it) }
     }
 
+    // Null while not searching; an empty string is the open field with nothing typed.
+    var query by rememberSaveable { mutableStateOf<String?>(null) }
+    BackHandler(enabled = query != null) { query = null }
+
     // By id, so the sheet shows the book as it is now and closes if it goes away.
     var detailsId by rememberSaveable { mutableStateOf<String?>(null) }
     books?.firstOrNull { it.id == detailsId }?.let { book ->
@@ -105,6 +117,8 @@ fun LibraryScreen(
         importing = importing,
         error = error,
         needsVoice = needsVoice,
+        query = query,
+        onQuery = { query = it },
         onImport = { if (!importing) launcher.launch(BOOK_TYPES) },
         onBookOpen = onBookOpen,
         onBookDetails = { detailsId = it },
@@ -122,6 +136,9 @@ fun LibraryContent(
     importing: Boolean,
     @StringRes error: Int?,
     needsVoice: Boolean = false,
+    /** What is typed in the search field; null while the field is closed. */
+    query: String? = null,
+    onQuery: (String?) -> Unit = {},
     onImport: () -> Unit,
     onBookOpen: (String) -> Unit,
     onBookDetails: (String) -> Unit,
@@ -130,12 +147,26 @@ fun LibraryContent(
 ) {
     GlassScaffold(
         topBar = {
-            GlassTopBar(
-                actions = {
-                    ImportButton(importing, onClick = onImport)
-                    GlassIconButton(Icons.Rounded.Settings, stringResource(R.string.settings), onSettingsOpen)
-                },
-            )
+            if (query != null) {
+                GlassSearchBar(
+                    query = query,
+                    onQuery = onQuery,
+                    placeholder = stringResource(R.string.search_books_hint),
+                    onClose = { onQuery(null) },
+                )
+            } else {
+                GlassTopBar(
+                    actions = {
+                        // Only once there is a shelf to search: on an empty one it is a
+                        // button that can find nothing.
+                        if (!books.isNullOrEmpty()) {
+                            GlassIconButton(Icons.Rounded.Search, stringResource(R.string.search_books), { onQuery("") })
+                        }
+                        ImportButton(importing, onClick = onImport)
+                        GlassIconButton(Icons.Rounded.Settings, stringResource(R.string.settings), onSettingsOpen)
+                    },
+                )
+            }
         },
         overlay = { padding ->
             FeedbackOverlay(
@@ -145,9 +176,10 @@ fun LibraryContent(
             )
         },
     ) { padding ->
-        val shelf = books
+        val shelf = remember(books, query) { books?.matching(query.orEmpty()) }
         when {
             shelf == null -> Unit
+            shelf.isEmpty() && !books.isNullOrEmpty() -> NoMatch(query.orEmpty(), Modifier.padding(padding))
             shelf.isEmpty() -> EmptyLibrary(
                 needsVoice = needsVoice,
                 onImport = onImport,
@@ -165,11 +197,17 @@ fun LibraryContent(
                 verticalArrangement = Arrangement.spacedBy(28.dp),
                 modifier = Modifier.fillMaxSize(),
             ) {
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    // The grid already insets its content; the title lines up with the covers.
-                    LargeTitle(stringResource(R.string.library), inset = 0.dp)
+                // Searching, the field is the heading: a large title would push the
+                // results down under the keyboard.
+                if (query == null) {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        // The grid already insets its content; the title lines up with the covers.
+                        LargeTitle(stringResource(R.string.library), inset = 0.dp)
+                    }
+                } else {
+                    item(span = { GridItemSpan(maxLineSpan) }) { Spacer(Modifier.height(4.dp)) }
                 }
-                if (needsVoice) {
+                if (needsVoice && query == null) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
                         VoiceSetupRow(onSettingsOpen)
                     }
@@ -207,6 +245,13 @@ private fun ImportButton(importing: Boolean, onClick: () -> Unit) {
 @Composable
 private fun BookTile(book: Book, progress: Float, onOpen: () -> Unit, onDetails: () -> Unit) {
     val details = stringResource(R.string.book_details)
+    // Each line is held to its style's line height. Left to itself a line is as tall as
+    // its font, and a Latin title and a Chinese one are a few pixels apart, so a row of
+    // cards would not end level.
+    val titleStyle = MaterialTheme.typography.titleSmall
+    val captionStyle = MaterialTheme.typography.labelMedium
+    val titleLine = with(LocalDensity.current) { titleStyle.lineHeight.toDp() }
+    val captionLine = with(LocalDensity.current) { captionStyle.lineHeight.toDp() }
     Column {
         CoverArt(
             title = bookTitle(book.title),
@@ -225,11 +270,17 @@ private fun BookTile(book: Book, progress: Float, onOpen: () -> Unit, onDetails:
         Spacer(Modifier.height(10.dp))
         Row(verticalAlignment = Alignment.Top) {
             Column(Modifier.weight(1f)) {
+                // One line, so every card in a row ends at the same height whatever its
+                // title; a title too long for it scrolls through once in a while instead
+                // of being cut to "…".
                 Text(
                     bookTitle(book.title),
-                    style = MaterialTheme.typography.titleSmall,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
+                    style = titleStyle,
+                    maxLines = 1,
+                    modifier = Modifier
+                        .height(titleLine)
+                        .wrapContentHeight(Alignment.CenterVertically, unbounded = true)
+                        .basicMarquee(repeatDelayMillis = 2_000, initialDelayMillis = 1_500),
                 )
                 // Where the book was left is the one thing worth saying on a shelf: how
                 // far through the whole of it, and which chapter that is.
@@ -239,11 +290,14 @@ private fun BookTile(book: Book, progress: Float, onOpen: () -> Unit, onDetails:
                     } else {
                         pluralStringResource(R.plurals.book_not_started, book.chapterCount, book.chapterCount)
                     },
-                    style = MaterialTheme.typography.labelMedium,
+                    style = captionStyle,
                     color = Palette.SecondaryLabel,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 2.dp),
+                    modifier = Modifier
+                        .padding(top = 2.dp)
+                        .height(captionLine)
+                        .wrapContentHeight(Alignment.CenterVertically, unbounded = true),
                 )
             }
             Box(
@@ -280,6 +334,19 @@ private fun VoiceSetupRow(onSetup: () -> Unit, modifier: Modifier = Modifier) {
             style = MaterialTheme.typography.bodySmall,
             color = Palette.SecondaryLabel,
             modifier = Modifier.padding(top = 2.dp),
+        )
+    }
+}
+
+@Composable
+private fun NoMatch(query: String, modifier: Modifier = Modifier) {
+    Box(modifier.fillMaxSize().padding(horizontal = 40.dp), contentAlignment = Alignment.TopCenter) {
+        Text(
+            stringResource(R.string.search_books_none, query.trim()),
+            style = MaterialTheme.typography.bodyMedium,
+            color = Palette.SecondaryLabel,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(top = 48.dp),
         )
     }
 }
