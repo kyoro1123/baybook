@@ -5,7 +5,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
@@ -208,7 +208,7 @@ private fun ModelRow(
                 is PackState.Downloading, PackState.Verifying ->
                     CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = Palette.Accent)
                 PackState.Ready ->
-                    Icon(Icons.Rounded.CheckCircle, ready, tint = Palette.Positive, modifier = Modifier.size(22.dp))
+                    Icon(Icons.Rounded.Check, ready, tint = Palette.SecondaryLabel, modifier = Modifier.size(20.dp))
             }
         },
     )

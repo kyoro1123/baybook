@@ -203,9 +203,8 @@ private fun BarContent(
             modifier = Modifier
                 .align(Alignment.Center)
                 .padding(horizontal = 56.dp)
-                .clip(RoundedCornerShape(12.dp))
                 .then(
-                    if (onTitleClick != null) Modifier.pressable(label = stringResource(R.string.chapters), onClick = onTitleClick)
+                    if (onTitleClick != null) Modifier.pressDim(label = stringResource(R.string.chapters), onClick = onTitleClick)
                     else Modifier
                 )
                 .padding(horizontal = 10.dp, vertical = 4.dp),
@@ -277,7 +276,8 @@ fun BackButton(onClick: () -> Unit) {
 
 /**
  * A round icon button. Bare by default — a glyph in a bar, with a circle of light only
- * while pressed. [filled] gives it a quiet disc, for buttons that sit inside a card.
+ * while pressed. [filled] rings it with a hairline in the glyph's colour, as the player
+ * draws its translate button, for buttons that sit inside a list.
  */
 @Composable
 fun GlassIconButton(
@@ -295,7 +295,7 @@ fun GlassIconButton(
         modifier = modifier
             .size(size)
             .clip(CircleShape)
-            .then(if (filled) Modifier.background(Palette.TertiaryFill) else Modifier)
+            .then(if (filled) Modifier.border(1.dp, tint.copy(alpha = OUTLINE_ALPHA), CircleShape) else Modifier)
             .pressable(enabled = enabled, label = contentDescription, onClick = onClick)
             .semantics { this.contentDescription = contentDescription },
         contentAlignment = Alignment.Center,
@@ -313,7 +313,10 @@ fun GlassIconButton(
 
 enum class ButtonKind { Filled, Tinted }
 
-/** The one button shape. Filled for the single primary action on a surface, tinted for the rest. */
+/**
+ * The one button shape, a capsule like everything round on the player. Filled for the
+ * single primary action on a surface; the rest are an amber outline, not a tinted slab.
+ */
 @Composable
 fun PillButton(
     text: String,
@@ -322,9 +325,10 @@ fun PillButton(
     kind: ButtonKind = ButtonKind.Filled,
     enabled: Boolean = true,
 ) {
-    val container = when (kind) {
-        ButtonKind.Filled -> if (enabled) Palette.Accent else Palette.TertiaryFill
-        ButtonKind.Tinted -> Palette.Accent.copy(alpha = if (enabled) 0.16f else 0.08f)
+    val container = when {
+        kind == ButtonKind.Tinted -> Color.Transparent
+        enabled -> Palette.Accent
+        else -> Palette.TertiaryFill
     }
     val content = when {
         !enabled -> Palette.TertiaryLabel
@@ -333,11 +337,16 @@ fun PillButton(
     }
     Box(
         modifier = modifier
-            .heightIn(min = 48.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .heightIn(min = 44.dp)
+            .clip(CircleShape)
             .background(container)
+            .then(
+                if (kind == ButtonKind.Tinted) {
+                    Modifier.border(1.dp, (if (enabled) Palette.Accent else Palette.TertiaryLabel).copy(alpha = OUTLINE_ALPHA), CircleShape)
+                } else Modifier
+            )
             .pressable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 20.dp, vertical = 12.dp),
+            .padding(horizontal = 20.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(text, style = MaterialTheme.typography.labelLarge, color = content, textAlign = TextAlign.Center)
@@ -347,8 +356,10 @@ fun PillButton(
 // ── Choice ────────────────────────────────────────────────────────────────────
 
 /**
- * iOS's segmented control: a recessed track with a raised thumb that slides to the
- * choice. Labels never move; only the thumb does.
+ * A segmented control drawn in the panel's language: a hairline capsule for the track and
+ * an outlined capsule that slides to the choice, the same ring the player puts round its
+ * translate button. No grey slabs: on smoked glass a solid fill reads as a different
+ * material. Labels never move; only the ring does, and the chosen label is the bright one.
  */
 @Composable
 fun SegmentedControl(
@@ -360,10 +371,10 @@ fun SegmentedControl(
     BoxWithConstraints(
         modifier
             .fillMaxWidth()
-            .height(36.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(Palette.TertiaryFill)
-            .padding(2.dp),
+            .height(40.dp)
+            .clip(CircleShape)
+            .border(1.dp, Palette.GlassEdge, CircleShape)
+            .padding(3.dp),
     ) {
         val width = maxWidth / options.size
         val offset by animateDpAsState(
@@ -377,9 +388,9 @@ fun SegmentedControl(
                     .offset { IntOffset(offset.roundToPx(), 0) }
                     .width(width)
                     .fillMaxHeight()
-                    // Concentric with the track: its radius less the 2dp it is inset by.
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(Palette.Fill),
+                    .clip(CircleShape)
+                    .background(Palette.TertiaryFill)
+                    .border(1.dp, Palette.SecondaryLabel.copy(alpha = OUTLINE_ALPHA), CircleShape),
             )
         }
         Row(Modifier.fillMaxWidth().fillMaxHeight()) {
@@ -388,6 +399,7 @@ fun SegmentedControl(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
+                        .clip(CircleShape)
                         .pressable(role = Role.Tab) { onSelect(index) }
                         .semantics { this.selected = index == selected },
                     contentAlignment = Alignment.Center,
@@ -397,6 +409,7 @@ fun SegmentedControl(
                         style = MaterialTheme.typography.titleSmall.copy(
                             fontSize = MaterialTheme.typography.bodySmall.fontSize,
                         ),
+                        color = if (index == selected) Palette.Label else Palette.SecondaryLabel,
                         maxLines = 1,
                     )
                 }
@@ -405,7 +418,7 @@ fun SegmentedControl(
     }
 }
 
-/** − | + in one recessed capsule, as iOS draws a stepper. */
+/** − | + in one outlined capsule, the same ring as the other controls on glass. */
 @Composable
 fun Stepper(
     onDecrease: () -> Unit,
@@ -416,9 +429,9 @@ fun Stepper(
 ) {
     Row(
         modifier
-            .height(32.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(Palette.TertiaryFill),
+            .height(36.dp)
+            .clip(CircleShape)
+            .border(1.dp, Palette.SecondaryLabel.copy(alpha = OUTLINE_ALPHA), CircleShape),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         StepHalf(Icons.Rounded.Remove, stringResource(R.string.decrease), canDecrease, onDecrease)
@@ -448,10 +461,9 @@ private fun StepHalf(icon: ImageVector, label: String, enabled: Boolean, onClick
 // ── Grouped lists ─────────────────────────────────────────────────────────────
 
 /**
- * An inset group, as iOS settings draws one: a caption above, a rounded card of rows,
- * an optional note below. The card is in the content, so it is a [card], not live glass —
- * but it takes the panel's generous corner and hairline edge, so solid and floating
- * surfaces read as one family.
+ * A group: a caption above, rows inside one hairline outline, an optional note below.
+ * Only the outline, as the player's panel shows over an empty page: a lighter card would
+ * be a second material, and inside a sheet a card on a panel is a box in a box.
  */
 @Composable
 fun Section(
@@ -475,7 +487,7 @@ fun Section(
         }
         Column(
             if (bare) Modifier.fillMaxWidth()
-            else Modifier.fillMaxWidth().card(SectionShape).border(1.dp, Palette.GlassEdge, SectionShape),
+            else Modifier.fillMaxWidth().clip(SectionShape).border(1.dp, Palette.GlassEdge, SectionShape),
             content = content,
         )
         if (footer != null) {
@@ -558,3 +570,6 @@ fun ListRow(
 
 /** A section card's corner: the panel's family, scaled down for a card that holds rows. */
 private val SectionShape = RoundedCornerShape(20.dp)
+
+/** How strongly a control's ring shows: a little under the player's translate button. */
+private const val OUTLINE_ALPHA = 0.6f

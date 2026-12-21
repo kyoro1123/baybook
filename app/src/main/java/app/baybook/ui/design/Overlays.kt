@@ -111,7 +111,11 @@ fun GlassSheet(
     }
 }
 
-private val SheetFill = Color(0xFF1E1D1A)
+/**
+ * The panel's material where it cannot blur: the same fill glass falls back to, so a sheet
+ * reads as the player's panel rather than a lighter card of its own.
+ */
+private val SheetFill = Palette.GlassFallback
 
 /** Tighter than [PanelInset]: a sheet is large, and a wide margin would only waste the screen. */
 private val SheetInset = 8.dp
@@ -208,7 +212,7 @@ private fun Hairline() {
     Box(Modifier.fillMaxWidth().height(0.5.dp).background(Palette.Separator))
 }
 
-private val AlertFill = Color(0xFF282724)
+private val AlertFill = Palette.GlassFallback
 
 // ── Feedback ──────────────────────────────────────────────────────────────────
 

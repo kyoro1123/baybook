@@ -29,6 +29,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
@@ -154,6 +155,32 @@ fun Modifier.pressable(
 }
 
 private const val PRESS_FADE_MS = 180
+
+/**
+ * Press feedback for words and glyphs that sit straight on glass, like a bar's title: the
+ * content dims while a finger is on it. A wash there would draw a box inside the panel,
+ * a second shape on a surface whose only shape is its own outline.
+ */
+fun Modifier.pressDim(
+    role: Role? = Role.Button,
+    label: String? = null,
+    onClick: () -> Unit,
+): Modifier = composed {
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    val alpha by animateFloatAsState(
+        targetValue = if (pressed) 0.45f else 1f,
+        animationSpec = if (pressed) snap() else tween(PRESS_FADE_MS),
+        label = "dim",
+    )
+    graphicsLayer { this.alpha = alpha }.clickable(
+        interactionSource = source,
+        indication = null,
+        onClickLabel = label,
+        role = role,
+        onClick = onClick,
+    )
+}
 
 /**
  * A screen: black ground, content that the glass can see, and bars over it.

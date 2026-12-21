@@ -61,7 +61,7 @@ import app.baybook.ui.design.GlassScaffold
 import app.baybook.ui.design.GlassTopBar
 import app.baybook.ui.design.LargeTitle
 import app.baybook.ui.design.PillButton
-import app.baybook.ui.design.card
+import androidx.compose.foundation.border
 import app.baybook.ui.design.pressable
 import app.baybook.ui.theme.Palette
 
@@ -269,7 +269,8 @@ private fun VoiceSetupRow(onSetup: () -> Unit, modifier: Modifier = Modifier) {
     Column(
         modifier
             .fillMaxWidth()
-            .card(RoundedCornerShape(20.dp))
+            .clip(RoundedCornerShape(20.dp))
+            .border(1.dp, Palette.GlassEdge, RoundedCornerShape(20.dp))
             .pressable(label = stringResource(R.string.get_voice_model), onClick = onSetup)
             .padding(horizontal = 18.dp, vertical = 14.dp),
     ) {
