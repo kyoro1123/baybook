@@ -508,7 +508,10 @@ fun SegmentedControl(
                         .weight(1f)
                         .fillMaxHeight()
                         .clip(CircleShape)
-                        .pressable(role = Role.Tab) { onSelect(index) }
+                        // No press wash: the sliding ring is the answer to the touch, and a
+                        // grey patch under the finger before it moved read as a second,
+                        // different control.
+                        .pressable(role = Role.Tab, highlight = Color.Transparent) { onSelect(index) }
                         .semantics { this.selected = index == selected },
                     contentAlignment = Alignment.Center,
                 ) {

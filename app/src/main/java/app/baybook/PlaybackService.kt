@@ -18,9 +18,7 @@ import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaNotification
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
-import app.baybook.data.speech.SpeechRequest
 import app.baybook.data.speech.SpeechSynthesizer
-import app.baybook.data.speech.SpeechTimeline
 import app.baybook.data.speech.speechMediaSourceFactory
 import com.google.common.collect.ImmutableList
 import dagger.hilt.android.AndroidEntryPoint
@@ -80,7 +78,7 @@ class PlaybackService : MediaSessionService() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
         setMediaNotificationProvider(ThrottledNotificationProvider(DefaultMediaNotificationProvider(this)))
-        mediaSession = MediaSession.Builder(this, ChapterClock(player))
+        mediaSession = MediaSession.Builder(this, ParagraphSkips(player))
             .setCallback(SystemControls)
             .setSessionActivity(activityIntent)
             .build()
@@ -103,10 +101,12 @@ class PlaybackService : MediaSessionService() {
 
 /**
  * What the system's own controls offer — the island, the lock screen, the notification,
- * headphones: play and pause, the previous and next paragraph, and the chapter's
- * progress (see [ChapterClock]). The ten-second skips are left out: a paragraph is the
- * unit everything else moves by, and half a sentence is not a place.
- * The app's own controller keeps every command.
+ * headphones: play and pause, and the previous and next paragraph. No progress bar: a
+ * paragraph's length is not known until the model has finished it, and a chapter-long
+ * bar built from estimates (tried in 2026-12) could be dragged on the island and then
+ * landed somewhere other than where the finger left it. With no seek command and no
+ * duration there is nothing to drag. The ten-second skips are left out too: half a
+ * sentence is not a place. The app's own controller keeps every command.
  */
 @UnstableApi
 private object SystemControls : MediaSession.Callback {
@@ -115,7 +115,11 @@ private object SystemControls : MediaSession.Callback {
             return MediaSession.ConnectionResult.AcceptedResultBuilder(session).build()
         }
         val commands = MediaSession.ConnectionResult.DEFAULT_PLAYER_COMMANDS.buildUpon()
-            .removeAll(Player.COMMAND_SEEK_BACK, Player.COMMAND_SEEK_FORWARD)
+            .removeAll(
+                Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM,
+                Player.COMMAND_SEEK_BACK,
+                Player.COMMAND_SEEK_FORWARD,
+            )
             .build()
         return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
             .setAvailablePlayerCommands(commands)
@@ -124,78 +128,19 @@ private object SystemControls : MediaSession.Callback {
 }
 
 /**
- * The player as the system's controls see it: the chapter as one stretch of time rather
- * than a playlist of paragraphs whose lengths nobody knows yet (which showed as 00:00 and
- * a bar that never moved). Position and duration come from [SpeechTimeline]'s estimate;
- * a drag on the bar goes to the paragraph under it, from its start; previous and next
- * are always the neighbouring paragraph, never "back to the start of this one" as a
- * music player does after three seconds.
- *
- * The reader's own controller sees the same player but only ever asks for item
- * indices, so nothing in the app depends on this clock.
+ * Previous and next are always the neighbouring paragraph. A music player's "previous"
+ * goes back to the start of the same track after three seconds; here that would read
+ * the same paragraph again, which is not what the button says.
  */
 @UnstableApi
-private class ChapterClock(player: Player) : ForwardingPlayer(player) {
-
-    private var timeline = SpeechTimeline(emptyList())
-    private var timelineKey: Any? = null
-
-    /** Rebuilt only when the playlist itself changes: a chapter is hundreds of items. */
-    private fun timeline(): SpeechTimeline {
-        val count = wrappedPlayer.mediaItemCount
-        val key = if (count == 0) null else Triple(count, wrappedPlayer.getMediaItemAt(0).mediaId, wrappedPlayer.getMediaItemAt(count - 1).mediaId)
-        if (key != timelineKey) {
-            timelineKey = key
-            timeline = SpeechTimeline.of(
-                (0 until count).map { i ->
-                    val uri = wrappedPlayer.getMediaItemAt(i).localConfiguration?.uri?.toString()
-                    uri?.let(SpeechRequest::fromUri)?.text.orEmpty()
-                }
-            )
-        }
-        return timeline
-    }
-
-    private val active get() = wrappedPlayer.mediaItemCount > 0
-
-    override fun getDuration(): Long = if (active) timeline().durationMs else super.getDuration()
-    override fun getContentDuration(): Long = duration
-
-    override fun getCurrentPosition(): Long =
-        if (active) timeline().position(wrappedPlayer.currentMediaItemIndex, wrappedPlayer.currentPosition)
-        else super.getCurrentPosition()
-    override fun getContentPosition(): Long = currentPosition
-
-    // What is buffered beyond this paragraph is not on this clock; say the position, so
-    // no bar draws a buffered stretch behind the playhead.
-    override fun getBufferedPosition(): Long = if (active) currentPosition else super.getBufferedPosition()
-    override fun getContentBufferedPosition(): Long = bufferedPosition
-    override fun getTotalBufferedDuration(): Long = if (active) 0 else super.getTotalBufferedDuration()
-
-    // A paragraph still being spoken cannot seek inside itself, but the chapter can:
-    // every seek lands on a paragraph's start.
-    override fun isCurrentMediaItemSeekable(): Boolean = active || super.isCurrentMediaItemSeekable()
-
-    override fun getAvailableCommands(): Player.Commands {
-        val base = super.getAvailableCommands()
-        return if (active) base.buildUpon().add(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM).build() else base
-    }
-
-    override fun isCommandAvailable(command: Int): Boolean =
-        (active && command == Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM) || super.isCommandAvailable(command)
-
-    override fun seekTo(positionMs: Long) {
-        if (!active) return super.seekTo(positionMs)
-        wrappedPlayer.seekTo(timeline().chunkAt(positionMs), 0L)
-    }
-
+private class ParagraphSkips(player: Player) : ForwardingPlayer(player) {
     override fun seekToPrevious() {
-        if (!active) return super.seekToPrevious()
+        if (wrappedPlayer.mediaItemCount == 0) return
         wrappedPlayer.seekTo((wrappedPlayer.currentMediaItemIndex - 1).coerceAtLeast(0), 0L)
     }
 
     override fun seekToNext() {
-        if (active && wrappedPlayer.hasNextMediaItem()) wrappedPlayer.seekToNextMediaItem()
+        if (wrappedPlayer.hasNextMediaItem()) wrappedPlayer.seekToNextMediaItem()
     }
 }
 
