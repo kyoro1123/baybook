@@ -29,3 +29,6 @@ captures/
 
 # Test books for the import pipeline: copyrighted, never committed.
 /books/
+
+# Python bytecode from tools/
+__pycache__/

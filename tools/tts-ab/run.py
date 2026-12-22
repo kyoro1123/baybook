@@ -26,6 +26,12 @@ Setup (Windows; any machine with a C++ toolchain works the same way):
   4. Chunks: BookReportTest writes app/build/reports/books/<book>.spoken.txt, one chunk
      per line exactly as the app sends it to the model.
 
+The other scripts here share this setup (common.py):
+  laci.py     the LACI alignment guard on and off, chunk by chunk
+  pauses.py   the pause between two sentences, with and without the edit model's markers
+  silence.py  lead, tail and between-chunk silence, also for the phone's speech cache
+  measure.py  sums up this script's output
+
 usage: run.py <voice-tag> <language> <chunks.txt> <first> <count> <variant>...
   e.g. run.py zh_male_1 cmn "<book>.spoken.txt" 7 12 A_embed_unknown B_embed_cond
 """
@@ -35,10 +41,11 @@ from pathlib import Path
 import numpy as np
 import soundfile as sf
 
+from common import ASSETS, COND, EDIT, PTQ, units
+
 WORK = Path(os.environ.get("TTS_AB_WORK", "."))
 M = WORK / "models"
 OUT = WORK / "out"
-ASSETS = Path(__file__).resolve().parents[2] / "app" / "src" / "main" / "assets" / "voices"
 
 VOICES = {
     # tag: (embedding .npy, reference codes .npy)
@@ -48,22 +55,12 @@ VOICES = {
     "en_savannah": (ASSETS / "en_savannah.npy", M / "voices" / "Savannah_en-American_F_1.codes.npy"),
 }
 
-# What the app sends today: -19 LUFS and 18 kHz, rate unknown.
-COND = {"loudness": -19, "fmax": 18000}
-PTQ, EDIT = "http://127.0.0.1:19191", "http://127.0.0.1:19192"
 VARIANTS = {
     "A_embed_unknown": dict(server=PTQ, mode="embedding", cond=None),
     "B_embed_cond": dict(server=PTQ, mode="embedding", cond=COND),
     "C_ref_cond": dict(server=PTQ, mode="reference", cond=COND),
     "D_ref_cond_start": dict(server=EDIT, mode="reference", cond=COND, start=True),
 }
-
-
-def units(text: str) -> int:
-    # The app's measure: a CJK character is one unit, a Latin word four.
-    cjk = sum(1 for c in text if "\u3400" <= c <= "\u9fff")
-    words = len([w for w in "".join(" " if "\u3400" <= c <= "\u9fff" else c for c in text).split() if any(ch.isalnum() for ch in w)])
-    return cjk + 4 * words
 
 
 def synth(variant: str, voice: str, lang: str, text: str, seed: int, wav: Path) -> float:
