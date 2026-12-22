@@ -87,6 +87,7 @@ import app.baybook.ui.design.GlassTopBar
 import app.baybook.ui.design.ListRow
 import app.baybook.ui.design.LocalHazeState
 import app.baybook.ui.design.MOTION_MS
+import app.baybook.ui.design.PANEL_MOTION_MS
 import app.baybook.ui.design.PanelInset
 import app.baybook.ui.design.RowDivider
 import app.baybook.ui.design.Section
@@ -215,8 +216,8 @@ fun ReaderContent(
                 state.translation?.let { shown = it }
                 AnimatedVisibility(
                     visible = state.translation != null,
-                    enter = fadeIn(tween(MOTION_MS)) + expandVertically(tween(MOTION_MS), expandFrom = Alignment.Top),
-                    exit = fadeOut(tween(MOTION_MS)) + shrinkVertically(tween(MOTION_MS), shrinkTowards = Alignment.Top),
+                    enter = fadeIn(tween(PANEL_MOTION_MS)) + expandVertically(tween(PANEL_MOTION_MS), expandFrom = Alignment.Top),
+                    exit = fadeOut(tween(PANEL_MOTION_MS)) + shrinkVertically(tween(PANEL_MOTION_MS), shrinkTowards = Alignment.Top),
                 ) {
                     shown?.let { TranslationCard(it, proseStyle(state.language.translateTo)) }
                 }
@@ -340,8 +341,8 @@ private fun PlayerBar(
             Spacer(Modifier.height(2.dp))
             AnimatedVisibility(
                 visible = state.needsVoice,
-                enter = fadeIn(tween(MOTION_MS)) + expandVertically(tween(MOTION_MS)),
-                exit = fadeOut(tween(MOTION_MS)) + shrinkVertically(tween(MOTION_MS)),
+                enter = fadeIn(tween(PANEL_MOTION_MS)) + expandVertically(tween(PANEL_MOTION_MS)),
+                exit = fadeOut(tween(PANEL_MOTION_MS)) + shrinkVertically(tween(PANEL_MOTION_MS)),
                 modifier = Modifier.align(Alignment.CenterHorizontally),
             ) {
                 Row(
@@ -681,6 +682,7 @@ private fun PlaybackSheet(
     val sleep by viewModel.sleep.collectAsStateWithLifecycle()
 
     GlassSheet(onDismiss = onDismiss, title = stringResource(R.string.listen)) {
+        val sheet = this  // the columns below hide its close() from their lambdas
         Column(Modifier.verticalScroll(rememberScrollState())) {
             Section(header = stringResource(R.string.speed), bare = true) {
                 SegmentedControl(
@@ -701,7 +703,7 @@ private fun PlaybackSheet(
                         trailing = { ChosenTick(sleep == option) },
                         onClick = {
                             viewModel.setSleepTimer(option)
-                            onDismiss()
+                            sheet.close()
                         },
                     )
                 }

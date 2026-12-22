@@ -111,7 +111,7 @@ fun GlassTopBar(
 ) {
     val presence by animateFloatAsState(
         targetValue = if (quiet) 0f else 1f,
-        animationSpec = tween(if (quiet) MOTION_MS * 3 else MOTION_MS),
+        animationSpec = tween(AMBIENT_MOTION_MS),
         label = "bar",
     )
     Box(
@@ -313,8 +313,9 @@ private fun BarContent(
             // the shorter pill.
             AnimatedVisibility(
                 visible = !(subtitle.isNullOrEmpty() && subtitleEnd.isNullOrEmpty()) && !quiet,
-                enter = fadeIn(tween(MOTION_MS)) + expandVertically(tween(MOTION_MS)),
-                exit = fadeOut(tween(MOTION_MS * 2)) + shrinkVertically(tween(MOTION_MS * 2)),
+                // In step with the bar's own dimming.
+                enter = fadeIn(tween(AMBIENT_MOTION_MS)) + expandVertically(tween(AMBIENT_MOTION_MS)),
+                exit = fadeOut(tween(AMBIENT_MOTION_MS)) + shrinkVertically(tween(AMBIENT_MOTION_MS)),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (!subtitle.isNullOrEmpty()) {

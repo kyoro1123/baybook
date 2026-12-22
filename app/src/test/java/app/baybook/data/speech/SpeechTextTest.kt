@@ -14,6 +14,9 @@ class SpeechTextTest {
     fun `a request survives the trip through its uri`() {
         val request = SpeechRequest("他说：“A&B = 100%?” 然后走了。", Speaker.ZH_FEMALE_1, Language.ZH)
         assertEquals(request, SpeechRequest.fromUri(request.toUri()))
+        val opening = request.copy(opensParagraph = true)
+        assertEquals(opening, SpeechRequest.fromUri(opening.toUri()))
+        assertNotEquals(request.key, opening.key)
     }
 
     @Test

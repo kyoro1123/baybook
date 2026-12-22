@@ -114,7 +114,12 @@ class ChapterPlayback private constructor(
     fun load(chapter: Chapter, voice: VoiceSpec, from: Int, play: Boolean, metadata: MediaMetadata) {
         retried = false
         val items = (0 until chapter.grouping.chunkCount).map { index ->
-            val request = SpeechRequest(cleanForTts(chapter.grouping.chunkText(index)), voice.speaker, voice.language)
+            // A chunk's text keeps the line break after its last paragraph, so a chunk
+            // opens a paragraph when the one before it ended with one (or it is the first).
+            val opens = index == 0 || chapter.grouping.chunkText(index - 1).endsWith('\n')
+            val request = SpeechRequest(
+                cleanForTts(chapter.grouping.chunkText(index)), voice.speaker, voice.language, opens,
+            )
             MediaItem.Builder()
                 .setMediaId("${chapter.id}#$index")
                 .setUri(request.toUri())

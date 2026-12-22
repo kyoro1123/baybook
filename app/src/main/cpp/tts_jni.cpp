@@ -157,9 +157,10 @@ std::string spoken(const Engine & engine, const std::string & text, const std::s
     return result;
 }
 
-// Hands decoded audio to Kotlin: drops the silence-prefill samples (decoded only as
-// context), applies the codec's headroom gain and the runtime's soft limiter, as the
-// server's output stage does.
+// Hands decoded audio to Kotlin: drops the first `skip` samples, applies the codec's
+// headroom gain and the runtime's soft limiter, as the server's output stage does.
+// The silence-prefill frames are dropped only for a passage that joins straight onto the
+// one before; otherwise they are the pause the passage opens with (Lead in NativeTts.kt).
 struct Output {
     JNIEnv *  env;
     jobject   sink;
@@ -379,7 +380,7 @@ Java_app_baybook_data_speech_NativeTts_init(JNIEnv * env, jobject, jstring backb
 extern "C" JNIEXPORT jint JNICALL
 Java_app_baybook_data_speech_NativeTts_synthesize(
     JNIEnv * env, jobject, jlong handle, jstring text, jstring voice, jstring language, jlong seed, jint max_frames,
-    jobject sink) {
+    jint lead_frames, jobject sink) {
     auto * engine = reinterpret_cast<Engine *>(handle);
     if (engine == nullptr) return STATUS_FAILED;
     engine->cancelled.store(false);
@@ -396,6 +397,10 @@ Java_app_baybook_data_speech_NativeTts_synthesize(
     zonos3_prompt_options options;
     options.speaker_embedding = speaker.data();
     options.condition_buckets = condition_buckets(model);
+    // A lead is the model's own silence prefill, longer or shorter (at most the runtime's
+    // limit) and kept in the sound; none is the default prefill, decoded only as context.
+    const bool lead = lead_frames > 0;
+    if (lead) options.silence_prefill_frames = std::min<int>(lead_frames, zonos3_generation().silence_prefill_max_frames);
     zonos3_prompt prompt;
     std::string err;
     if (!zonos3_build_prompt(model, spoken(*engine, utf8(env, text), utf8(env, language)), options, prompt, &err)) {
@@ -415,11 +420,11 @@ Java_app_baybook_data_speech_NativeTts_synthesize(
     const int prefill = prompt.prefill_frames;
     jclass cls = env->GetObjectClass(sink);
     Output out{env, sink, env->GetMethodID(cls, "onPcm", "([SI)Z"),
-               static_cast<int64_t>(prefill) * zac_samples_per_frame(zac), zac_output_gain(zac, -1.0)};
+               lead ? 0 : static_cast<int64_t>(prefill) * zac_samples_per_frame(zac), zac_output_gain(zac, -1.0)};
     env->DeleteLocalRef(cls);
 
     Speech speech{model, zac, out, ncb};
-    // The stream starts with the silence-prefill rows, decoded only as context.
+    // The stream starts with the silence-prefill rows.
     const std::vector<int32_t> silence = zonos3_prefill_codes(model, prompt);
     for (int r = 0; r < prefill; ++r) speech.add(silence.data() + static_cast<size_t>(r) * ncb);
 

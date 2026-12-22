@@ -85,7 +85,7 @@ fun ChapterSheet(
                 ChapterRowItem(
                     row = row,
                     current = row.id == currentId,
-                    onClick = { onOpen(row.id); onDismiss() },
+                    onClick = { onOpen(row.id); close() },
                 )
             }
         }

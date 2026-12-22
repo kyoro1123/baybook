@@ -48,23 +48,24 @@ fun BookSheet(
     onDismiss: () -> Unit,
 ) {
     var confirmDelete by remember { mutableStateOf(false) }
-    if (confirmDelete) {
-        GlassAlert(
-            title = stringResource(R.string.delete_book_title),
-            message = stringResource(R.string.delete_book_message, bookTitle(book.title)),
-            onDismiss = { confirmDelete = false },
-            actions = listOf(
-                AlertAction(stringResource(R.string.cancel), AlertRole.Cancel) { confirmDelete = false },
-                AlertAction(stringResource(R.string.delete), AlertRole.Destructive) {
-                    confirmDelete = false
-                    onDelete()
-                    onDismiss()
-                },
-            ),
-        )
-    }
     GlassSheet(onDismiss = onDismiss) {
         BookDetails(book, onLanguage, onDelete = { confirmDelete = true })
+        // Inside the sheet so deleting can slide the sheet away, not cut it off.
+        if (confirmDelete) {
+            GlassAlert(
+                title = stringResource(R.string.delete_book_title),
+                message = stringResource(R.string.delete_book_message, bookTitle(book.title)),
+                onDismiss = { confirmDelete = false },
+                actions = listOf(
+                    AlertAction(stringResource(R.string.cancel), AlertRole.Cancel) { confirmDelete = false },
+                    AlertAction(stringResource(R.string.delete), AlertRole.Destructive) {
+                        confirmDelete = false
+                        onDelete()
+                        close()
+                    },
+                ),
+            )
+        }
     }
 }
 

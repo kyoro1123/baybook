@@ -6,6 +6,23 @@ fun interface PcmSink {
 }
 
 /**
+ * The quiet a passage opens with, in the model's 15 Hz frames: the silence the model is
+ * given to start from (its "silence prefill"), kept in the sound. The model itself ends a
+ * passage with barely 0.3 s of quiet and starts the next after about 0.25 s, while it
+ * pauses 0.5-0.7 s between sentences inside one (measured 2026-12). Narration leaves a
+ * paragraph break longer than a sentence break, about a second (Adobe's default pause,
+ * Google Play Books' 0.5-2 s range), so a passage that opens a paragraph starts with ten
+ * frames, and one that continues a paragraph with the model's default three, which
+ * brings the break to a sentence's length. NONE: the default three, dropped, as the
+ * official server does, for a piece joined onto the one before it.
+ */
+enum class Lead(val frames: Int) {
+    NONE(0),
+    SENTENCE(3),
+    PARAGRAPH(10),
+}
+
+/**
  * ZONOS3-Mini through Zyphra's own runtime (app/src/main/cpp/tts_jni.cpp). One handle is
  * one loaded model; it speaks one passage at a time.
  */
@@ -24,7 +41,8 @@ internal object NativeTts {
     /**
      * Blocks until the passage is spoken, cancelled or failed. [voice] is a speaker
      * embedding file (.npy), [language] "zh" or "en" (how digits and symbols are read
-     * out), [maxFrames] the cap in the model's 15 Hz frames.
+     * out), [maxFrames] the cap in the model's 15 Hz frames, [leadFrames] the silence
+     * the passage opens with ([Lead]).
      */
     external fun synthesize(
         handle: Long,
@@ -33,6 +51,7 @@ internal object NativeTts {
         language: String,
         seed: Long,
         maxFrames: Int,
+        leadFrames: Int,
         sink: PcmSink,
     ): Int
 

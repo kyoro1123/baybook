@@ -113,14 +113,20 @@ class SpeechSynthesizer @Inject constructor(
         }
         try {
             var complete = true
-            for (piece in speechPieces(request.text)) {
+            for ((i, piece) in speechPieces(request.text).withIndex()) {
                 // A cancel only reaches a piece in the engine; between pieces, look.
                 if (lock.withLock { stream.readers == 0 }) {
                     complete = false
                     break
                 }
                 val done = gate.speaking {
-                    engine.synthesize(piece, request.speaker, request.language, request.seed) { pcm, n ->
+                    // Only the chunk's first piece opens with a pause; the rest join on.
+                    val lead = when {
+                        i > 0 -> Lead.NONE
+                        request.opensParagraph -> Lead.PARAGRAPH
+                        else -> Lead.SENTENCE
+                    }
+                    engine.synthesize(piece, request.speaker, request.language, request.seed, lead) { pcm, n ->
                         stream.append(pcm, n)
                         true
                     }

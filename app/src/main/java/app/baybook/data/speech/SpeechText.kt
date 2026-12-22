@@ -18,11 +18,13 @@ data class SpeechRequest(
     val text: String,
     val speaker: Speaker,
     val language: Language,
+    /** The chunk starts a paragraph of the book, so it opens with a paragraph's pause. */
+    val opensParagraph: Boolean = false,
 ) {
     /** SHA-1 of everything that decides the audio, including the engine version. */
     val key: String by lazy {
         val digest = MessageDigest.getInstance("SHA-1")
-            .digest("$ENGINE_VERSION|${speaker.id}|${language.code}|$text".toByteArray())
+            .digest("$ENGINE_VERSION|${speaker.id}|${language.code}|${if (opensParagraph) "p" else ""}|$text".toByteArray())
         digest.joinToString("") { "%02x".format(it) }
     }
 
@@ -34,7 +36,8 @@ data class SpeechRequest(
     val seed: Long get() = key.take(12).toLong(16)
 
     fun toUri(): String =
-        "$SCHEME://s?v=${speaker.id}&l=${language.code}&t=${URLEncoder.encode(text, "UTF-8")}"
+        "$SCHEME://s?v=${speaker.id}&l=${language.code}${if (opensParagraph) "&p=1" else ""}" +
+            "&t=${URLEncoder.encode(text, "UTF-8")}"
 
     companion object {
         const val SCHEME = "speech"
@@ -43,7 +46,7 @@ data class SpeechRequest(
          * Bumped whenever the model files or synthesis settings change, which retires the
          * cache. Never reset: a number used before would serve that engine's old audio.
          */
-        const val ENGINE_VERSION = 7
+        const val ENGINE_VERSION = 9
 
         fun fromUri(uri: String): SpeechRequest? {
             if (!uri.startsWith("$SCHEME://")) return null
@@ -55,7 +58,7 @@ data class SpeechRequest(
             val language = Language.entries.firstOrNull { it.code == params["l"] } ?: return null
             val speaker = Speaker.entries.firstOrNull { it.id == params["v"] } ?: return null
             val text = params["t"] ?: return null
-            return SpeechRequest(text, speaker, language)
+            return SpeechRequest(text, speaker, language, opensParagraph = params["p"] == "1")
         }
     }
 }

@@ -159,7 +159,7 @@ fun LibraryContent(
             // The bar and the search field fade into each other rather than swapping.
             AnimatedContent(
                 targetState = query != null,
-                transitionSpec = { fadeIn(tween(MOTION_MS)) togetherWith fadeOut(tween(MOTION_MS * 3 / 4)) },
+                transitionSpec = { fadeIn(tween(MOTION_MS)) togetherWith fadeOut(tween(MOTION_MS)) },
                 label = "search",
             ) { searching ->
                 if (searching) {

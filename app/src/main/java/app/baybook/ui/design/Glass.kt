@@ -152,10 +152,22 @@ private const val PRESSED_ALPHA = 0.45f
 private const val PRESS_FADE_MS = 180
 
 /**
- * Every state change in the app — a glyph swapping, a card growing, a tick moving: about
- * 200 ms, easing out, no springs. Slower variants are multiples of it.
+ * How long things take, easing out, no springs. Within the 100-500 ms that NN/g gives for
+ * interface motion, shorter for small things and longer for things that travel. A pair of
+ * opposite moves (open and close, show and hide) always takes the same time both ways.
+ *
+ * MOTION_MS: what changes in place — a fade, a glyph swapping, a tick, a colour.
  */
 const val MOTION_MS = 200
+
+/**
+ * What grows, shrinks or slides in: the translation card, a row unfolding, a toast. The
+ * same 300 ms Material's bottom sheet takes to rise and to fall, so every panel moves alike.
+ */
+const val PANEL_MOTION_MS = 300
+
+/** What comes and goes on its own, unasked: the reader's bar dimming while you read. */
+const val AMBIENT_MOTION_MS = 400
 
 /**
  * A screen: black ground, content that the glass can see, and bars over it.

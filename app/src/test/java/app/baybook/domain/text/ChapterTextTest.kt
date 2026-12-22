@@ -103,6 +103,18 @@ class ChapterTextTest {
         }
     }
 
+    @Test
+    fun `a chunk that ends a paragraph keeps the break, one inside a paragraph does not`() {
+        // The voice gives a chunk that opens a paragraph a paragraph's pause (ChapterPlayback).
+        val text = text("一。二。三。四。", "五。六。")
+        val grouping = text.group(2)
+        val ends = (0 until grouping.chunkCount).map { grouping.chunkText(it).endsWith('\n') }
+        val last = grouping.chunkOf(3)
+        assertTrue(ends[last])
+        assertTrue((0 until last).none { ends[it] })
+        assertTrue(!ends[grouping.chunkCount - 1])
+    }
+
     // ── Grouping ──────────────────────────────────────────────────────────────
 
     @Test

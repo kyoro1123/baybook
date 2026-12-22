@@ -5,6 +5,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -37,6 +38,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import app.baybook.ui.theme.Palette
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 // ── Sheets ────────────────────────────────────────────────────────────────────
 
@@ -63,15 +67,21 @@ import kotlinx.coroutines.delay
 fun GlassSheet(
     onDismiss: () -> Unit,
     title: String? = null,
-    content: @Composable ColumnScope.() -> Unit,
+    content: @Composable SheetScope.() -> Unit,
 ) {
+    val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val scope = rememberCoroutineScope()
+    val dismiss by rememberUpdatedState(onDismiss)
+    val close = remember(state, scope) {
+        { scope.launch { state.hide() }.invokeOnCompletion { dismiss() }; Unit }
+    }
     // Material's sheet is only the mechanism here — the scrim, the drag, the slide. Its
     // own surface is left invisible and the panel is drawn inside it: a modifier on the
     // sheet lands on its full-screen container, so an inset or outline put there would
     // frame the whole screen rather than the sheet.
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        sheetState = state,
         containerColor = Color.Transparent,
         contentColor = Palette.Label,
         scrimColor = Color(0x8C000000),
@@ -110,9 +120,19 @@ fun GlassSheet(
                     modifier = Modifier.padding(horizontal = 20.dp).padding(top = 4.dp, bottom = 10.dp),
                 )
             }
-            Column(Modifier.padding(bottom = 8.dp), content = content)
+            Column(Modifier.padding(bottom = 8.dp)) { SheetScope(this, close).content() }
         }
     }
+}
+
+/**
+ * A [GlassSheet]'s content: a column that can also put the sheet away. A choice made in
+ * the sheet closes it with [close], which slides it down the way it rose (Material's
+ * 300 ms both ways); calling the dismiss callback directly would take the sheet away in
+ * one frame.
+ */
+class SheetScope internal constructor(column: ColumnScope, private val hide: () -> Unit) : ColumnScope by column {
+    fun close() = hide()
 }
 
 /**
@@ -261,8 +281,8 @@ fun BoxScope.FeedbackOverlay(
 
     AnimatedVisibility(
         visible = feedback != null,
-        enter = fadeIn(tween(MOTION_MS)) + slideInVertically(tween(MOTION_MS)) { it / 3 },
-        exit = fadeOut(tween(MOTION_MS)),
+        enter = fadeIn(tween(PANEL_MOTION_MS)) + slideInVertically(tween(PANEL_MOTION_MS)) { it / 3 },
+        exit = fadeOut(tween(PANEL_MOTION_MS)) + slideOutVertically(tween(PANEL_MOTION_MS)) { it / 3 },
         modifier = modifier
             .align(Alignment.BottomCenter)
             .then(if (bottomBar > 0.dp) Modifier.padding(bottom = bottomBar) else Modifier.navigationBarsPadding())

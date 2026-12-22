@@ -211,7 +211,7 @@ private fun ModelRow(
             AnimatedContent(
                 targetState = state,
                 contentKey = { it::class },
-                transitionSpec = { fadeIn(tween(MOTION_MS)) togetherWith fadeOut(tween(MOTION_MS * 3 / 4)) },
+                transitionSpec = { fadeIn(tween(MOTION_MS)) togetherWith fadeOut(tween(MOTION_MS)) },
                 contentAlignment = Alignment.CenterEnd,
                 label = "pack",
             ) { shown ->
