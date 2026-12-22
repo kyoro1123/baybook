@@ -33,7 +33,7 @@ Drop in an EPUB, MOBI, AZW3 or TXT file and hit play. Tables of contents, footno
 
 - The paragraph being read lights up, and the page glides along with the voice.
 - Touch the text and the voice waits for you. Let go and it picks up right where you stopped.
-- Keeps going with the screen off. Play/pause from your lock screen, notification shade or headphones, with the book's cover on show.
+- Keeps going with the screen off. Play, pause or skip a paragraph from your lock screen, notification shade or headphones, with the book's cover on show.
 
 ### Natural voices
 
@@ -42,6 +42,8 @@ Drop in an EPUB, MOBI, AZW3 or TXT file and hit play. Tables of contents, footno
 - Four Mandarin voices and four English ones, British and American.
 - Each book keeps its own narrator, and you can preview a voice before you pick it.
 - Speed it up to 2× without raising the pitch, or set a sleep timer that stops at the end of the chapter.
+- Paced like a narrator: about a second between paragraphs, half a second between sentences.
+- If the voice skips a phrase or gets stuck repeating one, Baybook catches it and reads that bit again.
 
 ### Translate the paragraph you're on
 
@@ -56,6 +58,7 @@ Drop in an EPUB, MOBI, AZW3 or TXT file and hit play. Tables of contents, footno
 - A quiet, smoky-glass dark theme. Warm grey text on near-black, so it doesn't glare at 1 a.m.
 - English books are set in Literata, a typeface designed for long reads on screens.
 - Text follows the book's own paragraphs.
+- Find a book on your shelf by title or author.
 
 ## Privacy
 
