@@ -85,10 +85,10 @@
     <string name="sleep_timer">Sleep timer</string>
     <string name="sleep_off">Off</string>
     <plurals name="sleep_minutes">
-        <item quantity="one">%d minute</item>
-        <item quantity="other">%d minutes</item>
+        <item quantity="one">%d min</item>
+        <item quantity="other">%d min</item>
     </plurals>
-    <string name="sleep_chapter">End of chapter</string>
+    <string name="sleep_chapter">Chapter</string>
 
     <!-- Voices -->
     <string name="voices">Voice</string>

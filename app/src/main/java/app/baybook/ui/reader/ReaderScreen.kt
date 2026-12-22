@@ -682,7 +682,6 @@ private fun PlaybackSheet(
     val sleep by viewModel.sleep.collectAsStateWithLifecycle()
 
     GlassSheet(onDismiss = onDismiss, title = stringResource(R.string.listen)) {
-        val sheet = this  // the columns below hide its close() from their lambdas
         Column(Modifier.verticalScroll(rememberScrollState())) {
             Section(header = stringResource(R.string.speed), bare = true) {
                 SegmentedControl(
@@ -695,18 +694,15 @@ private fun PlaybackSheet(
 
             VoiceSection(voices)
 
-            Section(header = stringResource(R.string.sleep_timer), modifier = Modifier.padding(bottom = 28.dp)) {
-                SleepOption.entries.forEachIndexed { index, option ->
-                    if (index > 0) RowDivider()
-                    ListRow(
-                        title = option.label(),
-                        trailing = { ChosenTick(sleep == option) },
-                        onClick = {
-                            viewModel.setSleepTimer(option)
-                            sheet.close()
-                        },
-                    )
-                }
+            // One row of segments, like speed: as a list of five rows the sheet grew taller
+            // than the screen, leaving nothing above it to tap or pull down.
+            Section(header = stringResource(R.string.sleep_timer), bare = true, modifier = Modifier.padding(bottom = 20.dp)) {
+                val options = SleepOption.entries
+                SegmentedControl(
+                    options = options.map { it.label() },
+                    selected = options.indexOf(sleep),
+                    onSelect = { viewModel.setSleepTimer(options[it]) },
+                )
             }
         }
     }

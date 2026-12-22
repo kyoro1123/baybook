@@ -46,6 +46,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -90,8 +92,12 @@ fun GlassSheet(
         contentWindowInsets = { WindowInsets(0) },
         dragHandle = null,
     ) {
+        // Never the whole screen: a strip of the page always shows above the sheet, to tap
+        // or to pull the sheet down by. Taller content scrolls inside it.
+        val tallest = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() } * SHEET_MAX_FRACTION
         Column(
             Modifier
+                .heightIn(max = tallest)
                 // A tall sheet stops short of the status bar: the clock, signal and battery
                 // stay visible, and the panel keeps the same margin at the top as below.
                 .statusBarsPadding()
@@ -326,6 +332,9 @@ fun <T : Any> rememberLastNonNull(value: T?): T? {
 private class LastValue<T : Any> {
     var value: T? = null
 }
+
+/** How much of the screen a sheet may take at most. */
+private const val SHEET_MAX_FRACTION = 0.85f
 
 /** Long enough to read a sentence, short enough not to become part of the furniture. */
 private const val DWELL_MS = 2800L

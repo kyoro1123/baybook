@@ -85,9 +85,9 @@
     <string name="sleep_timer">定时停止</string>
     <string name="sleep_off">关闭</string>
     <plurals name="sleep_minutes">
-        <item quantity="other">%d 分钟</item>
+        <item quantity="other">%d 分</item>
     </plurals>
-    <string name="sleep_chapter">本章结束</string>
+    <string name="sleep_chapter">本章</string>
 
     <!-- Voices -->
     <string name="voices">音色</string>
