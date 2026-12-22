@@ -1,6 +1,5 @@
 package app.baybook.ui.reader
 
-import android.view.HapticFeedbackConstants
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
@@ -95,6 +94,9 @@ import app.baybook.ui.design.SegmentedControl
 import app.baybook.ui.design.Stepper
 import app.baybook.ui.design.panel
 import app.baybook.ui.design.pressable
+import app.baybook.ui.design.rememberHaptics
+import app.baybook.ui.design.Haptic
+import app.baybook.ui.design.perform
 import app.baybook.ui.design.rememberLastNonNull
 import app.baybook.ui.theme.Palette
 import app.baybook.ui.theme.proseStyle
@@ -315,7 +317,7 @@ private fun PlayerBar(
     val view = LocalView.current
     // A detent for each paragraph the bar passes, the same click the wheel makes.
     LaunchedEffect(state.chunk) {
-        if (state.reader.scrubbing) view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+        if (state.reader.scrubbing) view.perform(Haptic.Tick)
     }
     Box(
         Modifier
@@ -423,6 +425,7 @@ private fun SheetButton(
  */
 @Composable
 private fun TranslateToggle(on: Boolean, onClick: () -> Unit) {
+    val haptic = rememberHaptics()
     val name = stringResource(R.string.translation)
     val status = stringResource(if (on) R.string.translation_shown else R.string.translation_hidden)
     // The ring fills and empties rather than switching in a frame; the outline stays
@@ -436,7 +439,10 @@ private fun TranslateToggle(on: Boolean, onClick: () -> Unit) {
             .clip(CircleShape)
             .background(fill)
             .border(1.dp, edge, CircleShape)
-            .pressable(label = stringResource(if (on) R.string.hide_translation else R.string.show_translation), onClick = onClick)
+            .pressable(label = stringResource(if (on) R.string.hide_translation else R.string.show_translation)) {
+                haptic(if (on) Haptic.ToggleOff else Haptic.ToggleOn)
+                onClick()
+            }
             .semantics {
                 contentDescription = name
                 stateDescription = status

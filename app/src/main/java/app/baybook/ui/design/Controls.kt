@@ -67,6 +67,7 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
@@ -472,6 +473,7 @@ fun SegmentedControl(
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val haptic = rememberHaptics()
     BoxWithConstraints(
         modifier
             .fillMaxWidth()
@@ -504,7 +506,10 @@ fun SegmentedControl(
                         .weight(1f)
                         .fillMaxHeight()
                         .clip(CircleShape)
-                        .pressable(role = Role.Tab) { onSelect(index) }
+                        .pressable(role = Role.Tab) {
+                            if (index != selected) haptic(Haptic.Tick)
+                            onSelect(index)
+                        }
                         .semantics { this.selected = index == selected },
                     contentAlignment = Alignment.Center,
                 ) {
@@ -544,14 +549,29 @@ fun Stepper(
     }
 }
 
+/**
+ * One half of the stepper. At the end of the range it still answers a press, with the
+ * "cannot" feedback, so the limit is felt without looking; it only reads as disabled.
+ */
 @Composable
 private fun StepHalf(icon: ImageVector, label: String, enabled: Boolean, onClick: () -> Unit) {
+    val haptic = rememberHaptics()
     Box(
         Modifier
             .width(46.dp)
             .fillMaxHeight()
-            .pressable(enabled = enabled, label = label, onClick = onClick)
-            .semantics { contentDescription = label },
+            .pressable(label = label) {
+                if (enabled) {
+                    haptic(Haptic.Tick)
+                    onClick()
+                } else {
+                    haptic(Haptic.Reject)
+                }
+            }
+            .semantics {
+                contentDescription = label
+                if (!enabled) disabled()
+            },
         contentAlignment = Alignment.Center,
     ) {
         Icon(

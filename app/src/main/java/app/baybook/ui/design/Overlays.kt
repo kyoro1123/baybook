@@ -277,9 +277,12 @@ fun BoxScope.FeedbackOverlay(
     // Cleared the moment it is dismissed, but the fade-out still needs words to fade.
     val shown = rememberLastNonNull(feedback)
     val dismiss by rememberUpdatedState(onDismiss)
+    val haptic = rememberHaptics()
     // Keyed on the message so a second one arriving during the first restarts the clock.
     LaunchedEffect(feedback?.message) {
         if (feedback != null) {
+            // Felt as well as seen: something the reader asked for went wrong.
+            if (feedback.tone == FeedbackTone.Alarm) haptic(Haptic.Reject)
             delay(DWELL_MS)
             dismiss()
         }

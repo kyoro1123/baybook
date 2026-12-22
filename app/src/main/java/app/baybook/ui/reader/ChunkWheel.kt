@@ -1,7 +1,6 @@
 package app.baybook.ui.reader
 
 import android.os.Build
-import android.view.HapticFeedbackConstants
 import androidx.compose.animation.core.EaseInOutCubic
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -50,6 +49,8 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.baybook.R
+import app.baybook.ui.design.Haptic
+import app.baybook.ui.design.perform
 import app.baybook.ui.theme.Palette
 import kotlin.math.abs
 
@@ -140,7 +141,7 @@ fun ChunkWheel(
         snapshotFlow { centre }.collect { index ->
             if (!dragging) return@collect
             onScrolledTo(index)
-            view.performHapticFeedback(TICK)
+            view.perform(Haptic.Tick)
         }
     }
 
@@ -334,12 +335,3 @@ private val EdgeMask = Brush.verticalGradient(
     0.95f to Color.Black,
     1.00f to Color.Transparent,
 )
-
-/**
- * SEGMENT_TICK is the picker detent, but it only exists from Android 14. The check used
- * to read Q, which handed Android 10–13 a constant they do not know — and the wheel
- * turned without a single click on those phones. CLOCK_TICK is the detent they have.
- */
-private val TICK: Int
-    get() = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
-        HapticFeedbackConstants.SEGMENT_TICK else HapticFeedbackConstants.CLOCK_TICK
