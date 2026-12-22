@@ -2,9 +2,15 @@
 // passage at a time as a stream of 16-bit PCM chunks, cancel from any thread.
 //
 // The path follows the runtime's own server: normalize the text (digits, dates, money
-// into words, zyphra-textnorm), build the prompt with the speaker
-// embedding, generate code rows, and decode them with the codec's streaming decoder as
-// they become complete, so sound starts long before the passage is finished.
+// into words, zyphra-textnorm), build the prompt with the speaker embedding, generate
+// code rows under LACI, and decode them with the codec's streaming decoder as they become
+// final, so sound starts long before the passage is finished.
+//
+// LACI (the server's `laci: true`, src/server/scheduler.cpp) watches the model's reading
+// position while it speaks. A skipped phrase, a stall, a passage ended early, or speech
+// running on past the text is rolled back to where it went wrong and spoken again with
+// another seed; once the text is read, the take ends a second later. Left alone, the model
+// does all four now and then, most of all with a speaker embedding, which is how we speak.
 //
 // Everything about scheduling, caching and retries lives in Kotlin; this file only
 // translates between the two worlds.
@@ -14,15 +20,22 @@
 
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
 
 #include "ggml-cpu.h"
+#include "laci-heads-en.h"
+#include "laci-heads-zh.h"
 #include "npy.h"
 #include "zac.h"
+#include "zonos3-laci.h"
+#include "zonos3-sampler.h"
 #include "zonos3.h"
 #include "zyphra_textnorm.h"
 
@@ -69,8 +82,24 @@ struct Engine {
     zac_model         zac;
     bool              zac_loaded = false;
     zyphra_textnorm * textnorm = nullptr;
+    // By the book's language; empty when the heads could not be read (then speech runs unguarded).
+    std::optional<zonos3_laci::LaciHeads> heads_zh, heads_en;
     std::atomic<bool> cancelled{false};
+
+    const zonos3_laci::LaciHeads * heads(const std::string & language) const {
+        const auto & h = language == "zh" ? heads_zh : heads_en;
+        return h ? &*h : nullptr;
+    }
 };
+
+std::optional<zonos3_laci::LaciHeads> parse_heads(const unsigned char * json, size_t len, const char * name) {
+    try {
+        return zonos3_laci::LaciHeads::parse(std::string(reinterpret_cast<const char *>(json), len), name);
+    } catch (const std::exception & e) {
+        LOGW("LACI heads %s: %s", name, e.what());
+        return std::nullopt;
+    }
+}
 
 void destroy(Engine * engine) {
     if (engine->textnorm) zyphra_textnorm_delete(engine->textnorm);
@@ -164,6 +193,158 @@ struct Output {
     }
 };
 
+// Code rows in, sound out: rows arrive once they are final, and every frame whose last
+// (most delayed) codebook is in goes to the codec, a short window first so sound starts
+// quickly, then doubling up to about a second, where the codec is efficient.
+struct Speech {
+    const zonos3_model & model;
+    const zac_model &    zac;
+    Output &             out;
+    int                  ncb;
+    std::vector<int32_t> rows;  // [n, ncb]; row r holds codebook c of frame r - c
+    zac_stream           stream;
+    std::vector<float>   pcm;
+    int                  eos = -1;  // first frame past the speech, once any codebook says stop
+    int                  window = FIRST_WINDOW;
+    bool                 failed = false;
+
+    void add(const int32_t * row) {
+        const int r = static_cast<int>(rows.size()) / ncb;
+        rows.insert(rows.end(), row, row + ncb);
+        for (int c = 0; c < ncb; ++c)
+            if (row[c] == static_cast<int32_t>(model.hp.eoa_id)) eos = eos < 0 ? r - c : std::min(eos, r - c);
+    }
+
+    // Decodes the complete frames below `limit` (-1: no limit) once a window's worth is in.
+    void decode(int limit) {
+        const int height = static_cast<int>(rows.size()) / ncb;
+        int complete = height - (ncb - 1);
+        if (eos >= 0) complete = std::min(complete, eos);
+        if (limit >= 0) complete = std::min(complete, limit);
+        if (failed || complete - stream.n_done < window) return;
+        pcm.clear();
+        if (!zac_stream_decode(zac, stream, rows.data(), height, complete, pcm)) {
+            failed = true;
+            return;
+        }
+        out.emit(pcm);
+        window = std::min(window * 2, MAX_WINDOW);
+    }
+
+    // The rest of the speech up to frame `end` (-1: wherever the rows stop), then the
+    // codec's held-back tail.
+    bool finish(int end) {
+        const int height = static_cast<int>(rows.size()) / ncb;
+        if (end < 0) end = eos >= 0 ? eos : height;
+        const int last = std::min(end, height - ncb + 1);
+        pcm.clear();
+        if (failed || (last > stream.n_done && !zac_stream_decode(zac, stream, rows.data(), height, last, pcm)) ||
+            !zac_stream_flush(zac, stream, pcm)) {
+            return false;
+        }
+        out.emit(pcm);
+        return true;
+    }
+};
+
+// One passage through one decode slot, as the server's scheduler runs a request with a
+// batch of one: sample a row, show LACI the reading position, step. On a failure, LACI
+// hands back where to resume; the slot is re-filled with the prompt plus the rows kept,
+// and a fresh sampler (the retry's seed, the kept rows as its repetition history) goes on.
+struct Take {
+    const zonos3_model &              model;
+    const zonos3_prompt &             prompt;
+    zonos3_sampling                   sampling;
+    zonos3_batch_ctx                  bc;
+    zonos3_slot                       slot;
+    std::unique_ptr<zonos3_sampler>   sampler;
+    std::unique_ptr<zonos3_laci::LaciSession> laci;  // null: unguarded
+    zonos3_laci::ProbeControl         probe;
+    std::vector<float>                logits;
+    int                               max_frames = 0;
+    bool                              readout_ready = false;
+
+    Take(const zonos3_model & m, const zonos3_prompt & p, const zonos3_sampling & sp) : model(m), prompt(p), sampling(sp) {}
+    ~Take() { zonos3_batch_free(bc); }
+
+    void new_sampler(uint32_t seed) {
+        zonos3_sampling sp = sampling;
+        sp.seed = seed;
+        sampler = std::make_unique<zonos3_sampler>(sp, model.hp);
+    }
+
+    void set_windows(const std::optional<zonos3_laci::Windows> & mask) {
+        slot.probe.windows.clear();
+        if (mask) for (const auto & w : *mask) slot.probe.windows.push_back({w.head.layer, w.head.head, w.lo, w.hi});
+    }
+
+    bool start(const zonos3_laci::LaciHeads * heads, int frames) {
+        const int ncb = static_cast<int>(model.hp.n_codebooks), W = ncb + 1;
+        const int n0 = prompt.n_rows, P = prompt.prefill_frames;
+        zonos3_batch_features features;
+        int text_start = -1, text_len = 0;
+        if (heads && zonos3_locate_text_span(model, prompt.ids.data(), n0, text_start, text_len)) {
+            features.probe_max_text = text_len;
+            for (const auto & h : heads->heads) slot.probe.heads.push_back({h.layer, h.head});
+            slot.probe.text_start = text_start;
+            slot.probe.text_len = text_len;
+            probe.text_len = text_len;
+            zonos3_laci::SessionParams p;
+            p.heads = *heads;
+            for (int r = n0 - P; r < n0; ++r)
+                p.prefill_rows.emplace_back(prompt.ids.begin() + static_cast<size_t>(r) * W,
+                                            prompt.ids.begin() + static_cast<size_t>(r + 1) * W);
+            p.seed = static_cast<int64_t>(sampling.seed);
+            p.max_tokens = frames;
+            p.n_codebooks = ncb;
+            laci = std::make_unique<zonos3_laci::LaciSession>(std::move(p));
+        }
+        // Room for the prompt and every frame a take may make: a rollback re-fills the
+        // prompt plus the kept rows and has only the rest of the budget left.
+        if (!zonos3_batch_init(bc, model, 1, n0 + frames, {}, features)) return false;
+        slot.index = 0;
+        slot.active = true;
+        slot.n_past = n0;
+        slot.prefill = P;
+        if (laci) set_windows(laci->probe_mask());
+        max_frames = frames;
+        new_sampler(sampling.seed);
+        logits.assign(static_cast<size_t>(model.hp.audio_vocab) * ncb, 0.0f);
+        const std::vector<float> ids(prompt.ids.begin(), prompt.ids.end());
+        return zonos3_batch_slot_prefill(bc, 0, ids.data(), n0, prompt.cond, logits.data());
+    }
+
+    // scheduler.cpp laci_resume.
+    bool resume(const zonos3_laci::Continuation & c) {
+        const int ncb = static_cast<int>(model.hp.n_codebooks), W = ncb + 1;
+        const int base = prompt.n_rows - prompt.prefill_frames;
+        const auto & stream = laci->stream();
+        std::vector<float> ids(static_cast<size_t>(base + c.n_rows) * W);
+        std::copy_n(prompt.ids.begin(), static_cast<size_t>(base) * W, ids.begin());
+        for (int r = 0; r < c.n_rows; ++r)
+            for (int k = 0; k < W; ++k) ids[static_cast<size_t>(base + r) * W + k] = static_cast<float>(stream[r][k]);
+        zonos3_conditioning cond = prompt.cond;
+        if (c.condition_values) cond.buckets.assign(c.condition_values->begin(), c.condition_values->end());
+        slot.done = false;
+        slot.step = 0;
+        slot.eos_frame = -1;
+        slot.countdown = -1;
+        slot.n_past = base + c.n_rows;
+        slot.prefill = c.n_rows;
+        slot.next_ids.clear();
+        set_windows(laci->probe_mask());
+        probe.mask.reset();
+        probe.stop = false;
+        readout_ready = false;
+        max_frames = c.max_tokens;
+        new_sampler(static_cast<uint32_t>(static_cast<uint64_t>(c.seed.value_or(sampling.seed)) & 0xFFFFFFFFu));
+        for (int r = prompt.prefill_frames; r < c.n_rows; ++r)
+            sampler->accept(std::vector<int>(stream[r].begin(), stream[r].begin() + ncb));
+        sampler->generated = 0;
+        return zonos3_batch_slot_prefill(bc, 0, ids.data(), slot.n_past, cond, logits.data());
+    }
+};
+
 }  // namespace
 
 extern "C" JNIEXPORT jlong JNICALL
@@ -185,6 +366,8 @@ Java_app_baybook_data_speech_NativeTts_init(JNIEnv * env, jobject, jstring backb
     // Without it numbers are read as the model guesses; speech still works.
     engine->textnorm = zyphra_textnorm_new(nullptr, 0);
     if (engine->textnorm == nullptr) LOGW("text normalizer unavailable");
+    engine->heads_zh = parse_heads(laci_heads_zh_json, laci_heads_zh_json_len, "zh");
+    engine->heads_en = parse_heads(laci_heads_en_json, laci_heads_en_json_len, "en");
     // Both default to ggml's four threads. The codec is most of the work (measured on the
     // phone: 3.3 s with four threads, 2.75 s with six, for 9.6 s of speech).
     set_threads(engine->model.backend, threads);
@@ -224,68 +407,121 @@ Java_app_baybook_data_speech_NativeTts_synthesize(
     if (frames <= 0) return STATUS_FAILED;
 
     zonos3_sampling sampling;
-    // Same seed, same audio: a cancelled load is retried from the byte it stopped at.
+    // Same seed, same audio: a cancelled load is retried from the byte it stopped at. A
+    // retry's seed is derived from it, so a retried take comes out the same too.
     sampling.seed = static_cast<uint32_t>(static_cast<uint64_t>(seed) & 0xffffffffull);
 
     const int ncb = static_cast<int>(model.hp.n_codebooks);
     const int prefill = prompt.prefill_frames;
-    // The stream starts with the silence-prefill rows; row r holds codebook c of frame r - c.
-    std::vector<int32_t> rows = zonos3_prefill_codes(model, prompt);
     jclass cls = env->GetObjectClass(sink);
     Output out{env, sink, env->GetMethodID(cls, "onPcm", "([SI)Z"),
                static_cast<int64_t>(prefill) * zac_samples_per_frame(zac), zac_output_gain(zac, -1.0)};
     env->DeleteLocalRef(cls);
 
-    zac_stream stream;
-    std::vector<float> pcm;
-    int eos = -1;  // first frame past the speech, in stream rows; known once any codebook says stop
-    int window = FIRST_WINDOW;
-    bool codec_failed = false;
+    Speech speech{model, zac, out, ncb};
+    // The stream starts with the silence-prefill rows, decoded only as context.
+    const std::vector<int32_t> silence = zonos3_prefill_codes(model, prompt);
+    for (int r = 0; r < prefill; ++r) speech.add(silence.data() + static_cast<size_t>(r) * ncb);
 
-    const zonos3_frame_cb on_frame = [&](int index, const int32_t * codes, int n) {
-        if (engine->cancelled.load(std::memory_order_relaxed) || out.stopped) return false;
-        rows.insert(rows.end(), codes, codes + n);
-        for (int c = 0; c < n; ++c) {
-            if (codes[c] == static_cast<int32_t>(model.hp.eoa_id)) {
-                const int at = prefill + index - c;
-                eos = eos < 0 ? at : std::min(eos, at);
-            }
-        }
-        const int height = static_cast<int>(rows.size()) / ncb;
-        int complete = height - (ncb - 1);
-        if (eos >= 0) complete = std::min(complete, eos);
-        if (complete - stream.n_done >= window) {
-            pcm.clear();
-            if (!zac_stream_decode(zac, stream, rows.data(), height, complete, pcm)) {
-                codec_failed = true;
-                return false;
-            }
-            out.emit(pcm);
-            window = std::min(window * 2, MAX_WINDOW);
-        }
-        return !out.stopped;
+    const auto started = std::chrono::steady_clock::now();
+    Take take(model, prompt, sampling);
+    if (!take.start(engine->heads(utf8(env, language)), frames)) {
+        LOGW("prefill failed");
+        return STATUS_FAILED;
+    }
+    zonos3_laci::LaciSession * laci = take.laci.get();
+    // Rows LACI has made final go to the codec; with LACI off, every row is final.
+    const auto add_final = [&](zonos3_laci::RowRange range) {
+        for (int r = range.begin; r < range.end; ++r) speech.add(laci->stream()[r].data());
+    };
+    const auto stop_row = [&]() -> int {
+        const auto * detector = laci ? laci->detector() : nullptr;
+        const auto row = detector ? detector->stop_row() : std::nullopt;
+        return row ? *row : -1;
     };
 
-    std::vector<int32_t> generated;
-    int eos_frame = -1;
-    const int made = zonos3_generate(model, prompt, frames, sampling, 1.0f, generated, eos_frame, true, nullptr, on_frame);
+    std::vector<int32_t> sampled;
+    int retries = 0;
+    for (;;) {
+        if (engine->cancelled.load(std::memory_order_relaxed) || out.stopped) return STATUS_CANCELLED;
+        zonos3_slot & slot = take.slot;
+        if (laci && take.readout_ready) {
+            take.readout_ready = false;
+            try {
+                laci->on_step(take.probe, slot.step, slot.readout.argmax, static_cast<double>(slot.readout.centroid));
+            } catch (const std::exception & e) {
+                LOGW("LACI: %s", e.what());
+                return STATUS_FAILED;
+            }
+            take.set_windows(take.probe.mask);
+        }
+        sampled.clear();
+        if (laci) take.sampler->stop_bias = static_cast<float>(laci->stop_boost());
+        zonos3_slot_sample(model, slot, *take.sampler, take.logits.data(), sampled, take.max_frames, {});
+        if (laci) {
+            std::optional<int> eos;  // in the attempt's own generated rows
+            if (slot.eos_frame >= 0) eos = std::max(0, slot.eos_frame - laci->attempt_start());
+            laci->append(slot.next_ids, eos);
+            if (take.probe.stop) slot.done = true;
+            if (!slot.done) add_final(laci->drain());
+        } else {
+            speech.add(sampled.data());
+        }
+        speech.decode(stop_row());
+        if (speech.failed) break;
+
+        if (slot.done) {
+            if (!laci) break;
+            std::optional<zonos3_laci::Continuation> again;
+            try {
+                again = laci->finish_attempt();
+            } catch (const std::exception & e) {
+                LOGW("LACI: %s", e.what());
+                return STATUS_FAILED;
+            }
+            if (!again) {
+                add_final(laci->drain(/*final=*/true));
+                break;
+            }
+            const auto & f = laci->failures().back();
+            LOGW("LACI: %s at row %d, again from row %d", f.kind.c_str(), f.detect_row, f.rollback_row);
+            ++retries;
+            if (!take.resume(*again)) {
+                LOGW("LACI: re-prefill failed");
+                return STATUS_FAILED;
+            }
+            add_final(laci->drain());
+            continue;  // the re-filled slot samples from its prefill logits first
+        }
+        if (!zonos3_batch_step(take.bc, {&slot})) {
+            LOGW("decode step failed");
+            return STATUS_FAILED;
+        }
+        std::copy_n(zonos3_batch_slot_logits(take.bc, 0), take.logits.size(), take.logits.begin());
+        take.readout_ready = slot.probe.enabled();
+    }
     if (engine->cancelled.load() || (out.stopped && !env->ExceptionCheck())) return STATUS_CANCELLED;
-    if (made < 0 || codec_failed || env->ExceptionCheck()) {
-        LOGW("synthesis failed (generated %d, codec %s)", made, codec_failed ? "failed" : "ok");
+    if (speech.failed || env->ExceptionCheck()) {
+        LOGW("synthesis failed (codec)");
         return STATUS_FAILED;
     }
 
-    // The rest of the speech, then the codec's held-back tail.
-    const int height = static_cast<int>(rows.size()) / ncb;
-    const int end_of_speech = eos_frame >= 0 ? eos_frame : eos;
-    const int last = std::min(end_of_speech >= 0 ? end_of_speech : height, height - ncb + 1);
-    pcm.clear();
-    if ((last > stream.n_done && !zac_stream_decode(zac, stream, rows.data(), height, last, pcm)) ||
-        !zac_stream_flush(zac, stream, pcm)) {
+    // Where the speech ends: LACI's end (the text read and a second more, or the model's
+    // own stop), else the model's stop.
+    int end = -1;
+    if (laci) {
+        const auto & e = laci->end();
+        if (e && e->second) end = *e->second;
+        const double took = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
+        LOGW("LACI: %s after %d retries, %.1f s of speech in %.1f s", e ? e->first.c_str() : "?", retries,
+             (end >= 0 ? end : static_cast<int>(speech.rows.size()) / ncb) / ZONOS3_FRAME_RATE, took);
+    } else if (take.slot.eos_frame >= 0) {
+        end = take.slot.eos_frame;
+    }
+    if (!speech.finish(end)) {
         LOGW("codec failed at the end");
         return STATUS_FAILED;
     }
-    out.emit(pcm);
     if (env->ExceptionCheck()) return STATUS_FAILED;
     return out.stopped ? STATUS_CANCELLED : STATUS_OK;
 }

@@ -140,6 +140,12 @@ add_dependencies(zyphra-textnorm zyphra-textnorm-build)
 
 # ── JNI ───────────────────────────────────────────────────────────────────────
 add_library(baybook_tts SHARED tts_jni.cpp)
+# LACI's alignment heads, fitted by Zyphra for ZONOS3-Mini, one set per language: which
+# attention heads follow the reading position. Compiled in like the registries above.
+set(ZONOS3_LACI_HEADS "${ZONOS3}/assets/laci_heads")
+zonos3_embed_json("${ZONOS3_LACI_HEADS}/zonos3_mini_heads_zh.json" laci_heads_zh_json laci-heads-zh.h)
+zonos3_embed_json("${ZONOS3_LACI_HEADS}/zonos3_mini_heads.json" laci_heads_en_json laci-heads-en.h)
+target_include_directories(baybook_tts PRIVATE "${ZONOS3_GENERATED}")
 target_link_libraries(baybook_tts PRIVATE zonos3-core zyphra-textnorm log dl)
 # Only the JNI entry points leave this library; ggml's own symbols stay inside, so the
 # translation library's (different) ggml can never be bound to them by accident.
