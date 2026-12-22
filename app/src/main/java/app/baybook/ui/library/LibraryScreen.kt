@@ -192,54 +192,87 @@ fun LibraryContent(
             )
         },
     ) { padding ->
-        val shelf = remember(books, query) { books?.matching(query.orEmpty()) }
-        when {
-            shelf == null -> Unit
-            shelf.isEmpty() && !books.isNullOrEmpty() -> NoMatch(query.orEmpty(), Modifier.padding(padding))
-            shelf.isEmpty() -> EmptyLibrary(
-                needsVoice = needsVoice,
-                onImport = onImport,
-                onSetup = onSettingsOpen,
-                modifier = Modifier.padding(padding),
-            )
-            else -> LazyVerticalGrid(
-                columns = GridCells.Adaptive(minSize = 150.dp),
-                contentPadding = PaddingValues(
-                    start = 20.dp, end = 20.dp,
-                    top = padding.calculateTopPadding(),
-                    bottom = padding.calculateBottomPadding() + 40.dp,
-                ),
-                horizontalArrangement = Arrangement.spacedBy(20.dp),
-                verticalArrangement = Arrangement.spacedBy(28.dp),
-                modifier = Modifier.fillMaxSize(),
-            ) {
-                // Searching, the field is the heading: a large title would push the
-                // results down under the keyboard.
-                if (query == null) {
-                    item(span = { GridItemSpan(maxLineSpan) }) {
-                        // The grid already insets its content; the title lines up with the covers.
-                        LargeTitle(stringResource(R.string.library), inset = 0.dp)
+        val view = remember(books, query) { ShelfView.of(books, query) }
+        // Shelf, "nothing matches" and the empty library cross-fade into one another. Each
+        // keeps drawing what it had while it fades, so the last books found fade out with
+        // the shelf instead of vanishing the moment the query stops matching them.
+        AnimatedContent(
+            targetState = view,
+            contentKey = { it.kind },
+            transitionSpec = { fadeIn(tween(MOTION_MS)) togetherWith fadeOut(tween(MOTION_MS)) },
+            label = "shelf",
+        ) { shown ->
+            val shelf = shown.books
+            when (shown.kind) {
+                ShelfKind.Loading -> Box(Modifier.fillMaxSize())
+                ShelfKind.NoMatch -> NoMatch(shown.query, Modifier.padding(padding))
+                ShelfKind.Empty -> EmptyLibrary(
+                    needsVoice = needsVoice,
+                    onImport = onImport,
+                    onSetup = onSettingsOpen,
+                    modifier = Modifier.padding(padding),
+                )
+                ShelfKind.Books -> LazyVerticalGrid(
+                    columns = GridCells.Adaptive(minSize = 150.dp),
+                    contentPadding = PaddingValues(
+                        start = 20.dp, end = 20.dp,
+                        top = padding.calculateTopPadding(),
+                        bottom = padding.calculateBottomPadding() + 40.dp,
+                    ),
+                    horizontalArrangement = Arrangement.spacedBy(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(28.dp),
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                    // Searching, the field is the heading: a large title would push the
+                    // results down under the keyboard. Keyed and animated like the books, so
+                    // opening the search fades the title out and the covers slide up after it.
+                    if (query == null) {
+                        item(key = "title", span = { GridItemSpan(maxLineSpan) }) {
+                            // The grid already insets its content; the title lines up with the covers.
+                            LargeTitle(stringResource(R.string.library), Modifier.animateItem(), inset = 0.dp)
+                        }
+                    } else {
+                        item(key = "gap", span = { GridItemSpan(maxLineSpan) }) {
+                            Spacer(Modifier.animateItem().height(4.dp))
+                        }
                     }
-                } else {
-                    item(span = { GridItemSpan(maxLineSpan) }) { Spacer(Modifier.height(4.dp)) }
-                }
-                if (needsVoice && query == null) {
-                    item(span = { GridItemSpan(maxLineSpan) }) {
-                        VoiceSetupRow(onSettingsOpen)
+                    if (needsVoice && query == null) {
+                        item(key = "voice", span = { GridItemSpan(maxLineSpan) }) {
+                            VoiceSetupRow(onSettingsOpen, Modifier.animateItem())
+                        }
                     }
-                }
-                items(shelf, key = { it.id }) { book ->
-                    // Narrowing the shelf, books fade out and the rest slide into the gaps;
-                    // an imported book fades in rather than appearing.
-                    BookTile(
-                        modifier = Modifier.animateItem(),
-                        book = book,
-                        progress = progress[book.id] ?: 0f,
-                        onOpen = { onBookOpen(book.id) },
-                        onDetails = { onBookDetails(book.id) },
-                    )
+                    items(shelf, key = { it.id }) { book ->
+                        // Narrowing the shelf, books fade out and the rest slide into the gaps;
+                        // an imported book fades in rather than appearing.
+                        BookTile(
+                            modifier = Modifier.animateItem(),
+                            book = book,
+                            progress = progress[book.id] ?: 0f,
+                            onOpen = { onBookOpen(book.id) },
+                            onDetails = { onBookDetails(book.id) },
+                        )
+                    }
                 }
             }
+        }
+    }
+}
+
+/** What the shelf area shows; [ShelfView.kind] decides when it cross-fades. */
+private enum class ShelfKind { Loading, Books, NoMatch, Empty }
+
+private data class ShelfView(val kind: ShelfKind, val books: List<Book>, val query: String) {
+    companion object {
+        fun of(books: List<Book>?, query: String?): ShelfView {
+            val q = query.orEmpty()
+            val found = books?.matching(q).orEmpty()
+            val kind = when {
+                books == null -> ShelfKind.Loading
+                found.isNotEmpty() -> ShelfKind.Books
+                books.isNotEmpty() -> ShelfKind.NoMatch
+                else -> ShelfKind.Empty
+            }
+            return ShelfView(kind, found, q)
         }
     }
 }

@@ -82,9 +82,24 @@ class SpeechTextTest {
     }
 
     @Test
-    fun `cleaning drops what only the eye reads`() {
-        assertEquals("他说你好。", cleanForTts("他说：“你好。”".replace("：", "")))
+    fun `punctuation reaches the voice as the book has it`() {
+        // Dashes, ellipses, quotes and brackets are where the model pauses or changes voice.
+        assertEquals("他说——我不去……", cleanForTts("他说——我不去……"))
+        assertEquals("他说：“你好。”（笑）", cleanForTts("他说：“你好。”（笑）"))
+        assertEquals("真的吗？？？", cleanForTts("真的吗？？？"))
+        assertEquals("\"Well—\" she said.", cleanForTts("\"Well—\" she said."))
+    }
+
+    @Test
+    fun `layout spaces go next to Chinese, word spaces stay`() {
+        assertEquals("押花。——大概", cleanForTts("押花。 ——大概"))
+        assertEquals("他说……好", cleanForTts("他说 …… 好"))
+        assertEquals("“Yes,” she said. “No.”", cleanForTts("“Yes,” she said. “No.”"))
+        assertEquals("a — b", cleanForTts("a — b"))
+    }
+
+    @Test
+    fun `a link is not words`() {
         assertEquals("见网站。", cleanForTts("见 https://example.com/x?y=1 网站。"))
-        assertEquals("真的吗？", cleanForTts("真的吗？？？"))
     }
 }

@@ -238,8 +238,12 @@ fun GlassSearchBar(
                     }
                 },
             )
-            if (query.isNotEmpty()) {
-                GlassIconButton(Icons.Rounded.Close, stringResource(R.string.clear), { onQuery("") }, size = 40.dp, tint = Palette.SecondaryLabel, iconSize = 18.dp)
+            // The clear button fades in with the first letter and out with the last.
+            AnimatedVisibility(query.isNotEmpty(), enter = fadeIn(tween(MOTION_MS)), exit = fadeOut(tween(MOTION_MS))) {
+                GlassIconButton(
+                    Icons.Rounded.Close, stringResource(R.string.clear), { onQuery("") },
+                    size = 40.dp, tint = Palette.SecondaryLabel, iconSize = 18.dp,
+                )
             }
         }
         Box(

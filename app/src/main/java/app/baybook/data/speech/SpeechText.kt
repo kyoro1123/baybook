@@ -61,18 +61,26 @@ data class SpeechRequest(
 }
 
 /**
- * Sanitise text before it reaches the voice.
- *
- * Kept: 。，！？；：、… drive pausing and rhythm; · appears in transliterated names
- * (哈利·波特); Latin letters and digits are untouched. Dropped: what only the eye reads —
- * links, brackets and quotation marks, emphasis marks, runs of repeated punctuation.
+ * The text as the voice gets it: the book's own words and punctuation, untouched where
+ * the model can make sense of them. Dashes, ellipses, quotation marks and brackets are
+ * how a book marks a pause, a trailing-off or a voice changing, and the model was
+ * trained on text that has them; deleting them ran "他说——我不去" together as
+ * "他说我不去". So the pauses are the model's to judge, and only three things change:
+ * a link goes (it is not words), a paragraph that ends without punctuation gets a full
+ * stop, and layout spaces between Chinese characters go.
  */
 private val URL_RE = Regex("""https?://[\w\-._~:/?#\[\]@!${'$'}&'*+,;=%]+""")
 private val SPACES_RE = Regex("""\s+""")
 private val BARE_BREAK_RE = Regex("""([^\s\p{P}])[ \t]*\n""")
-private val CJK_GAP_RE = Regex("""(?<=[一-鿿぀-ヿ　-〿＀-￯])\s+(?=[一-鿿぀-ヿ　-〿＀-￯])""")
-private val VISUAL_RE = Regex("""["“”‘’「」『』《》〈〉〔〕【】（）()\[\]{}*_—－]""")
-private val REPEAT_RE = Regex("""([，。？！；：,.?!;:、])\1+""")
+/**
+ * A layout space with Chinese on at least one side and Chinese or a dash, ellipsis or
+ * curly quote (U+2010–U+206F) on the other: "押花。 ——大概". Between two Latin words, or
+ * a quote and a Latin word, the space is a word break and stays.
+ */
+private val CJK_GAP_RE = Regex(
+    """(?<=[一-鿿぀-ヿ　-〿＀-￯])\s+(?=[一-鿿぀-ヿ　-〿＀-￯\u2010-\u206F])""" +
+        """|(?<=[\u2010-\u206F])\s+(?=[一-鿿぀-ヿ　-〿＀-￯])"""
+)
 
 fun cleanForTts(text: String): String = text
     .replace(URL_RE, "")
@@ -85,8 +93,6 @@ fun cleanForTts(text: String): String = text
     .replace(SPACES_RE, " ")
     .trim()
     .replace(CJK_GAP_RE, "")
-    .replace(VISUAL_RE, "")
-    .replace(REPEAT_RE, "$1")
 
 /**
  * An overlong passage, cut where a reader would breathe, for the voice only.
