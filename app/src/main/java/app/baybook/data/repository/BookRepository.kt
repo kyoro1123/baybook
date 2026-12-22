@@ -129,11 +129,8 @@ class BookRepository @Inject constructor(
     private suspend fun reindex(book: BookEntity) {
         val file = File(sourcesDir(), book.id).takeIf { it.exists() } ?: return
         val clean = BookCleaner.clean(BookFiles.read(file, null))
-        val rows = writeChapters(book.id, clean)
-        chapterDao.deleteExcept(book.id, rows.map { it.id })
-        chapterDao.insertAll(rows)
+        bookDao.replaceChapters(book.id, writeChapters(book.id, clean), TextPipeline.VERSION)
         synchronized(cache) { cache.keys.removeIf { it.startsWith("${book.id}_") } }
-        bookDao.setTextVersion(book.id, TextPipeline.VERSION)
     }
 
     suspend fun setVoice(bookId: String, voiceId: String) =
@@ -162,11 +159,11 @@ class BookRepository @Inject constructor(
             lastOpenedAt = now,
             textVersion = TextPipeline.VERSION,
         )
-        bookDao.insert(book)
         // Counted here, once, rather than asked for later: the chapter list needs every
-        // chapter's length at the same moment.
+        // chapter's length at the same moment. The files go first, so a row never points
+        // at a chapter that is not on disk yet.
         val rows = writeChapters(bookId, clean)
-        chapterDao.insertAll(rows)
+        bookDao.insertWithChapters(book, rows)
         return book.toDomain(rows)
     }
 
@@ -188,7 +185,14 @@ class BookRepository @Inject constructor(
     }
 
     private fun guessLanguage(clean: BookCleaner.CleanBook): Language {
-        val sample = clean.chapters.asSequence().flatMap { it.paragraphs }.joinToString("").take(LANGUAGE_SAMPLE)
+        // Stops at the sample's length: joining the whole book first would copy every
+        // paragraph of it to look at the first few pages.
+        val sample = buildString {
+            for (paragraph in clean.chapters.asSequence().flatMap { it.paragraphs }) {
+                append(paragraph, 0, minOf(paragraph.length, LANGUAGE_SAMPLE - length))
+                if (length >= LANGUAGE_SAMPLE) break
+            }
+        }
         val cjk = sample.count { it.code in 0x4E00..0x9FFF }
         val latin = sample.count { it in 'a'..'z' || it in 'A'..'Z' }
         return if (cjk * CJK_WEIGHT >= latin) Language.ZH else Language.EN

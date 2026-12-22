@@ -95,6 +95,7 @@ import app.baybook.ui.design.SegmentedControl
 import app.baybook.ui.design.Stepper
 import app.baybook.ui.design.panel
 import app.baybook.ui.design.pressable
+import app.baybook.ui.design.rememberLastNonNull
 import app.baybook.ui.theme.Palette
 import app.baybook.ui.theme.proseStyle
 import app.baybook.ui.voice.VoicePickerViewModel
@@ -212,8 +213,7 @@ fun ReaderContent(
                 // The upper half is the part of the page the eye has finished with.
                 // The card is cleared the moment it is put away, but the fade-out still
                 // needs something to fade: keep drawing the last translation until it is gone.
-                var shown by remember { mutableStateOf(state.translation) }
-                state.translation?.let { shown = it }
+                val shown = rememberLastNonNull(state.translation)
                 AnimatedVisibility(
                     visible = state.translation != null,
                     enter = fadeIn(tween(PANEL_MOTION_MS)) + expandVertically(tween(PANEL_MOTION_MS), expandFrom = Alignment.Top),

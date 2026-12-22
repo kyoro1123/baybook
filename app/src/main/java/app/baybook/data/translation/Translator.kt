@@ -53,10 +53,10 @@ internal object NativeMt {
  * Never at the same time as speech. Both engines keep their worker threads spinning on
  * the big cores, and run side by side each slows the other several times over (measured:
  * a paragraph in 74 s instead of 8, the voice at a fifth of real time). So a translation
- * takes the whole CPU for its few seconds and speech steps aside between sentences.
+ * takes the whole CPU for its few seconds and speech steps aside between pieces ([InferenceGate]).
  *
- * A paragraph asked for twice while it is being made — worked on ahead, then reached by
- * the voice — is made once: the second asker joins the work in progress.
+ * A paragraph asked for twice while it is being made — the card put away and opened again
+ * on the same paragraph — is made once: the second asker joins the work in progress.
  */
 @Singleton
 class Translator @Inject constructor(
@@ -108,9 +108,8 @@ class Translator @Inject constructor(
     private fun release(work: Work) = synchronized(inFlight) {
         work.waiters--
         if (work.waiters > 0 || work.result.isCompleted) return@synchronized
-        // Nobody wants it any more — but the reader who let go of the next paragraph
-        // usually asks for it again a moment later, when the voice arrives. Stop only
-        // if that does not happen.
+        // Nobody wants it any more — but a card put away by mistake is usually opened
+        // again a moment later. Stop only if that does not happen.
         scope.launch {
             delay(ABANDON_GRACE_MS)
             synchronized(inFlight) {

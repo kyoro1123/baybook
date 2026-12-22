@@ -269,13 +269,13 @@ fun BoxScope.FeedbackOverlay(
 ) {
     val bottomBar = padding.calculateBottomPadding()
     // Cleared the moment it is dismissed, but the fade-out still needs words to fade.
-    var shown by remember { mutableStateOf(feedback) }
-    if (feedback != null) shown = feedback
+    val shown = rememberLastNonNull(feedback)
+    val dismiss by rememberUpdatedState(onDismiss)
     // Keyed on the message so a second one arriving during the first restarts the clock.
     LaunchedEffect(feedback?.message) {
         if (feedback != null) {
             delay(DWELL_MS)
-            onDismiss()
+            dismiss()
         }
     }
 
@@ -309,6 +309,22 @@ fun BoxScope.FeedbackOverlay(
             )
         }
     }
+}
+
+/**
+ * The last non-null [value]: what a panel keeps drawing while it fades out after its
+ * content has already been cleared. A plain holder rather than snapshot state, because
+ * writing state during composition asks for a second composition pass every time.
+ */
+@Composable
+fun <T : Any> rememberLastNonNull(value: T?): T? {
+    val last = remember { LastValue<T>() }
+    if (value != null) last.value = value
+    return last.value
+}
+
+private class LastValue<T : Any> {
+    var value: T? = null
 }
 
 /** Long enough to read a sentence, short enough not to become part of the furniture. */

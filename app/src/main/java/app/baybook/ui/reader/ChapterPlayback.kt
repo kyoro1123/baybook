@@ -113,13 +113,12 @@ class ChapterPlayback private constructor(
     /** The whole chapter, positioned at chunk [from]. Starts sounding only if [play] is true. */
     fun load(chapter: Chapter, voice: VoiceSpec, from: Int, play: Boolean, metadata: MediaMetadata) {
         retried = false
-        val items = (0 until chapter.grouping.chunkCount).map { index ->
+        val texts = List(chapter.grouping.chunkCount, chapter.grouping::chunkText)
+        val items = texts.mapIndexed { index, text ->
             // A chunk's text keeps the line break after its last paragraph, so a chunk
             // opens a paragraph when the one before it ended with one (or it is the first).
-            val opens = index == 0 || chapter.grouping.chunkText(index - 1).endsWith('\n')
-            val request = SpeechRequest(
-                cleanForTts(chapter.grouping.chunkText(index)), voice.speaker, voice.language, opens,
-            )
+            val opens = index == 0 || texts[index - 1].endsWith('\n')
+            val request = SpeechRequest(cleanForTts(text), voice.speaker, voice.language, opens)
             MediaItem.Builder()
                 .setMediaId("${chapter.id}#$index")
                 .setUri(request.toUri())
