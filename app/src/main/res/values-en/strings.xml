@@ -122,10 +122,10 @@
     <string name="model_ready">Ready</string>
     <string name="model_failed">The download didn\'t finish. You can try again.</string>
     <string name="storage">Storage</string>
-    <string name="storage_footer">Sentences you\'ve heard stay on the phone, so replaying and previews don\'t wait. Above 2 GB, the least recently heard are removed.</string>
+    <string name="storage_footer">Paragraphs you\'ve heard stay on the phone, so replaying and previews don\'t wait. Above 2 GB, the least recently heard are removed.</string>
     <string name="speech_cache">Speech cache</string>
     <string name="clear_cache_title">Clear the speech cache?</string>
-    <string name="clear_cache_message">Sentences you\'ve heard will be deleted and made again when needed. Reading progress isn\'t affected.</string>
+    <string name="clear_cache_message">Paragraphs you\'ve heard will be deleted and made again when needed. Reading progress isn\'t affected.</string>
     <string name="about">About</string>
     <string name="version">Version</string>
 </resources>

@@ -125,10 +125,10 @@
     <string name="model_ready">已就绪</string>
     <string name="model_failed">下载没有完成，可以再试一次</string>
     <string name="storage">存储</string>
-    <string name="storage_footer">听过的句子会留在手机上，重听和试听不用再等。超过 2 GB 时自动删除最久没听的。</string>
+    <string name="storage_footer">听过的段落会留在手机上，重听和试听不用再等。超过 2 GB 时自动删除最久没听的。</string>
     <string name="speech_cache">朗读缓存</string>
     <string name="clear_cache_title">清除朗读缓存？</string>
-    <string name="clear_cache_message">听过的句子会被删除，再听时重新生成。阅读进度不受影响。</string>
+    <string name="clear_cache_message">听过的段落会被删除，再听时重新生成。阅读进度不受影响。</string>
     <string name="about">关于</string>
     <string name="version">版本</string>
 </resources>
