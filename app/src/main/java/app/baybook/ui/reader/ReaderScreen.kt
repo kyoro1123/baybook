@@ -464,6 +464,7 @@ private enum class PlayGlyph { Play, Pause, Busy }
 @Composable
 private fun PlayButton(playing: Boolean, busy: Boolean, enabled: Boolean, onClick: () -> Unit) {
     val label = stringResource(if (playing) R.string.pause else R.string.play)
+    val haptic = rememberHaptics()
     Box(
         Modifier
             .size(60.dp)
@@ -472,8 +473,11 @@ private fun PlayButton(playing: Boolean, busy: Boolean, enabled: Boolean, onClic
             .pressable(
                 enabled = enabled,
                 label = label,
-                onClick = onClick,
-            )
+            ) {
+                // The same pair as the translate button: both are switched on and off by hand.
+                haptic(if (playing) Haptic.ToggleOff else Haptic.ToggleOn)
+                onClick()
+            }
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {

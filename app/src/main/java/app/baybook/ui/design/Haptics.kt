@@ -24,7 +24,7 @@ enum class Haptic(private val current: Int, private val before34: Int) {
     /** One step through a row of choices: a paragraph on the wheel or bar, a segment, a font size. */
     Tick(HapticFeedbackConstants.SEGMENT_TICK, HapticFeedbackConstants.CLOCK_TICK),
 
-    /** Something switched on and off by hand: the translation. */
+    /** Something switched on and off by hand: playing, and the translation. */
     ToggleOn(HapticFeedbackConstants.TOGGLE_ON, HapticFeedbackConstants.CONTEXT_CLICK),
     ToggleOff(HapticFeedbackConstants.TOGGLE_OFF, HapticFeedbackConstants.CONTEXT_CLICK),
 
