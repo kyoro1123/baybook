@@ -119,6 +119,12 @@ class VoicePickerViewModel @Inject constructor(
                         if (state == Player.STATE_ENDED) _state.update { it.copy(previewing = null) }
                     }
 
+                    // Another sound took over, the book itself included: the sample is not
+                    // coming back, so its button must not go on offering to stop it.
+                    override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                        if (!playWhenReady) _state.update { it.copy(previewing = null) }
+                    }
+
                     override fun onPlayerError(error: PlaybackException) {
                         _state.update { it.copy(previewing = null) }
                     }

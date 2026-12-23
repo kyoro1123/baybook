@@ -51,6 +51,9 @@ class PlaybackService : MediaSessionService() {
                 /* handleAudioFocus = */ true,
             )
             .setHandleAudioBecomingNoisy(true)
+            // With the screen off the phone may doze whenever no sound is coming out, and
+            // between chapters none is until the model has made some.
+            .setWakeMode(C.WAKE_MODE_LOCAL)
             // Each chunk is a playlist item whose audio is made when the player
             // opens it. Reading ahead is therefore what drives synthesis ahead.
             .setMediaSourceFactory(speechMediaSourceFactory(synthesizer))

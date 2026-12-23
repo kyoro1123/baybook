@@ -22,8 +22,8 @@ import kotlin.coroutines.resume
 
 /** What the player has to say for itself. Everything else it does, it is told to do. */
 sealed interface PlaybackEvent {
-    /** The player moved on to this chunk by itself. */
-    data class Advanced(val chunk: Int) : PlaybackEvent
+    /** The player moved on to this chunk: by itself, or [skipped] there by a control. */
+    data class Advanced(val chunk: Int, val skipped: Boolean) : PlaybackEvent
 
     data object Ended : PlaybackEvent
 
@@ -55,7 +55,7 @@ class ChapterPlayback private constructor(
         override fun onMediaItemTransition(item: MediaItem?, reason: Int) {
             if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED) return
             retried = false
-            emit(PlaybackEvent.Advanced(player.currentMediaItemIndex))
+            emit(PlaybackEvent.Advanced(player.currentMediaItemIndex, skipped = reason != Player.MEDIA_ITEM_TRANSITION_REASON_AUTO))
         }
 
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {

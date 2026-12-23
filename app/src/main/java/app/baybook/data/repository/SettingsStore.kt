@@ -26,7 +26,8 @@ class SettingsStore @Inject constructor(
 
     /** Applied by the player, not the voice: one recording serves every speed. */
     val speechRate: Flow<Float> = dataStore.data.map { it[K.SPEECH_RATE_PERMILLE] ?: 1000 }
-        .map { it / 1000f }.distinctUntilChanged()
+        // 2× was offered once; a phone left on it gets the fastest there is now.
+        .map { (it / 1000f).coerceAtMost(1.5f) }.distinctUntilChanged()
 
     suspend fun setFontSize(size: Int) = put(K.FONT_SIZE, size)
     /** Stored in permille so the whole store needs one key type. */

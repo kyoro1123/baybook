@@ -185,7 +185,7 @@ class ReaderViewModel @Inject constructor(
                     // A different voice is a different playlist: reload in place, and keep
                     // listening if the reader was — trying voices is done by ear.
                     previous.voice != loaded.voice -> _uiState.value.chapter?.let {
-                        loadChapter(it.id, autoPlay = _uiState.value.reader.playing, at = _uiState.value.reader.sentence)
+                        loadChapter(it.id, autoPlay = _uiState.value.reader.listening, at = _uiState.value.reader.sentence)
                     }
                 }
             }
@@ -245,19 +245,26 @@ class ReaderViewModel @Inject constructor(
         send(if (_uiState.value.needsVoice) ReaderEvent.Jump(sentence) else ReaderEvent.Tap(sentence))
     }
 
-    /** Running out of chapter is not a reason to stop listening — unless asked to be. */
-    private fun advance() {
-        // Positions are kept at the start of a chunk, so without this a chapter heard to
-        // the end would be saved as its last chunk begun rather than finished.
-        _uiState.value.chapter?.let { saveProgress((it.text.sentenceCount - 1).coerceAtLeast(0)) }
-        if (_sleep.value == SleepOption.CHAPTER) {
-            _sleep.value = SleepOption.OFF
+    /**
+     * Running out of chapter is not a reason to stop listening — unless asked to be, and
+     * then the next chapter is opened all the same, silent: that is where to pick up.
+     */
+    private fun advance(play: Boolean) {
+        val chapter = _uiState.value.chapter ?: return
+        // One past the last sentence: finished, which being in the last paragraph is not.
+        saveProgress(chapter.text.sentenceCount)
+        val stop = _sleep.value == SleepOption.CHAPTER
+        if (stop) _sleep.value = SleepOption.OFF
+        // Pages with nothing to say — a cover, a divider — are not places to stop at.
+        val next = book?.chapters?.firstOrNull { it.index > chapter.index && it.sentenceCount > 0 }
+        if (next == null) {
+            // The end of the book. The player would still count itself as playing.
+            playback?.pause()
             return
         }
-        val chapter = _uiState.value.chapter ?: return
         // From the top: having just finished the previous chapter, a saved position left
         // over from browsing this one earlier would be a strange place to land.
-        moveChapter(chapter.index + 1, autoPlay = true, fromStart = true)
+        viewModelScope.launch { loadChapter(next.id, autoPlay = play && !stop, fromStart = true) }
     }
 
     /**
@@ -266,8 +273,8 @@ class ReaderViewModel @Inject constructor(
      * glancing at an earlier one and coming back loses nothing.
      */
     fun openChapter(chapterId: String) {
-        val playing = _uiState.value.reader.playing
-        viewModelScope.launch { loadChapter(chapterId, autoPlay = playing) }
+        val listening = _uiState.value.reader.listening
+        viewModelScope.launch { loadChapter(chapterId, autoPlay = listening) }
     }
 
     // ── Preferences reachable from the player ─────────────────────────────────
@@ -287,6 +294,7 @@ class ReaderViewModel @Inject constructor(
     fun setSleepTimer(option: SleepOption) {
         sleepJob?.cancel()
         _sleep.value = option
+        send(ReaderEvent.SleepChanged)
         val minutes = option.minutes ?: return
         sleepJob = viewModelScope.launch {
             delay(minutes * 60_000L)
@@ -312,7 +320,7 @@ class ReaderViewModel @Inject constructor(
      */
     private fun onPlayback(event: PlaybackEvent) = when (event) {
         is PlaybackEvent.Advanced ->
-            _uiState.value.chapter?.let { send(ReaderEvent.PlaybackAdvanced(it.grouping.firstSentenceOf(event.chunk))) }
+            _uiState.value.chapter?.let { send(ReaderEvent.PlaybackAdvanced(it.grouping.firstSentenceOf(event.chunk), event.skipped)) }
         PlaybackEvent.Ended -> send(ReaderEvent.ChapterEnded)
         // This screen's own play and pause arrive here too; the machine ignores the
         // ones it already agrees with.
@@ -342,7 +350,7 @@ class ReaderViewModel @Inject constructor(
         ReaderCommand.Pause -> player.pause()
         is ReaderCommand.SeekTo -> _uiState.value.chapter?.let { player.seekToChunk(it.grouping.chunkOf(command.sentence)) }
         is ReaderCommand.SaveProgress -> saveProgress(command.sentence)
-        ReaderCommand.NextChapter -> advance()
+        is ReaderCommand.NextChapter -> advance(command.play)
         ReaderCommand.ShowTranslation -> showTranslation()
         ReaderCommand.HideTranslation -> dismissTranslation()
     }
@@ -353,12 +361,6 @@ class ReaderViewModel @Inject constructor(
     }
 
     // ── Chapters ──────────────────────────────────────────────────────────────
-
-    private fun moveChapter(index: Int, autoPlay: Boolean, fromStart: Boolean = false) {
-        val chapters = book?.chapters ?: return
-        val target = chapters.getOrNull(index) ?: return
-        viewModelScope.launch { loadChapter(target.id, autoPlay, fromStart) }
-    }
 
     /** [at] overrides the chapter's saved place; [fromStart] starts it from the top. */
     private suspend fun loadChapter(
@@ -372,17 +374,17 @@ class ReaderViewModel @Inject constructor(
 
         runCatching { bookRepository.loadChapter(bookId, chapterId) }
             .onSuccess { chapter ->
-                val last = (chapter.text.sentenceCount - 1).coerceAtLeast(0)
+                val count = chapter.text.sentenceCount
                 val saved = at ?: if (fromStart) 0 else progress.positionIn(bookId, chapterId)
-                // A chapter heard to its last sentence is finished; opening it again
-                // means hearing it again, not landing on its final line.
-                val wanted = if (at == null && saved >= last) 0 else saved.coerceIn(0, last)
+                // A chapter heard to its end is finished; opening it again means hearing
+                // it again, not landing on its final line.
+                val wanted = if (saved >= count) 0 else saved
                 // The voice starts at the top of a chunk, so the place does too.
                 val start = chapter.grouping.firstSentenceOf(chapter.grouping.chunkOf(wanted))
 
                 // A spine entry with nothing speakable on it — a cover, a divider — has
                 // nothing to play; a voice that is not downloaded cannot play anything.
-                val blank = chapter.text.sentenceCount == 0
+                val blank = count == 0
                 val play = autoPlay && !blank && !_uiState.value.needsVoice
 
                 // Decided before the state is published, so the reader never shows a
@@ -390,13 +392,8 @@ class ReaderViewModel @Inject constructor(
                 send(ReaderEvent.ChapterLoaded(start, play))
                 _uiState.update { it.copy(chapter = chapter, isLoading = false) }
                 progress.markChapterOpened(bookId, chapterId)
-
-                if (blank) {
-                    // A blank page is not a place to stop listening.
-                    if (autoPlay) advance()
-                } else {
-                    prepare(chapter, chapter.grouping.chunkOf(start), play)
-                }
+                if (fromStart) saveProgress(start)
+                if (!blank) prepare(chapter, chapter.grouping.chunkOf(start), play)
             }
             .onFailure { e -> _uiState.update { it.copy(error = e.describe(), isLoading = false) } }
     }

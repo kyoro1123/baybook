@@ -31,6 +31,11 @@ class BookProgressTest {
     }
 
     @Test
+    fun `heard to its last sentence, a book is whole`() {
+        assertEquals(1f, book("c1", 10, 30).progressAt(30), 0f)
+    }
+
+    @Test
     fun `an unopened book, or one with nothing to read, is at the start`() {
         assertEquals(0f, book(null, 10, 10).progressAt(5), 0f)
         assertEquals(0f, book("c0", 0, 0).progressAt(5), 0f)

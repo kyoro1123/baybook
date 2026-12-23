@@ -129,25 +129,30 @@ class Translator @Inject constructor(
     ): String? = try {
         mutex.withLock {
             unload?.cancel()
-            val h = withContext(engine) { open() }
-            synchronized(inFlight) { work.running = h }
-            val maxTokens = (text.length * 3 + 64).coerceAtMost(1536)
-            val started = SystemClock.elapsedRealtime()
-            var result = gate.translating {
-                withContext(engine) { NativeMt.generate(h, message, maxTokens, text.hashCode()) }
-            }
-            if (plain != null && result != null && overruns(text, result, to)) {
-                Log.w(TAG, "translation ran past its paragraph; asking again without background")
-                result = gate.translating {
-                    withContext(engine) { NativeMt.generate(h, plain, maxTokens, text.hashCode()) }
+            try {
+                val h = withContext(engine) { open() }
+                synchronized(inFlight) { work.running = h }
+                val maxTokens = (text.length * 3 + 64).coerceAtMost(1536)
+                val started = SystemClock.elapsedRealtime()
+                var result = gate.translating {
+                    withContext(engine) { NativeMt.generate(h, message, maxTokens, text.hashCode()) }
                 }
-            }
-            synchronized(inFlight) { work.running = 0L }
-            Log.i(TAG, "translated ${text.length} chars in ${SystemClock.elapsedRealtime() - started} ms")
-            scheduleUnload()
-            result?.trim()?.takeIf { it.isNotEmpty() }?.also {
-                cacheDir.mkdirs()
-                cached.writeText(it)
+                if (plain != null && result != null && overruns(text, result, to)) {
+                    Log.w(TAG, "translation ran past its paragraph; asking again without background")
+                    result = gate.translating {
+                        withContext(engine) { NativeMt.generate(h, plain, maxTokens, text.hashCode()) }
+                    }
+                }
+                Log.i(TAG, "translated ${text.length} chars in ${SystemClock.elapsedRealtime() - started} ms")
+                result?.trim()?.takeIf { it.isNotEmpty() }?.also {
+                    cacheDir.mkdirs()
+                    cached.writeText(it)
+                }
+            } finally {
+                // Also when the card was put away half way: the model would otherwise stay
+                // in memory until the next translation, however long that is.
+                synchronized(inFlight) { work.running = 0L }
+                scheduleUnload()
             }
         }
     } finally {

@@ -46,6 +46,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -114,7 +115,12 @@ fun ReaderScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val fontSize by viewModel.fontSize.collectAsStateWithLifecycle()
     val chapters by viewModel.chapters.collectAsStateWithLifecycle()
+    val sleep by viewModel.sleep.collectAsStateWithLifecycle()
     var sheet by remember { mutableStateOf<Sheet?>(null) }
+
+    // Following along needs the page lit, and nobody touches it. With a sleep timer set the
+    // reader is on the way to bed, and the screen goes dark as it always does.
+    if (state.reader.playing && !state.reader.lastParagraph && sleep == SleepOption.OFF) KeepScreenOn()
 
     val feedback = state.error?.let { Feedback(stringResource(it), FeedbackTone.Alarm) }
 
@@ -159,6 +165,15 @@ fun ReaderScreen(
         onTouchUp = viewModel::onTouchUp,
         onDismissFeedback = viewModel::dismissError,
     )
+}
+
+@Composable
+private fun KeepScreenOn() {
+    val view = LocalView.current
+    DisposableEffect(view) {
+        view.keepScreenOn = true
+        onDispose { view.keepScreenOn = false }
+    }
 }
 
 /** The reading screen as a function of its state, so it can be rendered without a device. */
@@ -718,11 +733,8 @@ private fun PlaybackSheet(
     }
 }
 
-/**
- * Four, at the intervals a listener actually reaches for. Five segments on a phone are
- * each too narrow to hit.
- */
-private val RATES = listOf(0.75f, 1f, 1.5f, 2f)
+/** Slower for a foreign language, and the two faster steps a story can still be followed at. */
+private val RATES = listOf(0.75f, 1f, 1.25f, 1.5f)
 /** Long enough that a glance at the chapter name is never cut short. */
 private const val BAR_IDLE_MS = 4_000L
 private const val MIN_FONT = 13

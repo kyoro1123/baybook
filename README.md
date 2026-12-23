@@ -41,7 +41,7 @@ Drop in an EPUB, MOBI, AZW3 or TXT file and hit play. Tables of contents, footno
 
 - Four Mandarin voices and four English ones, British and American.
 - Each book keeps its own narrator, and you can preview a voice before you pick it.
-- Speed it up to 2× without raising the pitch, or set a sleep timer that stops at the end of the chapter.
+- Change the speed from 0.75× to 1.5× without changing the pitch, or set a sleep timer: it lets the paragraph finish, or stops at the end of the chapter.
 - Paced like a narrator: about a second between paragraphs, half a second between sentences.
 - If the voice skips a phrase or gets stuck repeating one, Baybook catches it and reads that bit again.
 

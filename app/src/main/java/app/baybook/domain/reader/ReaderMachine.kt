@@ -50,11 +50,16 @@ data class ReaderState(
     val resume: Boolean = false,
     /** A translation of the paragraph at [sentence] is on screen. */
     val translating: Boolean = false,
-)
+    /** The sleep timer has run out: the voice finishes the paragraph it is in, then stops. */
+    val lastParagraph: Boolean = false,
+) {
+    /** Reading aloud, or only holding its breath for a finger or a translation. */
+    val listening: Boolean get() = playing || resume
+}
 
 sealed interface ReaderEvent {
-    /** The player moved on by itself. */
-    data class PlaybackAdvanced(val sentence: Int) : ReaderEvent
+    /** The player moved on: by itself, or [skipped] there from the lock screen or headphones. */
+    data class PlaybackAdvanced(val sentence: Int, val skipped: Boolean = false) : ReaderEvent
 
     data object TouchDown : ReaderEvent
     data class Scrolled(val sentence: Int) : ReaderEvent
@@ -80,6 +85,9 @@ sealed interface ReaderEvent {
     /** The sleep timer ran out. */
     data object SleepReached : ReaderEvent
 
+    /** The sleep timer was set again, or turned off: whatever the last one asked for is void. */
+    data object SleepChanged : ReaderEvent
+
     /** [autoPlay] carries listening across a chapter boundary. */
     data class ChapterLoaded(val sentence: Int, val autoPlay: Boolean = false) : ReaderEvent
 }
@@ -90,7 +98,8 @@ sealed interface ReaderCommand {
     /** Make the player be at this sentence, synthesising from there if necessary. */
     data class SeekTo(val sentence: Int) : ReaderCommand
     data class SaveProgress(val sentence: Int) : ReaderCommand
-    data object NextChapter : ReaderCommand
+    /** On to the next chapter, reading it aloud only if [play]. */
+    data class NextChapter(val play: Boolean) : ReaderCommand
     /** Translate the paragraph at the current sentence and show it. */
     data object ShowTranslation : ReaderCommand
     data object HideTranslation : ReaderCommand
@@ -99,15 +108,18 @@ sealed interface ReaderCommand {
 data class Transition(val state: ReaderState, val commands: List<ReaderCommand> = emptyList())
 
 fun ReaderState.on(event: ReaderEvent): Transition {
-    val (next, commands) = step(event)
+    val (stepped, commands) = step(event)
     // Rule 3, for every event at once.
-    val stale = next.translating && (next.playing || next.scrubbing || next.sentence != sentence)
-    return when {
-        stale -> Transition(next.copy(translating = false), commands + ReaderCommand.HideTranslation)
-        translating && !next.translating && ReaderCommand.HideTranslation !in commands ->
-            Transition(next, commands + ReaderCommand.HideTranslation)
-        else -> Transition(next, commands)
-    }
+    val shows = stepped.translating && !stepped.playing && !stepped.scrubbing && stepped.sentence == sentence
+    val next = stepped.copy(
+        translating = shows,
+        // Each means something only while what it waits for lasts; left over, it would act
+        // on some later, unrelated event.
+        resume = stepped.resume && (shows || stepped.scrubbing),
+        lastParagraph = stepped.lastParagraph && stepped.playing,
+    )
+    val hide = translating && !shows && ReaderCommand.HideTranslation !in commands
+    return Transition(next, if (hide) commands + ReaderCommand.HideTranslation else commands)
 }
 
 private fun ReaderState.step(event: ReaderEvent): Transition = when (event) {
@@ -119,14 +131,21 @@ private fun ReaderState.step(event: ReaderEvent): Transition = when (event) {
         // A single-file chapter is polled several times a second; only a real change
         // is worth a write.
         event.sentence == sentence -> Transition(this)
+        // The paragraph the timer let it finish is finished. The next one opens with a
+        // moment of silence, so stopping here lets nothing of it out.
+        lastParagraph && !event.skipped -> Transition(
+            copy(sentence = event.sentence, playing = false),
+            listOf(ReaderCommand.Pause, ReaderCommand.SaveProgress(event.sentence)),
+        )
         else -> Transition(copy(sentence = event.sentence), listOf(ReaderCommand.SaveProgress(event.sentence)))
     }
 
     // The voice pauses under a moving finger rather than reading a place that is no
-    // longer on screen, and remembers whether to go on.
+    // longer on screen, and remembers whether to go on — not past the sleep timer, though:
+    // once that has run out, any stop is the last.
     ReaderEvent.TouchDown ->
         if (scrubbing) Transition(this)
-        else Transition(copy(scrubbing = true, playing = false, resume = playing), listOf(ReaderCommand.Pause))
+        else Transition(copy(scrubbing = true, playing = false, resume = playing && !lastParagraph), listOf(ReaderCommand.Pause))
 
     is ReaderEvent.Scrolled ->
         if (scrubbing) Transition(copy(sentence = event.sentence)) else Transition(this)
@@ -153,7 +172,7 @@ private fun ReaderState.step(event: ReaderEvent): Transition = when (event) {
     is ReaderEvent.Tap ->
         if (scrubbing) Transition(this)
         else Transition(
-            copy(sentence = event.sentence, playing = true),
+            copy(sentence = event.sentence, playing = true, lastParagraph = false),
             listOf(
                 ReaderCommand.SeekTo(event.sentence),
                 ReaderCommand.SaveProgress(event.sentence),
@@ -181,12 +200,16 @@ private fun ReaderState.step(event: ReaderEvent): Transition = when (event) {
                 if (resume) listOf(ReaderCommand.SeekTo(sentence), ReaderCommand.Play) else emptyList(),
         )
         else -> Transition(
-            copy(translating = true, playing = false, resume = playing),
+            copy(translating = true, playing = false, resume = playing && !lastParagraph),
             (if (playing) listOf(ReaderCommand.Pause) else emptyList()) + ReaderCommand.ShowTranslation,
         )
     }
 
-    ReaderEvent.ChapterEnded -> Transition(copy(playing = false), listOf(ReaderCommand.NextChapter))
+    // Stopped in the very moment the chapter ran out, it stays where it was stopped: a
+    // finger must not find the page changed under it.
+    ReaderEvent.ChapterEnded ->
+        if (!playing) Transition(this)
+        else Transition(copy(playing = false), listOf(ReaderCommand.NextChapter(play = !lastParagraph)))
 
     // No commands: the player has already done it. Starting under a finger is refused —
     // the finger owns the wheel, and audio running under a drag would fight it.
@@ -194,10 +217,11 @@ private fun ReaderState.step(event: ReaderEvent): Transition = when (event) {
         if (event.playing == playing || (event.playing && scrubbing)) Transition(this)
         else Transition(copy(playing = event.playing))
 
-    // Stopping, not seeking: the position stays where the listener fell asleep. Nothing
-    // is left to resume either: a finger lifting or a card put away after the timer ran
-    // out would otherwise start a voice that no timer is left to stop.
-    ReaderEvent.SleepReached -> Transition(copy(playing = false, resume = false), listOf(ReaderCommand.Pause))
+    // Not mid-sentence: that startles someone nearly asleep and is a poor place to pick up
+    // from. The voice finishes its paragraph, half a minute at most. A voice only waiting to
+    // go on just never does: no timer would be left to stop it.
+    ReaderEvent.SleepReached -> Transition(copy(lastParagraph = playing, resume = false))
+    ReaderEvent.SleepChanged -> Transition(copy(lastParagraph = false))
 
     // A fresh chapter is a fresh state; loading is what issues the audio, so there is
     // no Play command to give — `playing` is the instruction the loader reads.
