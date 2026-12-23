@@ -40,7 +40,6 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Remove
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -175,8 +174,9 @@ fun GlassTopBar(
 }
 
 /**
- * The top bar while searching: the field is a capsule of the same glass, the way out a
- * small panel beside it. The field
+ * The top bar while searching: one capsule, laid out as the reader's bar is — the way
+ * out on the left, then the field, and a cross that clears it once there is something to
+ * clear. A second capsule beside it for leaving looked like a stray part. The field
  * takes the keyboard as it appears, so one tap on the magnifier is enough to type.
  */
 @Composable
@@ -202,62 +202,43 @@ fun GlassSearchBar(
             .fillMaxWidth()
             .statusBarsPadding()
             .padding(horizontal = PanelInset)
-            .padding(top = 4.dp, bottom = 4.dp),
+            .padding(top = 4.dp, bottom = 4.dp)
+            .height(SmallPanel)
+            .panel(LocalHazeState.current, CircleShape)
+            .padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Row(
-            Modifier
-                .weight(1f)
-                .height(SmallPanel)
-                .panel(LocalHazeState.current, CircleShape)
-                .padding(start = 16.dp, end = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(Icons.Rounded.Search, null, tint = Palette.SecondaryLabel, modifier = Modifier.size(20.dp))
-            BasicTextField(
-                value = query,
-                onValueChange = onQuery,
-                singleLine = true,
-                textStyle = MaterialTheme.typography.bodyLarge.copy(color = Palette.Label),
-                cursorBrush = SolidColor(Palette.Accent),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
-                modifier = Modifier.weight(1f).padding(horizontal = 10.dp).focusRequester(focus),
-                decorationBox = { field ->
-                    Box(contentAlignment = Alignment.CenterStart) {
-                        if (query.isEmpty()) {
-                            Text(
-                                placeholder,
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = Palette.TertiaryLabel,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        field()
+        BackButton(onClose)
+        BasicTextField(
+            value = query,
+            onValueChange = onQuery,
+            singleLine = true,
+            textStyle = MaterialTheme.typography.bodyLarge.copy(color = Palette.Label),
+            cursorBrush = SolidColor(Palette.Accent),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
+            modifier = Modifier.weight(1f).padding(start = 4.dp, end = 10.dp).focusRequester(focus),
+            decorationBox = { field ->
+                Box(contentAlignment = Alignment.CenterStart) {
+                    if (query.isEmpty()) {
+                        Text(
+                            placeholder,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = Palette.TertiaryLabel,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
-                },
+                    field()
+                }
+            },
+        )
+        // The clear button fades in with the first letter and out with the last.
+        AnimatedVisibility(query.isNotEmpty(), enter = fadeIn(tween(MOTION_MS)), exit = fadeOut(tween(MOTION_MS))) {
+            GlassIconButton(
+                Icons.Rounded.Close, stringResource(R.string.clear), { onQuery("") },
+                size = 40.dp, tint = Palette.SecondaryLabel, iconSize = 18.dp,
             )
-            // The clear button fades in with the first letter and out with the last.
-            AnimatedVisibility(query.isNotEmpty(), enter = fadeIn(tween(MOTION_MS)), exit = fadeOut(tween(MOTION_MS))) {
-                GlassIconButton(
-                    Icons.Rounded.Close, stringResource(R.string.clear), { onQuery("") },
-                    size = 40.dp, tint = Palette.SecondaryLabel, iconSize = 18.dp,
-                )
-            }
-        }
-        // A word, not a second cross: next to the one that clears the field they were easy
-        // to mistake for each other.
-        Box(
-            Modifier
-                .height(SmallPanel)
-                .panel(LocalHazeState.current, CircleShape)
-                .pressable(onClick = onClose)
-                .padding(horizontal = 18.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(stringResource(R.string.cancel), style = MaterialTheme.typography.bodyLarge)
         }
     }
 }
