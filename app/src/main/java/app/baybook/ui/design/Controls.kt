@@ -1,6 +1,7 @@
 package app.baybook.ui.design
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -52,6 +54,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -361,9 +364,9 @@ fun BackButton(onClick: () -> Unit) {
 }
 
 /**
- * A round icon button. Bare by default — a glyph in a bar. [filled] rings it with a
- * hairline in the glyph's colour, as the player draws its translate button, for buttons
- * that sit inside a list.
+ * A round icon button. Bare by default — a glyph in a bar. [disc] puts a faint disc of
+ * that size behind the glyph, for buttons that sit inside a list; [size] is what a finger
+ * can hit, and may be larger.
  */
 @Composable
 fun GlassIconButton(
@@ -374,14 +377,16 @@ fun GlassIconButton(
     enabled: Boolean = true,
     size: Dp = 44.dp,
     tint: Color = Palette.Label,
-    filled: Boolean = false,
-    iconSize: Dp = if (filled) size * 0.56f else 24.dp,
+    disc: Dp? = null,
+    iconSize: Dp = if (disc != null) disc * 0.56f else 24.dp,
 ) {
     Box(
         modifier = modifier
             .size(size)
-            .clip(CircleShape)
-            .then(if (filled) Modifier.background(tint.copy(alpha = TONE_FILL)) else Modifier)
+            .then(
+                if (disc == null) Modifier
+                else Modifier.drawBehind { drawCircle(tint.copy(alpha = TONE_FILL), disc.toPx() / 2) },
+            )
             .pressable(enabled = enabled, label = contentDescription, onClick = onClick)
             .semantics { this.contentDescription = contentDescription },
         contentAlignment = Alignment.Center,
@@ -438,9 +443,10 @@ fun PillButton(
 // ── Choice ────────────────────────────────────────────────────────────────────
 
 /**
- * A segmented control: the options lie straight on the surface, and a flat, faint capsule
- * slides under the chosen one, whose label is the bright one. No track and no outline: a
- * groove with a glass bead in it looked like a second object set into the panel.
+ * A segmented control: the options lie straight on the surface, the chosen one bright with
+ * a short amber line under it, which slides over when the choice changes. Amber marks what
+ * is chosen everywhere (the voice's tick, the chapter's bar), and a line stays small under
+ * a short label, where a capsule filling the whole segment looked like a button of its own.
  */
 @Composable
 fun SegmentedControl(
@@ -450,37 +456,22 @@ fun SegmentedControl(
     modifier: Modifier = Modifier,
 ) {
     val haptic = rememberHaptics()
-    BoxWithConstraints(
-        modifier
-            .fillMaxWidth()
-            .height(40.dp)
-            .clip(CircleShape)
-            // The capsule starts where the words above and below it do.
-            .padding(horizontal = 16.dp, vertical = 3.dp),
-    ) {
+    BoxWithConstraints(modifier.fillMaxWidth().height(44.dp).padding(horizontal = 16.dp)) {
         val width = maxWidth / options.size
         val offset by animateDpAsState(
-            targetValue = width * selected.coerceIn(0, options.lastIndex),
+            targetValue = width * selected.coerceIn(0, options.lastIndex) + (width - MarkWidth) / 2,
             animationSpec = tween(MOTION_MS),
-            label = "thumb",
+            label = "mark",
         )
-        if (selected in options.indices) {
-            Box(
-                Modifier
-                    .offset { IntOffset(offset.roundToPx(), 0) }
-                    .width(width)
-                    .fillMaxHeight()
-                    .clip(CircleShape)
-                    .background(Palette.SecondaryFill),
-            )
-        }
-        Row(Modifier.fillMaxWidth().fillMaxHeight()) {
+        Row(Modifier.fillMaxSize()) {
             options.forEachIndexed { index, label ->
+                val color by animateColorAsState(
+                    if (index == selected) Palette.Label else Palette.SecondaryLabel, tween(MOTION_MS), label = "label",
+                )
                 Box(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
-                        .clip(CircleShape)
                         .pressable(role = Role.Tab) {
                             if (index != selected) haptic(Haptic.Tick)
                             onSelect(index)
@@ -493,14 +484,27 @@ fun SegmentedControl(
                         style = MaterialTheme.typography.titleSmall.copy(
                             fontSize = MaterialTheme.typography.bodySmall.fontSize,
                         ),
-                        color = if (index == selected) Palette.Label else Palette.SecondaryLabel,
+                        color = color,
                         maxLines = 1,
                     )
                 }
             }
         }
+        if (selected in options.indices) {
+            Box(
+                Modifier
+                    .align(Alignment.BottomStart)
+                    .offset { IntOffset(offset.roundToPx(), 0) }
+                    .padding(bottom = 6.dp)
+                    .size(MarkWidth, 2.dp)
+                    .clip(CircleShape)
+                    .background(Palette.Accent),
+            )
+        }
     }
 }
+
+private val MarkWidth = 16.dp
 
 /** − | + in one flat capsule. */
 @Composable

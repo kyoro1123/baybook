@@ -65,6 +65,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -83,6 +84,8 @@ import app.baybook.ui.design.GlassTopBar
 import app.baybook.ui.design.ListRow
 import app.baybook.ui.design.MOTION_MS
 import app.baybook.ui.design.PANEL_MOTION_MS
+import app.baybook.ui.design.panelEnter
+import app.baybook.ui.design.panelExit
 import app.baybook.ui.design.PanelInset
 import app.baybook.ui.design.Section
 import app.baybook.ui.design.SegmentedControl
@@ -235,8 +238,10 @@ fun ReaderContent(
                 val shown = rememberLastNonNull(state.translation)
                 AnimatedVisibility(
                     visible = state.translation != null,
-                    enter = fadeIn(tween(PANEL_MOTION_MS)) + expandVertically(tween(PANEL_MOTION_MS), expandFrom = Alignment.Top),
-                    exit = fadeOut(tween(PANEL_MOTION_MS)) + shrinkVertically(tween(PANEL_MOTION_MS), shrinkTowards = Alignment.Top),
+                    // Behind the bar it comes out from.
+                    modifier = Modifier.zIndex(-1f),
+                    enter = panelEnter(fromTop = true),
+                    exit = panelExit(toTop = true),
                 ) {
                     shown?.let { TranslationCard(it, proseStyle(state.language.translateTo), onModels) }
                 }
@@ -658,7 +663,7 @@ private fun TranslationCard(state: TranslationState, prose: TextStyle, onModels:
             contentKey = { if (it.loading) 0 else if (it.failure != null) 1 else 2 },
             transitionSpec = {
                 (fadeIn(tween(MOTION_MS, delayMillis = MOTION_MS / 2)) togetherWith fadeOut(tween(MOTION_MS / 2)))
-                    .using(SizeTransform(clip = false) { _, _ -> tween(MOTION_MS * 3 / 2) })
+                    .using(SizeTransform(clip = false) { _, _ -> tween(PANEL_MOTION_MS) })
             },
             label = "translation",
         ) { shown ->

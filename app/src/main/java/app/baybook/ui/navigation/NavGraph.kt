@@ -21,12 +21,12 @@ import app.baybook.ui.library.LibraryScreen
 import app.baybook.ui.reader.ReaderScreen
 import app.baybook.ui.settings.SettingsScreen
 import app.baybook.ui.theme.Palette
+import app.baybook.ui.design.PANEL_MOTION_MS
 
 /**
  * Push and pop as iOS does them: the new screen slides in from the trailing edge while
  * the one beneath drifts back a third of the way, so depth reads as depth.
  */
-private const val PUSH_MS = 380
 private val easing = FastOutSlowInEasing
 
 @Composable
@@ -35,14 +35,14 @@ fun NavGraph(navController: NavHostController = rememberNavController()) {
         navController = navController,
         startDestination = Screen.Library.route,
         modifier = Modifier.fillMaxSize().background(Palette.Background),
-        enterTransition = { slideInHorizontally(tween(PUSH_MS, easing = easing)) { it } },
+        enterTransition = { slideInHorizontally(tween(PANEL_MOTION_MS, easing = easing)) { it } },
         exitTransition = {
-            slideOutHorizontally(tween(PUSH_MS, easing = easing)) { -it / 3 } + fadeOut(tween(PUSH_MS), 0.6f)
+            slideOutHorizontally(tween(PANEL_MOTION_MS, easing = easing)) { -it / 3 } + fadeOut(tween(PANEL_MOTION_MS), 0.6f)
         },
         popEnterTransition = {
-            slideInHorizontally(tween(PUSH_MS, easing = easing)) { -it / 3 } + fadeIn(tween(PUSH_MS), 0.6f)
+            slideInHorizontally(tween(PANEL_MOTION_MS, easing = easing)) { -it / 3 } + fadeIn(tween(PANEL_MOTION_MS), 0.6f)
         },
-        popExitTransition = { slideOutHorizontally(tween(PUSH_MS, easing = easing)) { it } },
+        popExitTransition = { slideOutHorizontally(tween(PANEL_MOTION_MS, easing = easing)) { it } },
     ) {
         composable(Screen.Library.route) {
             BackdropHost {

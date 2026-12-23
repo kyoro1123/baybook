@@ -1,11 +1,6 @@
 package app.baybook.ui.design
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -98,10 +93,10 @@ fun GlassSheet(
                 // A tall sheet stops short of the status bar: the clock, signal and battery
                 // stay visible, and the panel keeps the same margin at the top as below.
                 .statusBarsPadding()
-                .padding(top = SheetInset)
+                .padding(top = PanelInset)
                 .navigationBarsPadding()
-                .padding(horizontal = SheetInset)
-                .padding(bottom = SheetInset)
+                .padding(horizontal = PanelInset)
+                .padding(bottom = PanelInset)
                 .fillMaxWidth()
                 .panel(style = GlassStyle.Thick),
         ) {
@@ -118,7 +113,7 @@ fun GlassSheet(
                 Text(
                     title,
                     style = MaterialTheme.typography.titleLarge,
-                    modifier = Modifier.padding(horizontal = 20.dp).padding(top = 4.dp, bottom = 10.dp),
+                    modifier = Modifier.padding(horizontal = 20.dp).padding(top = 4.dp),
                 )
             }
             Column(Modifier.padding(bottom = 8.dp)) { SheetScope(this, close).content() }
@@ -135,9 +130,6 @@ fun GlassSheet(
 class SheetScope internal constructor(column: ColumnScope, private val hide: () -> Unit) : ColumnScope by column {
     fun close() = hide()
 }
-
-/** Tighter than [PanelInset]: a sheet is large, and a wide margin would only waste the screen. */
-private val SheetInset = 8.dp
 
 // ── Alerts ────────────────────────────────────────────────────────────────────
 
@@ -276,8 +268,8 @@ fun BoxScope.FeedbackOverlay(
 
     AnimatedVisibility(
         visible = feedback != null,
-        enter = fadeIn(tween(PANEL_MOTION_MS)) + slideInVertically(tween(PANEL_MOTION_MS)) { it / 3 },
-        exit = fadeOut(tween(PANEL_MOTION_MS)) + slideOutVertically(tween(PANEL_MOTION_MS)) { it / 3 },
+        enter = panelEnter(fromTop = false),
+        exit = panelExit(toTop = false),
         modifier = modifier
             .align(Alignment.BottomCenter)
             .then(if (bottomBar > 0.dp) Modifier.padding(bottom = bottomBar) else Modifier.navigationBarsPadding())

@@ -1,8 +1,16 @@
 package app.baybook.ui.design
 
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -23,6 +31,7 @@ import androidx.compose.ui.composed
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.semantics.Role
 import app.baybook.ui.theme.Palette
 
@@ -65,18 +74,46 @@ private const val PRESS_FADE_MS = 180
 
 /**
  * How long things take, easing out, no springs. Within the 100-500 ms that NN/g gives for
- * interface motion, shorter for small things and longer for things that travel. A pair of
- * opposite moves (open and close, show and hide) always takes the same time both ways.
+ * interface motion, shorter for small things and longer for things that travel. What
+ * changes in place takes the same time both ways; what floats in leaves by [panelExit].
  *
  * MOTION_MS: what changes in place — a fade, a glyph swapping, a tick, a colour.
  */
 const val MOTION_MS = 200
 
 /**
- * What grows, shrinks or slides in: the translation card, a row unfolding, a toast. The
- * same 300 ms Material's bottom sheet takes to rise and to fall, so every panel moves alike.
+ * What grows, slides in or replaces the page: the translation card, a toast, a row
+ * unfolding, a new screen. As long as Material's bottom sheet, so every panel moves alike.
  */
 const val PANEL_MOTION_MS = 300
+
+/** Leaving is a little quicker than arriving: there is nothing left to look at. */
+private const val PANEL_EXIT_MS = 250
+
+/** How far a floating panel travels as it fades in: a direction, not a journey. */
+private val PanelTravel = 24.dp
+
+/**
+ * How a floating panel arrives: whole, from the edge it belongs to, slowing as it lands.
+ * [fromTop] for one hanging under the top bar. [panelExit] is this played backwards.
+ */
+@Composable
+fun panelEnter(fromTop: Boolean): EnterTransition {
+    val travel = panelTravel(fromTop)
+    return fadeIn(tween(PANEL_MOTION_MS, easing = LinearOutSlowInEasing)) +
+        slideInVertically(tween(PANEL_MOTION_MS, easing = LinearOutSlowInEasing)) { travel }
+}
+
+@Composable
+fun panelExit(toTop: Boolean): ExitTransition {
+    val travel = panelTravel(toTop)
+    return fadeOut(tween(PANEL_EXIT_MS, easing = FastOutLinearInEasing)) +
+        slideOutVertically(tween(PANEL_EXIT_MS, easing = FastOutLinearInEasing)) { travel }
+}
+
+@Composable
+private fun panelTravel(top: Boolean): Int =
+    with(LocalDensity.current) { PanelTravel.roundToPx() }.let { if (top) -it else it }
 
 /** What comes and goes on its own, unasked: the reader's bar dimming while you read. */
 const val AMBIENT_MOTION_MS = 400

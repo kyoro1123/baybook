@@ -7,6 +7,7 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Stop
@@ -211,14 +212,15 @@ private fun VoiceRow(
         title = name,
         subtitle = detail,
         leading = {
-            Box(Modifier.size(32.dp), contentAlignment = Alignment.Center) {
+            // Takes the disc's room in the row, while the button round it is a fingertip wide.
+            Box(Modifier.size(32.dp).wrapContentSize(unbounded = true)) {
                 // Play and stop fade into each other; the ring around them stays put.
                 Crossfade(previewing, animationSpec = tween(MOTION_MS), label = "preview") { on ->
                     GlassIconButton(
                         if (on) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
                         if (on) stringResource(R.string.stop_preview) else stringResource(R.string.preview_voice, name),
                         onPreview,
-                        size = 32.dp, tint = Palette.Accent, filled = true,
+                        tint = Palette.Accent, disc = 32.dp,
                     )
                 }
             }
