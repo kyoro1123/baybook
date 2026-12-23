@@ -3,6 +3,7 @@ package app.baybook.data.model
 import android.app.DownloadManager
 import android.content.Context
 import android.net.Uri
+import android.os.SystemClock
 import android.util.Log
 import androidx.annotation.StringRes
 import androidx.core.content.edit
@@ -13,13 +14,19 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
 import java.security.MessageDigest
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -44,6 +51,8 @@ enum class ModelFile(
     val repoPath: String = fileName,
     /** A commit, so a re-upload upstream cannot change what the checksum was taken of. */
     val revision: String = "main",
+    /** The same files' home on ModelScope, uploaded there by the model's own makers. */
+    val modelScopeRepo: String = repo,
 ) {
     // ZONOS3-Mini: the backbone and its codec. The voices come as ready speaker
     // embeddings, so the speaker encoder is not needed.
@@ -60,9 +69,33 @@ enum class ModelFile(
     TRANSLATOR(
         "Hy-MT3-1.8B-Q4_K_M.gguf", "tencent/Hy-MT3-1.8B-GGUF", 1_348_432_160,
         "bae6e591103654ff43ef0de7d1492f6e6df1f955505f6bb2cc52e86fc399a942", ModelPack.TRANSLATION,
+        modelScopeRepo = "Tencent-Hunyuan/Hy-MT3-1.8B-GGUF",
     );
+}
 
-    fun url(host: String) = "https://$host/$repo/resolve/$revision/$repoPath"
+/**
+ * Where a model can come from. The same bytes everywhere — checked in 2026-12: same size
+ * and SHA-256 on all three — and checked again on arrival, so any of them is as good as
+ * another and the fastest one wins.
+ *
+ * Hugging Face is mostly unreachable from China; ModelScope is its Chinese counterpart,
+ * with a CDN inside the country, and carries both makers' own uploads; hf-mirror is a
+ * volunteer mirror of Hugging Face, slow on big files but sometimes the only way.
+ */
+enum class ModelSource {
+    MODELSCOPE,
+    HUGGINGFACE,
+    HF_MIRROR;
+
+    /**
+     * ModelScope is read at master rather than at our pinned commit: its commits are its
+     * own. The checksum is what keeps a re-upload there from changing the model.
+     */
+    fun url(file: ModelFile): String = when (this) {
+        MODELSCOPE -> "https://modelscope.cn/models/${file.modelScopeRepo}/resolve/master/${file.repoPath}"
+        HUGGINGFACE -> "https://huggingface.co/${file.repo}/resolve/${file.revision}/${file.repoPath}"
+        HF_MIRROR -> "https://hf-mirror.com/${file.repo}/resolve/${file.revision}/${file.repoPath}"
+    }
 }
 
 private const val ZONOS3_REPO = "Zyphra/ZONOS3-Mini"
@@ -81,9 +114,13 @@ sealed interface PackState {
  *
  * The app-specific external directory: removed with the app, writable by the system
  * download manager, and reachable by `adb push` during development. Downloads go
- * through [DownloadManager] — Wi-Fi only, resumed across restarts, with the system's own
- * progress notification — because two gigabytes is not something to fetch from a
- * coroutine that dies with the screen.
+ * through [DownloadManager] — resumed across restarts, with the system's own progress
+ * notification — because two gigabytes is not something to fetch from a coroutine that
+ * dies with the screen. Mobile data is allowed: the sizes are shown before the reader
+ * taps download, and the choice is theirs.
+ *
+ * Before a download starts the sources are raced ([rankSources]); files are then fetched
+ * from the fastest, and a file that fails moves on to the next one.
  */
 @Singleton
 class ModelStore @Inject constructor(
@@ -105,6 +142,9 @@ class ModelStore @Inject constructor(
     /** Packs whose last download failed for good; cleared when they become ready. */
     private val failures = mutableSetOf<ModelPack>()
 
+    /** Packs whose sources are being raced, a few seconds before their download starts. */
+    private val probing: MutableSet<ModelPack> = ConcurrentHashMap.newKeySet()
+
     private val _state = MutableStateFlow(ModelPack.entries.associateWith { packState(it) })
     val state: StateFlow<Map<ModelPack, PackState>> = _state.asStateFlow()
 
@@ -124,26 +164,68 @@ class ModelStore @Inject constructor(
     fun bytes(pack: ModelPack): Long = ModelFile.entries.filter { it.pack == pack }.sumOf { it.bytes }
 
     fun download(packs: Collection<ModelPack> = ModelPack.entries) {
+        val wanted = packs.toSet() - probing
+        val files = ModelFile.entries.filter { it.pack in wanted && path(it) == null && !prefs.contains(it.name) }
+        if (files.isEmpty()) return
         dir.mkdirs()
-        failures -= packs.toSet()
-        ModelFile.entries
-            .filter { it.pack in packs && path(it) == null && !prefs.contains(it.name) }
-            .forEach { enqueue(it, PRIMARY_HOST) }
+        failures -= wanted
+        probing += wanted
         refresh()
-        track()
+        scope.launch {
+            val order = rankSources(files.first())
+            Log.i(TAG, "download sources, fastest first: $order")
+            files.forEach { enqueue(it, order) }
+            probing -= wanted
+            refresh()
+            track()
+        }
     }
 
-    private fun enqueue(file: ModelFile, host: String) {
+    /**
+     * Every source asked for the first [PROBE_BYTES] of [sample] at once; fastest first,
+     * those that did not answer in time at the end, in their usual order. A few seconds
+     * spent here saves a download that would have crawled for an hour.
+     */
+    private suspend fun rankSources(sample: ModelFile): List<ModelSource> = coroutineScope {
+        val speeds = ModelSource.entries.map { source -> async { source to probe(source.url(sample)) } }.awaitAll()
+        speeds.sortedByDescending { it.second }.map { it.first }
+    }
+
+    /** Bytes per second for the first [PROBE_BYTES], or 0 when the source does not answer. */
+    private fun probe(url: String): Double = runCatching {
+        val started = SystemClock.elapsedRealtime()
+        val connection = (URL(url).openConnection() as HttpURLConnection).apply {
+            connectTimeout = PROBE_TIMEOUT_MS
+            readTimeout = PROBE_TIMEOUT_MS
+            setRequestProperty("Range", "bytes=0-${PROBE_BYTES - 1}")
+        }
+        try {
+            if (connection.responseCode !in 200..299) return@runCatching 0.0
+            var read = 0
+            val buffer = ByteArray(64 * 1024)
+            connection.inputStream.use { input ->
+                while (read < PROBE_BYTES && SystemClock.elapsedRealtime() - started < PROBE_TIMEOUT_MS) {
+                    val n = input.read(buffer)
+                    if (n < 0) break
+                    read += n
+                }
+            }
+            read * 1000.0 / (SystemClock.elapsedRealtime() - started).coerceAtLeast(1)
+        } finally {
+            connection.disconnect()
+        }
+    }.getOrDefault(0.0)
+
+    /** [sources] in the order to try; the first is the one used now. */
+    private fun enqueue(file: ModelFile, sources: List<ModelSource>) {
         val part = File(dir, file.fileName + PART)
         clearParts(file)
-        val request = DownloadManager.Request(file.url(host).toUri())
+        val request = DownloadManager.Request(sources.first().url(file).toUri())
             .setTitle("Baybook · ${context.getString(file.pack.label)}")
             .setDestinationUri(Uri.fromFile(part))
-            .setAllowedOverMetered(false)
-            .setAllowedOverRoaming(false)
             .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE)
         val id = downloads.enqueue(request)
-        prefs.edit { putString(file.name, "$id|$host") }
+        prefs.edit { putString(file.name, "$id|${sources.joinToString(",")}") }
     }
 
     /** Polls the download manager while anything is in flight; it has no callback for progress. */
@@ -162,7 +244,7 @@ class ModelStore @Inject constructor(
     private fun poll(file: ModelFile) {
         val entry = prefs.getString(file.name, null) ?: return
         val id = entry.substringBefore('|').toLong()
-        val host = entry.substringAfter('|')
+        val sources = entry.substringAfter('|').split(',').mapNotNull { name -> ModelSource.entries.find { it.name == name } }
         val cursor = downloads.query(DownloadManager.Query().setFilterById(id)) ?: return
         // Where it actually landed: not always the name asked for (see clearParts).
         var landed: File? = null
@@ -181,8 +263,9 @@ class ModelStore @Inject constructor(
             DownloadManager.STATUS_FAILED -> {
                 downloads.remove(id)
                 prefs.edit { remove(file.name) }
-                // Hugging Face is not reachable everywhere; its mirror usually is.
-                if (host == PRIMARY_HOST) enqueue(file, MIRROR_HOST) else failed(file)
+                // On to the next source; the file starts over there, the others carry on.
+                val rest = sources.drop(1)
+                if (rest.isNotEmpty()) enqueue(file, rest) else failed(file)
             }
         }
     }
@@ -230,6 +313,7 @@ class ModelStore @Inject constructor(
     private fun packState(pack: ModelPack): PackState {
         val files = ModelFile.entries.filter { it.pack == pack }
         if (files.all { path(it) != null }) return PackState.Ready.also { failures -= pack }
+        if (pack in probing) return PackState.Downloading(0f)
         val active = files.filter { prefs.contains(it.name) }
         if (active.isEmpty()) return if (pack in failures) PackState.Failed else PackState.Missing
         // Progress in bytes across the pack, counting finished files as whole.
@@ -255,7 +339,7 @@ class ModelStore @Inject constructor(
     private companion object {
         const val TAG = "ModelStore"
         const val PART = ".part"
-        const val PRIMARY_HOST = "huggingface.co"
-        const val MIRROR_HOST = "hf-mirror.com"
+        const val PROBE_BYTES = 512 * 1024
+        const val PROBE_TIMEOUT_MS = 6_000
     }
 }

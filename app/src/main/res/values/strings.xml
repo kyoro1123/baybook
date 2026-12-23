@@ -114,7 +114,7 @@
     <string name="app_language">界面语言</string>
     <string name="app_language_footer">书的语言在书库里每本书的「⋯」中设置。</string>
     <string name="models">模型</string>
-    <string name="models_footer">只在连着 Wi-Fi 时下载。下载完成后，朗读和翻译都在手机上完成，不需要联网。</string>
+    <string name="models_footer">自动选最快的下载源（国内走魔搭社区）。用流量也会下载，请留意上面的大小。下载完成后，朗读和翻译都在手机上完成，不需要联网。</string>
     <string name="models_unsupported">这台手机的处理器太旧，无法在本机朗读和翻译。</string>
     <string name="model_speech">朗读模型</string>
     <string name="model_translation">翻译模型</string>

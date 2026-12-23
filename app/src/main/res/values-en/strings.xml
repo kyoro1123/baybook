@@ -111,7 +111,7 @@
     <string name="app_language">App language</string>
     <string name="app_language_footer">A book\'s own language is set from its ⋯ in the library.</string>
     <string name="models">Models</string>
-    <string name="models_footer">Downloads only on Wi-Fi. Once downloaded, reading aloud and translation run on the phone with no internet.</string>
+    <string name="models_footer">Downloads from the fastest source it can reach, and over mobile data too, so mind the sizes above. Once downloaded, reading aloud and translation run on the phone with no internet.</string>
     <string name="models_unsupported">This phone\'s processor is too old to read aloud or translate on the device.</string>
     <string name="model_speech">Voice model</string>
     <string name="model_translation">Translation model</string>
