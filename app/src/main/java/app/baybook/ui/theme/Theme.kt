@@ -8,61 +8,58 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
 
 /**
- * One look: smoked black glass.
+ * One look: a warm brown page at night, and liquid glass over it.
  *
- * Chosen for reading for an hour at night rather than for show:
- *  - Near-black, faintly warm ground (#141311) and warm light-grey text (#D9D4CB):
- *    about 12:1. Pure white on pure black is 21:1, and at that contrast strokes halate —
- *    bloom into the black and swim after a few minutes, worse with astigmatism. Material
- *    and APCA guidance both pull dark-mode text and ground toward grey for this reason;
- *    12:1 is still far above the 7:1 that comfortable reading needs.
+ * Chosen for reading for an hour in the dark rather than for show:
+ *  - Dark brown ground (#1C1713) and cream text (#E3D7C3), about 12:1. Pure white on pure
+ *    black is 21:1, and at that contrast strokes halate — bloom into the black and swim
+ *    after a few minutes, worse with astigmatism; 12:1 is still far above the 7:1 that
+ *    comfortable reading needs.
+ *  - Warm rather than grey: of ten backgrounds tested for reading speed (Rello & Bigham,
+ *    2017) the warm ones beat the cool ones. That was dark text on light, so here it is a
+ *    reason for the hue, not a promise about speed.
  *  - Hierarchy by opacity of that one text colour, never by hue.
- *  - One warm amber accent, for things that can be pressed and nothing else. Blue is the
- *    harshest light to read by in the dark; amber sits with the text instead of over it.
- *
- * Glass is neutral and dark — a light blur, darkened, so the text under it still shows as
- * soft shapes — with no coloured light behind it and no edge highlights. See [app.baybook.ui.design.GlassStyle].
+ *  - One amber accent, for things that can be pressed and nothing else.
  */
 object Palette {
-    val Background = Color(0xFF141311)
+    val Background = Color(0xFF1C1713)
 
-    /** Solid surfaces a step above the ground: grouped rows, cards that scroll with the content. */
-    val Elevated = Color(0xFF1E1D1A)
-    val ElevatedHigh = Color(0xFF282724)
-    val ElevatedHighest = Color(0xFF33322E)
+    /** Solid surfaces a step above the ground, for Material's own parts. */
+    val Elevated = Color(0xFF26201B)
+    val ElevatedHigh = Color(0xFF302923)
+    val ElevatedHighest = Color(0xFF3B332C)
 
-    val Label = Color(0xFFD9D4CB)
-    val SecondaryLabel = Color(0xA3D9D4CB)
-    val TertiaryLabel = Color(0x61D9D4CB)
+    val Label = Color(0xFFE3D7C3)
+    val SecondaryLabel = Color(0xADE3D7C3)
+    val TertiaryLabel = Color(0x66E3D7C3)
 
-    val Separator = Color(0x1FFFFFFF)
-    /** Fills for controls: a progress track, a chosen segment, a disabled button. */
-    val SecondaryFill = Color(0x1FFFFFFF)
-    val TertiaryFill = Color(0x14FFFFFF)
+    val Separator = Color(0x1FE3D7C3)
+    /** Fills for controls: a progress track, a disabled button. */
+    val SecondaryFill = Color(0x26E3D7C3)
+    val TertiaryFill = Color(0x14E3D7C3)
+    /** What a segmented control's glass slides in: cut into the surface, so darker than it. */
+    val Groove = Color(0x4D000000)
 
     /** The one accent. Interactive things only — never decoration. */
     val Accent = Color(0xFFE5A55D)
     /**
-     * The translation card's glass, and nothing else: the same smoke with a little of the
-     * accent mixed in (about a fifth), and laid on thicker. Set apart by hue, not by
-     * brightness — a light card glared on a dark page at night — the way Material 3
-     * marks a raised surface by tinting it with the theme colour. Thicker, because
-     * what made the old card hard to read was the page showing through it.
+     * The translation card's glass, and nothing else: warmed with the accent and laid on
+     * thicker. Set apart by hue, not by brightness — a light card glared on a dark page.
      */
-    val AmberGlassTint = Color(0xCC3A2D1F)
-    val AmberGlassFallback = Color(0xF23A2D1F)
-    val AmberGlassEdge = Color(0x40E5A55D)
+    val AmberGlassTint = Color(0xC7452F18)
+    val AmberGlassFallback = Color(0xF2452F18)
     /** Text and glyphs on a filled accent: amber is light, so it carries dark type. */
     val OnAccent = Color(0xFF1A1206)
     val Destructive = Color(0xFFFF6961)
     val Caution = Color(0xFFFFD25F)
 
-    /** Glass tint: what the blur is darkened toward. Light enough that the text beneath shows. */
-    val GlassTint = Color(0x40000000)
-    /** Where blur is unavailable (Android 11 and below), a near-opaque pane instead. */
-    val GlassFallback = Color(0xF2181715)
-    /** The one hairline glass gets, on the edge that meets the content. */
-    val GlassEdge = Color(0x14FFFFFF)
+    /** Laid over the page inside glass, to keep the words on the glass readable. */
+    val GlassTint = Color(0x731C1713)
+    val ThickGlassTint = Color(0xC724201B)
+    /** The light on the glass, along its edges and faintly through it: a lamp, not daylight. */
+    val Light = Color(0xFFFFF1DC)
+    /** Where there is no lens (Android 12 and below), a near-opaque pane instead. */
+    val GlassFallback = Color(0xF2241E19)
 }
 
 private val GlassScheme = darkColorScheme(
@@ -82,14 +79,14 @@ private val GlassScheme = darkColorScheme(
     surfaceVariant = Palette.ElevatedHigh,
     onSurfaceVariant = Palette.SecondaryLabel,
     surfaceContainerLowest = Palette.Background,
-    surfaceContainerLow = Color(0xFF111113),
+    surfaceContainerLow = Palette.Elevated,
     surfaceContainer = Palette.Elevated,
     surfaceContainerHigh = Palette.ElevatedHigh,
     surfaceContainerHighest = Palette.ElevatedHighest,
     inverseSurface = Palette.Label,
     inverseOnSurface = Palette.Background,
     outline = Palette.Separator,
-    outlineVariant = Color(0xFF38383A),
+    outlineVariant = Palette.ElevatedHighest,
     error = Palette.Destructive,
     onError = Color.Black,
     scrim = Color.Black,

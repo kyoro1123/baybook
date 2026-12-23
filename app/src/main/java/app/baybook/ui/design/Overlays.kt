@@ -7,7 +7,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -36,7 +35,6 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -60,9 +58,8 @@ import kotlinx.coroutines.launch
 
 /**
  * A sheet that rises over the screen as a floating [panel]: inset from the sides and
- * bottom, rounded all round, one hairline edge — the same object as the reader's player,
- * only taller. It lives in its own window, where nothing behind it can be sampled for
- * blur, so it is solid instead — any see-through let the page's text ghost behind the list.
+ * bottom, rounded all round — the same object as the reader's player, only taller, and in
+ * thicker glass, so that the page is light and shade behind the list and never words.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -86,7 +83,7 @@ fun GlassSheet(
         sheetState = state,
         containerColor = Color.Transparent,
         contentColor = Palette.Label,
-        scrimColor = Color(0x8C000000),
+        scrimColor = Color(0x73000000),
         shape = RectangleShape,
         tonalElevation = 0.dp,
         contentWindowInsets = { WindowInsets(0) },
@@ -106,9 +103,7 @@ fun GlassSheet(
                 .padding(horizontal = SheetInset)
                 .padding(bottom = SheetInset)
                 .fillMaxWidth()
-                .clip(PanelShape)
-                .background(WindowPanelFill)
-                .border(1.dp, Palette.GlassEdge, PanelShape),
+                .panel(style = GlassStyle.Thick),
         ) {
             Box(
                 Modifier
@@ -141,13 +136,6 @@ class SheetScope internal constructor(column: ColumnScope, private val hide: () 
     fun close() = hide()
 }
 
-/**
- * The panel's material in a window of its own (a sheet, an alert), where nothing behind
- * can be blurred: the same fill glass falls back to, so it reads as the player's panel
- * rather than a lighter card of its own.
- */
-private val WindowPanelFill = Palette.GlassFallback
-
 /** Tighter than [PanelInset]: a sheet is large, and a wide margin would only waste the screen. */
 private val SheetInset = 8.dp
 
@@ -179,9 +167,7 @@ fun GlassAlert(
         Column(
             Modifier
                 .widthIn(min = 270.dp, max = 320.dp)
-                .clip(PanelShape)
-                .background(WindowPanelFill)
-                .border(1.dp, Palette.GlassEdge, PanelShape),
+                .panel(style = GlassStyle.Thick),
         ) {
             Column(
                 Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(top = 20.dp, bottom = 18.dp),
@@ -302,7 +288,7 @@ fun BoxScope.FeedbackOverlay(
                 .widthIn(max = 360.dp)
                 // Half a single line's height, so one line is a capsule and a wrapped
                 // notice keeps soft corners instead of turning into a lozenge.
-                .panel(LocalHazeState.current, RoundedCornerShape(24.dp))
+                .panel(RoundedCornerShape(24.dp))
                 .heightIn(min = 48.dp)
                 .padding(horizontal = 22.dp, vertical = 13.dp),
             verticalAlignment = Alignment.CenterVertically,

@@ -179,7 +179,6 @@ dependencies {
     implementation(libs.jsoup)
 
     // Frosted glass: backdrop blur over the content behind bars and cards
-    implementation(libs.haze)
 
     // Test
     testImplementation(libs.junit)

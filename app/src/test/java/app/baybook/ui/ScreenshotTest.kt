@@ -9,13 +9,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.unit.Density
@@ -37,7 +34,8 @@ import app.baybook.ui.design.FeedbackTone
 import app.baybook.ui.design.GlassScaffold
 import app.baybook.ui.design.GlassTopBar
 import app.baybook.ui.design.ListRow
-import app.baybook.ui.design.LocalBlurEnabled
+import app.baybook.ui.design.GlassStyle
+import app.baybook.ui.design.panel
 import app.baybook.ui.design.PillButton
 import app.baybook.ui.design.RowDivider
 import app.baybook.ui.design.Section
@@ -65,8 +63,8 @@ import java.io.File
  * Screens rendered on the JVM and written to `app/build/screenshots/`.
  *
  * Not a golden-image comparison: these exist so a change to the UI can be looked at —
- * by whoever is making it — before it reaches a phone. Blur is off (Robolectric cannot
- * render it), so glass shows its fallback tint; layout, type and colour are faithful.
+ * by whoever is making it — before it reaches a phone. There is no backdrop, so panels are
+ * their plain fallback, without the lens; layout, type, colour and edges are faithful.
  * In Chinese, the default; the `_en` shots show the same screens with English words.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -212,7 +210,7 @@ class ScreenshotTest {
     @Test
     fun book_details() = shoot("book_details") {
         Box(Modifier.fillMaxSize().background(Palette.Background), contentAlignment = Alignment.BottomCenter) {
-            Box(Modifier.padding(8.dp).clip(RoundedCornerShape(28.dp)).background(Color(0xFF1E1D1A))) {
+            Box(Modifier.padding(8.dp).panel(style = GlassStyle.Thick)) {
                 BookDetails(Books[0], onLanguage = {}, onDelete = {})
             }
         }
@@ -228,7 +226,7 @@ class ScreenshotTest {
     @Composable
     private fun Sources() {
         Box(Modifier.fillMaxSize().background(Palette.Background), contentAlignment = Alignment.BottomCenter) {
-            Box(Modifier.padding(8.dp).clip(RoundedCornerShape(28.dp)).background(Color(0xFF1E1D1A))) {
+            Box(Modifier.padding(8.dp).panel(style = GlassStyle.Thick)) {
                 SourceList(
                     measure = {
                         when (it) {
@@ -309,7 +307,6 @@ class ScreenshotTest {
         compose.setContent {
             val density = LocalDensity.current
             CompositionLocalProvider(
-                LocalBlurEnabled provides false,
                 LocalDensity provides Density(density.density, density.fontScale * fontScale),
             ) {
                 BaybookTheme { Box(Modifier.fillMaxSize()) { content() } }

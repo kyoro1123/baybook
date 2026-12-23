@@ -56,6 +56,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -74,7 +75,6 @@ import app.baybook.R
 import app.baybook.ui.bookTitle
 import app.baybook.ui.chapterTitle
 import app.baybook.ui.design.BackButton
-import app.baybook.ui.design.ChosenTick
 import app.baybook.ui.design.Feedback
 import app.baybook.ui.design.FeedbackOverlay
 import app.baybook.ui.design.FeedbackTone
@@ -83,15 +83,15 @@ import app.baybook.ui.design.GlassSheet
 import app.baybook.ui.design.GlassStyle
 import app.baybook.ui.design.GlassTopBar
 import app.baybook.ui.design.ListRow
-import app.baybook.ui.design.LocalHazeState
 import app.baybook.ui.design.MOTION_MS
 import app.baybook.ui.design.PANEL_MOTION_MS
 import app.baybook.ui.design.PanelInset
-import app.baybook.ui.design.RowDivider
 import app.baybook.ui.design.Section
 import app.baybook.ui.design.SegmentedControl
 import app.baybook.ui.design.Stepper
+import app.baybook.ui.design.glassControl
 import app.baybook.ui.design.panel
+import app.baybook.ui.design.rim
 import app.baybook.ui.design.pressable
 import app.baybook.ui.design.rememberHaptics
 import app.baybook.ui.design.Haptic
@@ -316,7 +316,7 @@ private enum class Sheet { Typography, Playback, Chapters }
 // ── Player ────────────────────────────────────────────────────────────────────
 
 /**
- * The player: a floating [panel] of smoked glass, with the chapter's progress across its
+ * The player: a floating [panel] of glass, with the chapter's progress across its
  * top. In the middle the two things done while listening — play, and translation on or
  * off; at the sides the two sheets, each with a word under it saying what is inside.
  *
@@ -352,7 +352,7 @@ private fun PlayerBar(
         Column(
             Modifier
                 .fillMaxWidth()
-                .panel(LocalHazeState.current)
+                .panel()
                 .padding(horizontal = 12.dp)
                 .padding(top = 6.dp, bottom = 10.dp),
         ) {
@@ -468,17 +468,16 @@ private fun TranslateToggle(on: Boolean, onClick: () -> Unit) {
     val haptic = rememberHaptics()
     val name = stringResource(R.string.translation)
     val status = stringResource(if (on) R.string.translation_shown else R.string.translation_hidden)
-    // The ring fills and empties rather than switching in a frame; the outline stays
-    // under the fill, so the shape never changes, only what is inside it.
+    // Fills and empties rather than switching in a frame; the glass stays under the fill,
+    // so the shape never changes, only what is inside it.
     val fill by animateColorAsState(if (on) Palette.Accent else Palette.Accent.copy(alpha = 0f), tween(MOTION_MS), label = "fill")
     val tint by animateColorAsState(if (on) Palette.OnAccent else Palette.Label, tween(MOTION_MS), label = "tint")
-    val edge by animateColorAsState(if (on) Palette.Accent else Palette.SecondaryLabel, tween(MOTION_MS), label = "edge")
     Box(
         Modifier
             .size(44.dp)
             .clip(CircleShape)
             .background(fill)
-            .border(1.dp, edge, CircleShape)
+            .glassControl()
             .pressable(label = stringResource(if (on) R.string.hide_translation else R.string.show_translation)) {
                 haptic(if (on) Haptic.ToggleOff else Haptic.ToggleOn)
                 onClick()
@@ -510,6 +509,7 @@ private fun PlayButton(playing: Boolean, busy: Boolean, enabled: Boolean, onClic
             .size(60.dp)
             .clip(CircleShape)
             .background(if (enabled) Palette.Label else Palette.TertiaryFill)
+            .border(1.dp, rim(Palette.Light), CircleShape)
             .pressable(
                 enabled = enabled,
                 label = label,
@@ -654,7 +654,7 @@ private fun TranslationCard(state: TranslationState, prose: TextStyle, onModels:
             .padding(horizontal = PanelInset)
             .padding(bottom = 4.dp)
             .fillMaxWidth()
-            .panel(LocalHazeState.current, style = GlassStyle.Amber, edge = Palette.AmberGlassEdge)
+            .panel(style = GlassStyle.Amber)
             .padding(horizontal = 22.dp, vertical = 16.dp),
     ) {
         // "Translating…" gives way to the translation by cross-fading while the card

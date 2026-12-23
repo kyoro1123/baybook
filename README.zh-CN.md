@@ -55,7 +55,7 @@
 
 ### 为夜里读书而做
 
-- 安静的黑色磨砂玻璃界面。暖灰色文字配近黑的底色，长时间阅读不刺眼。
+- 深棕底色配奶油色文字，夜里读久了也不刺眼；按钮和面板是浮在书页上的液态玻璃。
 - 中文用黑体，英文正文用专为屏幕长读设计的 Literata。
 - 段落按原书的自然段排列，不会切成半句。
 - 书多了可以按书名或作者查找。
@@ -108,7 +108,7 @@ git -C third_party/zonos3 submodule update --init --depth 1 servers/ggml/ggml th
 - [ZONOS3-Mini](https://huggingface.co/Zyphra/ZONOS3-Mini)（Zyphra，用它自己的 C++ 运行时与 [ggml](https://github.com/ggml-org/ggml)）：朗读。中文音色取自 [CSEMOTIONS](https://huggingface.co/datasets/ATH-MaaS/CSEMOTIONS) 数据集的录音
 - [Hy-MT](https://huggingface.co/tencent/Hy-MT3-1.8B-GGUF)（腾讯混元）与 [llama.cpp](https://github.com/ggml-org/llama.cpp)：翻译
 - [Literata](https://github.com/googlefonts/literata)：英文正文字体，SIL Open Font License
-- [Haze](https://github.com/chrisbanes/haze)：磨砂玻璃效果
+- [AndroidLiquidGlass](https://github.com/Kyant0/AndroidLiquidGlass)（Kyant）：玻璃的折射参考了它的着色器，Apache License 2.0
 - [foliate-js](https://github.com/johnfactotum/foliate-js)：MOBI / AZW3 的读取移植自它的解码器，MIT 许可证
 
 模型与字体的版权归各自作者所有。

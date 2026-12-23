@@ -16,6 +16,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import app.baybook.ui.design.BackdropHost
 import app.baybook.ui.library.LibraryScreen
 import app.baybook.ui.reader.ReaderScreen
 import app.baybook.ui.settings.SettingsScreen
@@ -44,24 +45,28 @@ fun NavGraph(navController: NavHostController = rememberNavController()) {
         popExitTransition = { slideOutHorizontally(tween(PUSH_MS, easing = easing)) { it } },
     ) {
         composable(Screen.Library.route) {
-            LibraryScreen(
-                onBookOpen = { bookId -> navController.navigate(Screen.Reader.createRoute(bookId)) },
-                onSettingsOpen = { navController.navigate(Screen.Settings.route) },
-            )
+            BackdropHost {
+                LibraryScreen(
+                    onBookOpen = { bookId -> navController.navigate(Screen.Reader.createRoute(bookId)) },
+                    onSettingsOpen = { navController.navigate(Screen.Settings.route) },
+                )
+            }
         }
 
         composable(
             route = Screen.Reader.route,
             arguments = listOf(navArgument("bookId") { type = NavType.StringType }),
         ) {
-            ReaderScreen(
-                onBack = { navController.popBackStack() },
-                onModels = { navController.navigate(Screen.Settings.route) },
-            )
+            BackdropHost {
+                ReaderScreen(
+                    onBack = { navController.popBackStack() },
+                    onModels = { navController.navigate(Screen.Settings.route) },
+                )
+            }
         }
 
         composable(Screen.Settings.route) {
-            SettingsScreen(onBack = { navController.popBackStack() })
+            BackdropHost { SettingsScreen(onBack = { navController.popBackStack() }) }
         }
     }
 }

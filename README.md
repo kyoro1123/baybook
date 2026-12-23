@@ -55,7 +55,7 @@ Drop in an EPUB, MOBI, AZW3 or TXT file and hit play. Tables of contents, footno
 
 ### Easy on the eyes at night
 
-- A quiet, smoky-glass dark theme. Warm grey text on near-black, so it doesn't glare at 1 a.m.
+- Cream text on a dark, warm brown page, so it doesn't glare at 1 a.m., with controls of liquid glass floating over it.
 - English books are set in Literata, a typeface designed for long reads on screens.
 - Text follows the book's own paragraphs.
 - Find a book on your shelf by title or author.
@@ -108,7 +108,7 @@ The internals (native layer, streaming synthesis, paragraph splitting) are writt
 - [ZONOS3-Mini](https://huggingface.co/Zyphra/ZONOS3-Mini) by Zyphra, run on its own C++ runtime and [ggml](https://github.com/ggml-org/ggml): the voice. The Chinese voices come from recordings in [CSEMOTIONS](https://huggingface.co/datasets/ATH-MaaS/CSEMOTIONS)
 - [Hy-MT](https://huggingface.co/tencent/Hy-MT3-1.8B-GGUF) by Tencent Hunyuan and [llama.cpp](https://github.com/ggml-org/llama.cpp): the translator
 - [Literata](https://github.com/googlefonts/literata): English body text, SIL Open Font License
-- [Haze](https://github.com/chrisbanes/haze): the frosted glass
+- [AndroidLiquidGlass](https://github.com/Kyant0/AndroidLiquidGlass) by Kyant: the lens in the glass follows its shader, Apache License 2.0
 - [foliate-js](https://github.com/johnfactotum/foliate-js): the MOBI and AZW3 reader is ported from its decoder, MIT License
 
 Models and fonts belong to their respective authors.

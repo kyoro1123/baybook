@@ -81,7 +81,7 @@ import app.baybook.ui.theme.Palette
 // ── Bars ──────────────────────────────────────────────────────────────────────
 
 /**
- * The top bar: a floating capsule of smoked glass under the status bar — a [panel], the
+ * The top bar: a floating capsule of glass under the status bar — a [panel], the
  * same as the reader's player, so a screen has one kind of floating thing rather than a band
  * at the top and an island at the bottom. Without a title there is nothing for a long
  * capsule to hold, so the back button and the actions each float as a small panel.
@@ -132,7 +132,7 @@ fun GlassTopBar(
                         Modifier
                             .size(SmallPanel)
                             .graphicsLayer { alpha = presence }
-                            .panel(LocalHazeState.current, CircleShape),
+                            .panel(CircleShape),
                         contentAlignment = Alignment.Center,
                     ) { navigation() }
                 }
@@ -142,7 +142,7 @@ fun GlassTopBar(
                         Modifier
                             .height(SmallPanel)
                             .graphicsLayer { alpha = presence }
-                            .panel(LocalHazeState.current, CircleShape)
+                            .panel(CircleShape)
                             .padding(horizontal = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         content = actions,
@@ -165,7 +165,7 @@ fun GlassTopBar(
                 val glass = Modifier
                     .matchParentSize()
                     .padding(horizontal = inset, vertical = PillShrink * (1f - presence))
-                Box(glass.panel(LocalHazeState.current))
+                Box(glass.panel())
                 BarContent(title, subtitle, subtitleEnd, navigation, onTitleClick, titleClickLabel, presence, quiet, { titleWidth = it }, actions)
                 if (quiet) WakeArea(glass, onWake)
             }
@@ -204,7 +204,7 @@ fun GlassSearchBar(
             .padding(horizontal = PanelInset)
             .padding(top = 4.dp, bottom = 4.dp)
             .height(SmallPanel)
-            .panel(LocalHazeState.current, CircleShape)
+            .panel(CircleShape)
             .padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -382,8 +382,7 @@ fun GlassIconButton(
     Box(
         modifier = modifier
             .size(size)
-            .clip(CircleShape)
-            .then(if (filled) Modifier.border(1.dp, tint.copy(alpha = OUTLINE_ALPHA), CircleShape) else Modifier)
+            .then(if (filled) Modifier.glassControl(tone = tint) else Modifier.clip(CircleShape))
             .pressable(enabled = enabled, label = contentDescription, onClick = onClick)
             .semantics { this.contentDescription = contentDescription },
         contentAlignment = Alignment.Center,
@@ -400,8 +399,8 @@ fun GlassIconButton(
 // ── Buttons ───────────────────────────────────────────────────────────────────
 
 /**
- * Filled: the one primary action on a surface. Tinted: an amber outline. Destructive: the
- * same outline in red — never filled, since a destructive action is never the primary one
+ * Filled: the one primary action on a surface. Tinted: amber glass. Destructive: the
+ * same glass in red — never filled, since a destructive action is never the primary one
  * (a solid button gets pressed without being read).
  */
 enum class ButtonKind { Filled, Tinted, Destructive }
@@ -415,27 +414,24 @@ fun PillButton(
     kind: ButtonKind = ButtonKind.Filled,
     enabled: Boolean = true,
 ) {
-    val outlined = kind != ButtonKind.Filled
-    val tone = if (kind == ButtonKind.Destructive) Palette.Destructive else Palette.Accent
-    val container = when {
-        outlined -> Color.Transparent
-        enabled -> Palette.Accent
-        else -> Palette.TertiaryFill
+    val tone = when {
+        !enabled -> Palette.TertiaryLabel
+        kind == ButtonKind.Destructive -> Palette.Destructive
+        else -> Palette.Accent
     }
     val content = when {
-        !enabled -> Palette.TertiaryLabel
-        kind == ButtonKind.Filled -> Palette.OnAccent
+        enabled && kind == ButtonKind.Filled -> Palette.OnAccent
         else -> tone
     }
     Box(
         modifier = modifier
             .heightIn(min = 44.dp)
-            .clip(CircleShape)
-            .background(container)
             .then(
-                if (outlined) {
-                    Modifier.border(1.dp, (if (enabled) tone else Palette.TertiaryLabel).copy(alpha = OUTLINE_ALPHA), CircleShape)
-                } else Modifier
+                if (enabled && kind == ButtonKind.Filled) {
+                    Modifier.clip(CircleShape).background(Palette.Accent).border(1.dp, rim(Palette.Light), CircleShape)
+                } else {
+                    Modifier.glassControl(tone = tone, body = 0.14f)
+                }
             )
             .pressable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 20.dp, vertical = 10.dp),
@@ -448,10 +444,9 @@ fun PillButton(
 // ── Choice ────────────────────────────────────────────────────────────────────
 
 /**
- * A segmented control drawn in the panel's language: a hairline capsule for the track and
- * an outlined capsule that slides to the choice, the same ring the player puts round its
- * translate button. No grey slabs: on smoked glass a solid fill reads as a different
- * material. Labels never move; only the ring does, and the chosen label is the bright one.
+ * A segmented control: a groove, darker than what it is cut into, and a piece of the same
+ * glass as every other control sliding in it to the choice. Labels never move; only the
+ * glass does, and the chosen label is the bright one.
  */
 @Composable
 fun SegmentedControl(
@@ -466,7 +461,7 @@ fun SegmentedControl(
             .fillMaxWidth()
             .height(40.dp)
             .clip(CircleShape)
-            .border(1.dp, Palette.GlassEdge, CircleShape)
+            .background(Palette.Groove)
             .padding(3.dp),
     ) {
         val width = maxWidth / options.size
@@ -481,9 +476,7 @@ fun SegmentedControl(
                     .offset { IntOffset(offset.roundToPx(), 0) }
                     .width(width)
                     .fillMaxHeight()
-                    .clip(CircleShape)
-                    .background(Palette.TertiaryFill)
-                    .border(1.dp, Palette.SecondaryLabel.copy(alpha = OUTLINE_ALPHA), CircleShape),
+                    .glassControl(body = 0.18f),
             )
         }
         Row(Modifier.fillMaxWidth().fillMaxHeight()) {
@@ -514,7 +507,7 @@ fun SegmentedControl(
     }
 }
 
-/** − | + in one outlined capsule, the same ring as the other controls on glass. */
+/** − | + in one capsule of glass. */
 @Composable
 fun Stepper(
     onDecrease: () -> Unit,
@@ -526,8 +519,7 @@ fun Stepper(
     Row(
         modifier
             .height(36.dp)
-            .clip(CircleShape)
-            .border(1.dp, Palette.SecondaryLabel.copy(alpha = OUTLINE_ALPHA), CircleShape),
+            .glassControl(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         StepHalf(Icons.Rounded.Remove, stringResource(R.string.decrease), canDecrease, onDecrease)
@@ -585,9 +577,9 @@ fun ChosenTick(chosen: Boolean) {
 // ── Grouped lists ─────────────────────────────────────────────────────────────
 
 /**
- * A group: a caption above, rows inside one hairline outline, an optional note below.
- * Only the outline, as the player's panel shows over an empty page: a lighter card would
- * be a second material, and inside a sheet a card on a panel is a box in a box.
+ * A group: a caption above, rows on one faint pane with the glass's lit edge, an optional
+ * note below. The same edge as the panels, so a page of settings and the player over a
+ * page of text are visibly the same thing.
  */
 @Composable
 fun Section(
@@ -611,7 +603,7 @@ fun Section(
         }
         Column(
             if (bare) Modifier.fillMaxWidth()
-            else Modifier.fillMaxWidth().clip(SectionShape).border(1.dp, Palette.GlassEdge, SectionShape),
+            else Modifier.fillMaxWidth().glassControl(SectionShape, body = 0.05f),
             content = content,
         )
         if (footer != null) {
@@ -686,6 +678,3 @@ fun ListRow(
 
 /** A section card's corner: the panel's family, scaled down for a card that holds rows. */
 private val SectionShape = RoundedCornerShape(20.dp)
-
-/** How strongly a control's ring shows: a little under the player's translate button. */
-private const val OUTLINE_ALPHA = 0.6f

@@ -12,7 +12,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.basicMarquee
-import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -78,6 +77,7 @@ import app.baybook.ui.design.GlassTopBar
 import app.baybook.ui.design.LargeTitle
 import app.baybook.ui.design.MOTION_MS
 import app.baybook.ui.design.PillButton
+import app.baybook.ui.design.glassControl
 import app.baybook.ui.design.pressable
 import app.baybook.ui.theme.Palette
 
@@ -386,8 +386,7 @@ private fun VoiceSetupRow(downloaded: Int?, onSetup: () -> Unit, modifier: Modif
     Column(
         modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .border(1.dp, Palette.GlassEdge, RoundedCornerShape(20.dp))
+            .glassControl(RoundedCornerShape(20.dp), body = 0.05f)
             .pressable(label = stringResource(R.string.get_voice_model), onClick = onSetup)
             .padding(horizontal = 18.dp, vertical = 14.dp),
     ) {
