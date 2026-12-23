@@ -13,7 +13,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.basicMarquee
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -303,6 +302,13 @@ private fun ImportButton(importing: Boolean, onClick: () -> Unit) {
 @Composable
 private fun BookTile(book: Book, progress: Float, onOpen: () -> Unit, onDetails: () -> Unit, modifier: Modifier = Modifier) {
     val details = stringResource(R.string.book_details)
+    // The name answers a finger just as the cover does.
+    val opens = Modifier.pressable(
+        label = stringResource(R.string.start_listening),
+        longPressLabel = details,
+        onLongPress = onDetails,
+        onClick = onOpen,
+    )
     // Each line is held to its style's line height. Left to itself a line is as tall as
     // its font, and a Latin title and a Chinese one are a few pixels apart, so a row of
     // cards would not end level.
@@ -317,18 +323,12 @@ private fun BookTile(book: Book, progress: Float, onOpen: () -> Unit, onDetails:
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(2f / 3f)
-                .clip(RoundedCornerShape(8.dp))
-                .combinedClickable(
-                    onClickLabel = stringResource(R.string.start_listening),
-                    onLongClickLabel = details,
-                    onLongClick = onDetails,
-                    onClick = onOpen,
-                ),
+                .then(opens)
+                .clip(RoundedCornerShape(8.dp)),
         )
         Spacer(Modifier.height(10.dp))
         Row(verticalAlignment = Alignment.Top) {
-            // The name opens the book as its cover does.
-            Column(Modifier.weight(1f).pressable(label = stringResource(R.string.start_listening), onClick = onOpen)) {
+            Column(Modifier.weight(1f).then(opens)) {
                 // One line, so every card in a row ends at the same height whatever its
                 // title; a title too long for it scrolls through once in a while instead
                 // of being cut to "…".
