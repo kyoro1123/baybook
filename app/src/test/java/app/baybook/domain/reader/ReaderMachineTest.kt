@@ -256,6 +256,17 @@ class ReaderMachineTest {
         }
     }
 
+    @Test
+    fun `the sleep timer also stops a voice that was only waiting to go on`() {
+        val dragging = playing.on(ReaderEvent.TouchDown).state.on(ReaderEvent.SleepReached).state
+        val (lifted, commands) = dragging.on(ReaderEvent.TouchUp)
+        assertFalse(lifted.playing)
+        assertFalse(ReaderCommand.Play in commands)
+
+        val looking = playing.on(ReaderEvent.ToggleTranslation).state.on(ReaderEvent.SleepReached).state
+        assertFalse(looking.on(ReaderEvent.ToggleTranslation).state.playing)
+    }
+
     // ── Every state, every event ──────────────────────────────────────────────
 
     @Test

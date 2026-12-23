@@ -194,8 +194,10 @@ private fun ReaderState.step(event: ReaderEvent): Transition = when (event) {
         if (event.playing == playing || (event.playing && scrubbing)) Transition(this)
         else Transition(copy(playing = event.playing))
 
-    // Stopping, not seeking: the position stays where the listener fell asleep.
-    ReaderEvent.SleepReached -> Transition(copy(playing = false), listOf(ReaderCommand.Pause))
+    // Stopping, not seeking: the position stays where the listener fell asleep. Nothing
+    // is left to resume either: a finger lifting or a card put away after the timer ran
+    // out would otherwise start a voice that no timer is left to stop.
+    ReaderEvent.SleepReached -> Transition(copy(playing = false, resume = false), listOf(ReaderCommand.Pause))
 
     // A fresh chapter is a fresh state; loading is what issues the audio, so there is
     // no Play command to give — `playing` is the instruction the loader reads.
