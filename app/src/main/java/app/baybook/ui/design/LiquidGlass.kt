@@ -7,7 +7,6 @@ import android.os.Build
 import androidx.annotation.RequiresApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -36,16 +35,11 @@ import androidx.compose.ui.unit.dp
 import app.baybook.ui.theme.Palette
 
 /*
- * Liquid glass, in two parts that share one edge:
+ * Smoked black glass that bends the page at its rim.
  *
- *  - [panel]: what floats over the page. It bends the page at its rim, the way a thick
- *    piece of glass does, and softens it in the middle so words on top stay readable.
- *  - [glassControl]: what sits on a panel or in a list. Nothing behind it is worth
- *    bending (Apple keeps the lens out of the content layer for the same reason), so it
- *    is only a faint body and the same lit edge.
- *
- * The light is fixed, from the top left, and nothing moves by itself: this is a page
- * people read for an hour.
+ * Only for what floats over the page, and never glass on glass: what sits on a panel is
+ * flat, a thin overlay that belongs to it (Apple's own rule for Liquid Glass). The light
+ * is fixed and nothing moves by itself: this is a page people read for an hour.
  */
 
 /** The page as drawn, for the glass above it to bend. One per screen; see [BackdropHost]. */
@@ -77,7 +71,7 @@ internal fun Modifier.backdropSource(backdrop: Backdrop?): Modifier =
 class GlassStyle private constructor(val blur: Dp, val tint: Color, val fallback: Color, val light: Color = Palette.Light) {
     companion object {
         /** Bars and the player: a few words, with the page showing through. */
-        val Regular = GlassStyle(4.dp, Palette.GlassTint, Palette.GlassFallback)
+        val Regular = GlassStyle(8.dp, Palette.GlassTint, Palette.GlassFallback)
 
         /** Sheets and alerts: lists to read, so the page is only light and shade behind them. */
         val Thick = GlassStyle(24.dp, Palette.ThickGlassTint, Palette.GlassFallback)
@@ -100,33 +94,14 @@ fun Modifier.panel(shape: RoundedCornerShape = PanelShape, style: GlassStyle = G
     } else {
         Modifier.clip(shape).background(style.fallback)
     }
-    pane.background(Sheen).border(1.dp, rim(style.light), shape)
+    pane.border(1.dp, rim(style.light), shape)
 }
 
-/**
- * A control's own glass. [tone] colours body and edge together: red for a deletion, amber
- * for something to do.
- */
-fun Modifier.glassControl(shape: RoundedCornerShape = CircleShape, tone: Color = Palette.Light, body: Float = 0.08f): Modifier =
-    clip(shape)
-        .background(Brush.verticalGradient(listOf(tone.copy(alpha = body * tone.alpha), tone.copy(alpha = body * tone.alpha * 0.4f))))
-        .border(1.dp, rim(tone), shape)
-
-/**
- * Light running along an edge: brightest where it falls, at the top left, nearly gone
- * along the sides, and caught again at the far corner as it leaves the glass.
- */
-fun rim(light: Color): Brush = Brush.linearGradient(
-    0f to light.copy(alpha = 0.90f * light.alpha),
-    0.22f to light.copy(alpha = 0.22f * light.alpha),
-    0.60f to light.copy(alpha = 0.08f * light.alpha),
-    1f to light.copy(alpha = 0.60f * light.alpha),
-)
-
-private val Sheen = Brush.verticalGradient(
-    0f to Palette.Light.copy(alpha = 0.07f),
-    0.5f to Palette.Light.copy(alpha = 0.02f),
-    1f to Palette.Light.copy(alpha = 0.035f),
+/** An even hairline, with a short stretch of light where it falls, at the top left. */
+private fun rim(light: Color): Brush = Brush.linearGradient(
+    0f to light.copy(alpha = 0.42f),
+    0.22f to light.copy(alpha = 0.10f),
+    1f to light.copy(alpha = 0.10f),
 )
 
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
@@ -140,7 +115,6 @@ private fun Modifier.lens(backdrop: Backdrop, shape: RoundedCornerShape, style: 
                 setFloatUniform("radius", shape.topStart.toPx(size, this@drawWithCache).coerceAtMost(size.minDimension / 2))
                 setFloatUniform("depth", LensDepth.toPx())
                 setFloatUniform("bend", LensBend.toPx())
-                setFloatUniform("light", style.light.red, style.light.green, style.light.blue)
             }
             val blur = style.blur.toPx()
             val page = obtainGraphicsLayer().apply {
@@ -164,10 +138,9 @@ private val LensBend = 30.dp
 
 /**
  * The curved rim of a slab of glass: flat in the middle, and toward the edge the page is
- * drawn from further and further inside, with red and blue parting slightly as they bend.
+ * drawn from further and further inside.
  * What is bright behind it, a white cover say, is turned down so that the cream words on
- * the glass stay readable; a page of text is dark already and is left alone. Then the
- * light, spilling a little way in from the two corners that catch it.
+ * the glass stay readable; a page of text is dark already and is left alone.
  * The rounded-rectangle distance and the circular profile follow Kyant's
  * AndroidLiquidGlass (Apache 2.0, see assets/licenses).
  */
@@ -177,7 +150,6 @@ uniform float2 size;
 uniform float radius;
 uniform float depth;
 uniform float bend;
-uniform float3 light;
 
 half4 dim(half4 c) {
     float luma = dot(c.rgb, half3(0.299, 0.587, 0.114));
@@ -193,10 +165,6 @@ half4 main(float2 at) {
     float2 corner = max(q, 0.0);
     float2 out_ = dot(corner, corner) > 0.0 ? normalize(corner) : (q.x > q.y ? float2(1.0, 0.0) : float2(0.0, 1.0));
     float2 pull = -sign(c) * out_ * (1.0 - sqrt(1.0 - x * x)) * bend;
-    half4 mid = page.eval(at + pull);
-    half4 bent = dim(half4(page.eval(at + pull * 1.12).r, mid.g, page.eval(at + pull * 0.88).b, mid.a));
-    float facing = abs(dot(sign(c) * out_, float2(0.7071, 0.7071)));
-    float corners = abs(at.x / size.x + at.y / size.y - 1.0);
-    return bent + half4(half3(light) * x * x * x * facing * corners * 0.30, 0.0);
+    return dim(page.eval(at + pull));
 }
 """

@@ -13,7 +13,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -56,7 +55,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -89,9 +87,7 @@ import app.baybook.ui.design.PanelInset
 import app.baybook.ui.design.Section
 import app.baybook.ui.design.SegmentedControl
 import app.baybook.ui.design.Stepper
-import app.baybook.ui.design.glassControl
 import app.baybook.ui.design.panel
-import app.baybook.ui.design.rim
 import app.baybook.ui.design.pressable
 import app.baybook.ui.design.rememberHaptics
 import app.baybook.ui.design.Haptic
@@ -460,24 +456,22 @@ private fun SheetButton(
 }
 
 /**
- * The translation shown or put away. Put away is an outline, shown is filled: the state
- * shows in the shape, not only the colour.
+ * The translation shown or put away: a faint disc, or a solid bright one. The difference
+ * is in brightness as well as hue, and the card itself is on the page or not.
  */
 @Composable
 private fun TranslateToggle(on: Boolean, onClick: () -> Unit) {
     val haptic = rememberHaptics()
     val name = stringResource(R.string.translation)
     val status = stringResource(if (on) R.string.translation_shown else R.string.translation_hidden)
-    // Fills and empties rather than switching in a frame; the glass stays under the fill,
-    // so the shape never changes, only what is inside it.
-    val fill by animateColorAsState(if (on) Palette.Accent else Palette.Accent.copy(alpha = 0f), tween(MOTION_MS), label = "fill")
+    // Fades rather than switching in a frame; the shape never changes, only its colour.
+    val fill by animateColorAsState(if (on) Palette.Accent else Palette.SecondaryFill, tween(MOTION_MS), label = "fill")
     val tint by animateColorAsState(if (on) Palette.OnAccent else Palette.Label, tween(MOTION_MS), label = "tint")
     Box(
         Modifier
             .size(44.dp)
             .clip(CircleShape)
             .background(fill)
-            .glassControl()
             .pressable(label = stringResource(if (on) R.string.hide_translation else R.string.show_translation)) {
                 haptic(if (on) Haptic.ToggleOff else Haptic.ToggleOn)
                 onClick()
@@ -509,7 +503,6 @@ private fun PlayButton(playing: Boolean, busy: Boolean, enabled: Boolean, onClic
             .size(60.dp)
             .clip(CircleShape)
             .background(if (enabled) Palette.Label else Palette.TertiaryFill)
-            .border(1.dp, rim(Palette.Light), CircleShape)
             .pressable(
                 enabled = enabled,
                 label = label,
@@ -731,7 +724,7 @@ private fun PlaybackSheet(
 
     GlassSheet(onDismiss = onDismiss, title = stringResource(R.string.listen)) {
         Column(Modifier.verticalScroll(rememberScrollState())) {
-            Section(header = stringResource(R.string.speed), bare = true) {
+            Section(header = stringResource(R.string.speed)) {
                 SegmentedControl(
                     options = RATES.map(::rateLabel),
                     // Stored in permille, so compare there rather than on floats.
@@ -744,7 +737,7 @@ private fun PlaybackSheet(
 
             // One row of segments, like speed: as a list of five rows the sheet grew taller
             // than the screen, leaving nothing above it to tap or pull down.
-            Section(header = stringResource(R.string.sleep_timer), bare = true, modifier = Modifier.padding(bottom = 20.dp)) {
+            Section(header = stringResource(R.string.sleep_timer), modifier = Modifier.padding(bottom = 20.dp)) {
                 val options = SleepOption.entries
                 SegmentedControl(
                     options = options.map { it.label() },

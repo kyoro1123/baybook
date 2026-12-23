@@ -55,7 +55,7 @@ Drop in an EPUB, MOBI, AZW3 or TXT file and hit play. Tables of contents, footno
 
 ### Easy on the eyes at night
 
-- Cream text on a dark, warm brown page, so it doesn't glare at 1 a.m., with controls of liquid glass floating over it.
+- A quiet theme of smoked black glass. Warm grey text on near-black, so it doesn't glare at 1 a.m.
 - English books are set in Literata, a typeface designed for long reads on screens.
 - Text follows the book's own paragraphs.
 - Find a book on your shelf by title or author.

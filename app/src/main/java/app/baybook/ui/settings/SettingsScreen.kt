@@ -128,7 +128,6 @@ fun SettingsContent(
                     Section(
                         header = stringResource(R.string.app_language),
                         footer = stringResource(R.string.app_language_footer),
-                        bare = true,
                     ) {
                         SegmentedControl(
                             options = Language.entries.map { it.label },

@@ -9,7 +9,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,7 +28,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -382,7 +380,8 @@ fun GlassIconButton(
     Box(
         modifier = modifier
             .size(size)
-            .then(if (filled) Modifier.glassControl(tone = tint) else Modifier.clip(CircleShape))
+            .clip(CircleShape)
+            .then(if (filled) Modifier.background(tint.copy(alpha = TONE_FILL)) else Modifier)
             .pressable(enabled = enabled, label = contentDescription, onClick = onClick)
             .semantics { this.contentDescription = contentDescription },
         contentAlignment = Alignment.Center,
@@ -399,8 +398,8 @@ fun GlassIconButton(
 // ── Buttons ───────────────────────────────────────────────────────────────────
 
 /**
- * Filled: the one primary action on a surface. Tinted: amber glass. Destructive: the
- * same glass in red — never filled, since a destructive action is never the primary one
+ * Filled: the one primary action on a surface. Tinted: amber words on a faint
+ * amber fill. Destructive: the same in red — never filled, since a destructive action is never the primary one
  * (a solid button gets pressed without being read).
  */
 enum class ButtonKind { Filled, Tinted, Destructive }
@@ -426,13 +425,8 @@ fun PillButton(
     Box(
         modifier = modifier
             .heightIn(min = 44.dp)
-            .then(
-                if (enabled && kind == ButtonKind.Filled) {
-                    Modifier.clip(CircleShape).background(Palette.Accent).border(1.dp, rim(Palette.Light), CircleShape)
-                } else {
-                    Modifier.glassControl(tone = tone, body = 0.14f)
-                }
-            )
+            .clip(CircleShape)
+            .background(if (enabled && kind == ButtonKind.Filled) Palette.Accent else tone.copy(alpha = TONE_FILL))
             .pressable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 20.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center,
@@ -444,9 +438,9 @@ fun PillButton(
 // ── Choice ────────────────────────────────────────────────────────────────────
 
 /**
- * A segmented control: a groove, darker than what it is cut into, and a piece of the same
- * glass as every other control sliding in it to the choice. Labels never move; only the
- * glass does, and the chosen label is the bright one.
+ * A segmented control: the options lie straight on the surface, and a flat, faint capsule
+ * slides under the chosen one, whose label is the bright one. No track and no outline: a
+ * groove with a glass bead in it looked like a second object set into the panel.
  */
 @Composable
 fun SegmentedControl(
@@ -461,8 +455,8 @@ fun SegmentedControl(
             .fillMaxWidth()
             .height(40.dp)
             .clip(CircleShape)
-            .background(Palette.Groove)
-            .padding(3.dp),
+            // The capsule starts where the words above and below it do.
+            .padding(horizontal = 16.dp, vertical = 3.dp),
     ) {
         val width = maxWidth / options.size
         val offset by animateDpAsState(
@@ -476,7 +470,8 @@ fun SegmentedControl(
                     .offset { IntOffset(offset.roundToPx(), 0) }
                     .width(width)
                     .fillMaxHeight()
-                    .glassControl(body = 0.18f),
+                    .clip(CircleShape)
+                    .background(Palette.SecondaryFill),
             )
         }
         Row(Modifier.fillMaxWidth().fillMaxHeight()) {
@@ -507,7 +502,7 @@ fun SegmentedControl(
     }
 }
 
-/** − | + in one capsule of glass. */
+/** − | + in one flat capsule. */
 @Composable
 fun Stepper(
     onDecrease: () -> Unit,
@@ -519,7 +514,8 @@ fun Stepper(
     Row(
         modifier
             .height(36.dp)
-            .glassControl(),
+            .clip(CircleShape)
+            .background(Palette.SecondaryFill),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         StepHalf(Icons.Rounded.Remove, stringResource(R.string.decrease), canDecrease, onDecrease)
@@ -577,20 +573,18 @@ fun ChosenTick(chosen: Boolean) {
 // ── Grouped lists ─────────────────────────────────────────────────────────────
 
 /**
- * A group: a caption above, rows on one faint pane with the glass's lit edge, an optional
- * note below. The same edge as the panels, so a page of settings and the player over a
- * page of text are visibly the same thing.
+ * A group: a caption above, rows parted by hairlines, an optional note below. Nothing is
+ * drawn round it: inside a sheet an outline is a box in a box, and space does the grouping.
  */
 @Composable
 fun Section(
     modifier: Modifier = Modifier,
     header: String? = null,
     footer: String? = null,
-    /** No card: for a control that is its own container, like a segmented control. */
-    bare: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Column(modifier.fillMaxWidth().padding(horizontal = PanelInset)) {
+    // With the rows' own 16dp, words start 20dp in: in line with the titles above them.
+    Column(modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
         if (header != null) {
             Text(
                 header,
@@ -601,11 +595,7 @@ fun Section(
         } else {
             Spacer(Modifier.height(20.dp))
         }
-        Column(
-            if (bare) Modifier.fillMaxWidth()
-            else Modifier.fillMaxWidth().glassControl(SectionShape, body = 0.05f),
-            content = content,
-        )
+        Column(Modifier.fillMaxWidth(), content = content)
         if (footer != null) {
             Text(
                 footer,
@@ -617,12 +607,12 @@ fun Section(
     }
 }
 
-/** The hairline between rows, inset to where the text starts. */
+/** The hairline between rows, as wide as their words. */
 @Composable
 fun RowDivider(inset: Dp = 16.dp) {
     Box(
         Modifier
-            .padding(start = inset)
+            .padding(horizontal = inset)
             .fillMaxWidth()
             .height(0.5.dp)
             .background(Palette.Separator)
@@ -676,5 +666,5 @@ fun ListRow(
     }
 }
 
-/** A section card's corner: the panel's family, scaled down for a card that holds rows. */
-private val SectionShape = RoundedCornerShape(20.dp)
+/** How strongly a control's own colour fills it: enough to show the button's shape. */
+private const val TONE_FILL = 0.13f

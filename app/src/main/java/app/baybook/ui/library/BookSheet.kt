@@ -100,7 +100,7 @@ fun BookDetails(book: Book, onLanguage: (Language) -> Unit, onDelete: () -> Unit
         }
 
         // The language decides how the voice reads and which way a translation goes.
-        Section(header = stringResource(R.string.book_language), footer = stringResource(R.string.book_language_footer), bare = true) {
+        Section(header = stringResource(R.string.book_language), footer = stringResource(R.string.book_language_footer)) {
             SegmentedControl(
                 options = Language.entries.map { it.label },
                 selected = Language.entries.indexOf(book.language),
@@ -108,8 +108,8 @@ fun BookDetails(book: Book, onLanguage: (Language) -> Unit, onDelete: () -> Unit
             )
         }
 
-        // A capsule in the panel's own outline, red: the same kind of control as every
-        // other button on glass, and not the primary one — that is never the destructive
+        // Red on a faint red fill: the same kind of control as every other button on a
+        // panel, and not the primary one — that is never the destructive
         // action. A red word in a list row read as a setting, not as a button.
         PillButton(
             stringResource(R.string.delete_book),

@@ -1,5 +1,6 @@
 package app.baybook.ui.library
 
+import androidx.compose.foundation.background
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.OpenDocument
@@ -77,7 +78,6 @@ import app.baybook.ui.design.GlassTopBar
 import app.baybook.ui.design.LargeTitle
 import app.baybook.ui.design.MOTION_MS
 import app.baybook.ui.design.PillButton
-import app.baybook.ui.design.glassControl
 import app.baybook.ui.design.pressable
 import app.baybook.ui.theme.Palette
 
@@ -386,7 +386,8 @@ private fun VoiceSetupRow(downloaded: Int?, onSetup: () -> Unit, modifier: Modif
     Column(
         modifier
             .fillMaxWidth()
-            .glassControl(RoundedCornerShape(20.dp), body = 0.05f)
+            .clip(RoundedCornerShape(20.dp))
+            .background(Palette.TertiaryFill)
             .pressable(label = stringResource(R.string.get_voice_model), onClick = onSetup)
             .padding(horizontal = 18.dp, vertical = 14.dp),
     ) {
