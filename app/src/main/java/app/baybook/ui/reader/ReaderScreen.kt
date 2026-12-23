@@ -342,7 +342,7 @@ private fun PlayerBar(
             .fillMaxWidth()
             .navigationBarsPadding()
             .padding(horizontal = PanelInset)
-            .padding(bottom = 8.dp),
+            .padding(bottom = PanelInset),
     ) {
         Column(
             Modifier
