@@ -6,6 +6,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.snapping.SnapPosition
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Text
@@ -27,6 +29,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
@@ -163,33 +166,29 @@ fun ChunkWheel(
         LaunchedEffect(chunk, dragging, instant) {
             if (dragging) return@LaunchedEffect
 
-            // Where the paragraph's top must sit for it to be centred.
-            fun wanted(height: Int): Int {
-                val info = listState.layoutInfo
-                return (info.viewportStartOffset + info.viewportEndOffset) / 2 - height / 2
-            }
-            fun measured() = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == chunk }
-
             // Before the first layout there is nothing to glide from: opening a chapter
             // lands on its place rather than sweeping in from a neighbour. And a finger on
             // the progress bar is followed without animation, which would only lag it.
             if (instant || listState.layoutInfo.visibleItemsInfo.isEmpty()) {
-                listState.scrollToItem(chunk)
-                measured()?.let { listState.scrollToItem(chunk, -wanted(it.size)) }
-                return@LaunchedEffect
+                return@LaunchedEffect listState.centreOn(chunk)
             }
             // A paragraph out of sight is first brought to just beyond the edge it
             // will come in from, so the jump happens off screen and the last stretch
             // is still a glide.
-            if (measured() == null) {
+            if (listState.offCentre(chunk) == null) {
                 val forward = chunk > listState.firstVisibleItemIndex
                 listState.scrollToItem((if (forward) chunk - 1 else chunk + 1).coerceIn(0, chunkCount - 1))
             }
-            val item = measured() ?: return@LaunchedEffect listState.scrollToItem(chunk)
-            listState.animateScrollBy(
-                (item.offset - wanted(item.size)).toFloat(),
-                tween(GLIDE_MS, easing = EaseInOutCubic),
-            )
+            val distance = listState.offCentre(chunk) ?: return@LaunchedEffect listState.scrollToItem(chunk)
+            listState.animateScrollBy(distance, tween(GLIDE_MS, easing = EaseInOutCubic))
+        }
+
+        // A new text size makes every paragraph another height: once they are laid out
+        // again, the one being read goes back to the middle.
+        LaunchedEffect(textStyle, maxHeight) {
+            if (dragging || listState.layoutInfo.visibleItemsInfo.isEmpty()) return@LaunchedEffect
+            withFrameNanos { }
+            listState.centreOn(chunk)
         }
 
         Box(Modifier.fillMaxSize()) {
@@ -335,3 +334,14 @@ private val EdgeMask = Brush.verticalGradient(
     0.95f to Color.Black,
     1.00f to Color.Transparent,
 )
+
+/** How far below the middle of the page a paragraph's own middle is, or null when it is out of sight. */
+private fun LazyListState.offCentre(index: Int): Float? {
+    val item = layoutInfo.visibleItemsInfo.firstOrNull { it.index == index } ?: return null
+    return item.offset + item.size / 2f - (layoutInfo.viewportStartOffset + layoutInfo.viewportEndOffset) / 2f
+}
+
+private suspend fun LazyListState.centreOn(index: Int) {
+    scrollToItem(index)
+    offCentre(index)?.let { scrollBy(it) }
+}

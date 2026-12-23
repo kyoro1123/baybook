@@ -327,7 +327,8 @@ private fun BookTile(book: Book, progress: Float, onOpen: () -> Unit, onDetails:
         )
         Spacer(Modifier.height(10.dp))
         Row(verticalAlignment = Alignment.Top) {
-            Column(Modifier.weight(1f)) {
+            // The name opens the book as its cover does.
+            Column(Modifier.weight(1f).pressable(label = stringResource(R.string.start_listening), onClick = onOpen)) {
                 // One line, so every card in a row ends at the same height whatever its
                 // title; a title too long for it scrolls through once in a while instead
                 // of being cut to "…".
