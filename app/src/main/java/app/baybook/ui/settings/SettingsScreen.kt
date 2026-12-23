@@ -125,10 +125,7 @@ fun SettingsContent(
             // Each option is written in its own language for the same reason.
             if (appLanguage != null) {
                 item {
-                    Section(
-                        header = stringResource(R.string.app_language),
-                        footer = stringResource(R.string.app_language_footer),
-                    ) {
+                    Section(header = stringResource(R.string.app_language)) {
                         SegmentedControl(
                             options = Language.entries.map { it.label },
                             selected = Language.entries.indexOf(appLanguage),
@@ -141,7 +138,7 @@ fun SettingsContent(
             item {
                 Section(
                     header = stringResource(R.string.models),
-                    footer = stringResource(if (supported) R.string.models_footer else R.string.models_unsupported),
+                    footer = if (supported) null else stringResource(R.string.error_engine_unsupported),
                 ) {
                     ModelPack.entries.forEachIndexed { index, pack ->
                         if (index > 0) RowDivider()
@@ -157,7 +154,7 @@ fun SettingsContent(
             }
 
             item {
-                Section(header = stringResource(R.string.storage), footer = stringResource(R.string.storage_footer)) {
+                Section(header = stringResource(R.string.storage)) {
                     ListRow(
                         title = stringResource(R.string.speech_cache),
                         value = cacheBytes?.let { "${it.megabytes} MB" } ?: "…",

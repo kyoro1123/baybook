@@ -12,17 +12,17 @@
     <string name="increase">Increase</string>
 
     <!-- Errors -->
-    <string name="error_model_missing">The model isn\'t downloaded yet. Get it in Settings.</string>
-    <string name="error_engine_unsupported">This phone\'s processor can\'t read aloud or translate on the device.</string>
-    <string name="error_tts_failed">Reading aloud failed. Tap play to try again.</string>
-    <string name="error_translation_failed">This passage couldn\'t be translated. Tap the translate button to try again.</string>
+    <string name="error_model_missing">Model not downloaded. Get it in Settings.</string>
+    <string name="error_engine_unsupported">This phone can\'t read aloud or translate.</string>
+    <string name="error_tts_failed">Reading aloud failed. Tap play again.</string>
+    <string name="error_translation_failed">Translation failed. Try again.</string>
     <string name="error_book_drm">This book is copy-protected and can\'t be imported.</string>
-    <string name="error_book_malformed">This book\'s file is damaged and can\'t be imported.</string>
-    <string name="error_book_unsupported">This format isn\'t supported. Import an EPUB, MOBI, AZW3 or TXT file.</string>
-    <string name="error_disk_full">Storage is full. Clear the speech cache in Settings.</string>
-    <string name="error_unknown">Something went wrong. Please try again.</string>
-    <string name="error_playback_unavailable">Couldn\'t connect to playback.</string>
-    <string name="error_no_readable_chapters">This book has no chapters that can be read aloud.</string>
+    <string name="error_book_malformed">The file is damaged and can\'t be imported.</string>
+    <string name="error_book_unsupported">Only EPUB, MOBI, AZW3 and TXT are supported.</string>
+    <string name="error_disk_full">Storage is full. Clear the cache in Settings.</string>
+    <string name="error_unknown">Something went wrong. Try again.</string>
+    <string name="error_playback_unavailable">Can\'t play. Open the book again.</string>
+    <string name="error_no_readable_chapters">This book has no readable text.</string>
 
     <!-- Library -->
     <string name="library">Library</string>
@@ -40,19 +40,19 @@
         <item quantity="other">%d chapters · New</item>
     </plurals>
     <string name="get_voice_model">Download the voice model</string>
-    <string name="voice_model_hint">About 1.1 GB, once. After that, listening works fully offline.</string>
+    <string name="voice_model_hint">About 1.1 GB, then works offline</string>
     <string name="library_empty">No books yet</string>
-    <string name="library_empty_hint">Import a book to read it or listen to it.\nEPUB, MOBI, AZW3 and TXT all work.</string>
+    <string name="library_empty_hint">EPUB, MOBI, AZW3 and TXT</string>
 
     <!-- Book -->
     <string name="delete_book_title">Delete this book?</string>
-    <string name="delete_book_message">“%s” and all its reading progress will be removed.</string>
+    <string name="delete_book_message">“%s” and its reading progress will be deleted.</string>
     <plurals name="chapter_count">
         <item quantity="one">%d chapter</item>
         <item quantity="other">%d chapters</item>
     </plurals>
     <string name="book_language">Language</string>
-    <string name="book_language_footer">Sets the language it is read aloud in and which way translation goes.</string>
+    <string name="book_language_footer">Used for reading aloud and translation</string>
     <string name="delete_book">Delete book</string>
 
     <!-- Reader -->
@@ -66,7 +66,7 @@
     <string name="read_from_here">Read aloud from here</string>
     <string name="voice_model_missing">Voice model not downloaded</string>
     <string name="voice_model_downloading">Downloading voice model · %1$d%%</string>
-    <string name="translation_model_missing">Translation model not ready</string>
+    <string name="translation_model_missing">Translation model not downloaded</string>
     <string name="go_settings">Settings</string>
     <string name="go_download">Download</string>
     <string name="typography">Text</string>
@@ -111,29 +111,25 @@
 
     <!-- Settings -->
     <string name="app_language">App language</string>
-    <string name="app_language_footer">A book\'s own language is set from its ⋯ in the library.</string>
     <string name="models">Models</string>
-    <string name="models_footer">Downloads over mobile data too, so mind the sizes above. Once downloaded, reading aloud and translation run on the phone with no internet.</string>
-    <string name="models_unsupported">This phone\'s processor is too old to read aloud or translate on the device.</string>
     <string name="model_speech">Voice model</string>
     <string name="model_translation">Translation model</string>
-    <string name="model_speech_purpose">Needed for listening</string>
-    <string name="model_translation_purpose">Used when you tap translate</string>
+    <string name="model_speech_purpose">For listening</string>
+    <string name="model_translation_purpose">For translation</string>
     <string name="model_downloading">Downloading %1$d%% · %2$s</string>
     <string name="model_verifying">Verifying…</string>
     <string name="model_ready">Ready</string>
-    <string name="model_failed">Download failed. You can try again.</string>
+    <string name="model_failed">Download failed</string>
     <string name="source_title">Download from</string>
-    <string name="source_footer">All three have the same files. Pick a fast one.</string>
+    <string name="source_footer">Same files. Pick a fast one.</string>
     <string name="source_modelscope">ModelScope</string>
     <string name="source_hf_mirror">HF Mirror</string>
     <string name="source_measuring">Measuring…</string>
     <string name="source_unreachable">Unreachable</string>
     <string name="storage">Storage</string>
-    <string name="storage_footer">Paragraphs you\'ve heard stay on the phone, so replaying and previews don\'t wait. Above 2 GB, the least recently heard are removed.</string>
     <string name="speech_cache">Speech cache</string>
     <string name="clear_cache_title">Clear the speech cache?</string>
-    <string name="clear_cache_message">Paragraphs you\'ve heard will be deleted and made again when needed. Reading progress isn\'t affected.</string>
+    <string name="clear_cache_message">Audio is made again when you listen. Reading progress stays.</string>
     <string name="about">About</string>
     <string name="version">Version</string>
 </resources>

@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -14,6 +15,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -21,6 +23,7 @@ import app.baybook.R
 import app.baybook.data.model.ModelPack
 import app.baybook.data.model.ModelSource
 import app.baybook.data.model.PackState
+import app.baybook.domain.error.ErrorCode
 import app.baybook.domain.model.Book
 import app.baybook.domain.model.Chapter
 import app.baybook.domain.model.ChapterInfo
@@ -36,11 +39,13 @@ import app.baybook.ui.design.GlassTopBar
 import app.baybook.ui.design.ListRow
 import app.baybook.ui.design.GlassStyle
 import app.baybook.ui.design.panel
+import app.baybook.ui.design.Notice
 import app.baybook.ui.design.PillButton
 import app.baybook.ui.design.RowDivider
 import app.baybook.ui.design.Section
 import app.baybook.ui.design.SegmentedControl
 import app.baybook.ui.design.Stepper
+import app.baybook.ui.error.describe
 import app.baybook.ui.library.BookDetails
 import app.baybook.ui.library.LibraryContent
 import app.baybook.ui.reader.ReaderContent
@@ -203,7 +208,28 @@ class ScreenshotTest {
 
     @Test
     fun reader_error() = shoot("reader_error") {
-        Reader(ReaderFixture.copy(reader = ReaderState(sentence = 4)), Feedback("朗读出错了，再点一次播放试试", FeedbackTone.Alarm))
+        Reader(ReaderFixture.copy(reader = ReaderState(sentence = 4)), Feedback("朗读出错，请重新播放", FeedbackTone.Alarm))
+    }
+
+    /** Every notice that can come up, since nobody can make most of them happen on purpose. */
+    @Test
+    fun errors() = shoot("errors") { Errors() }
+
+    @Test
+    @Config(qualifiers = "+en")
+    fun errors_en() = shoot("errors_en") { Errors() }
+
+    @Composable
+    private fun Errors() {
+        Column(
+            Modifier.fillMaxSize().background(Palette.Background),
+            verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            val words = ErrorCode.entries.map { it.describe() } +
+                listOf(R.string.error_playback_unavailable, R.string.error_no_readable_chapters)
+            words.forEach { Notice(Feedback(stringResource(it), FeedbackTone.Alarm)) }
+        }
     }
 
     /** The sheet's contents in a panel: the sheet itself needs a window Robolectric cannot draw. */

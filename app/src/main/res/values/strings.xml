@@ -14,17 +14,17 @@
     <string name="increase">增大</string>
 
     <!-- Errors: what the reader can do about it, never the exception text -->
-    <string name="error_model_missing">模型还没下载，去设置里下载</string>
-    <string name="error_engine_unsupported">这台手机的处理器不支持本地朗读和翻译</string>
-    <string name="error_tts_failed">朗读出错了，再点一次播放试试</string>
-    <string name="error_translation_failed">这一段没有翻译出来，再点一次「译」试试</string>
+    <string name="error_model_missing">模型未下载，请先去设置下载</string>
+    <string name="error_engine_unsupported">这台手机不支持朗读和翻译</string>
+    <string name="error_tts_failed">朗读出错，请重新播放</string>
+    <string name="error_translation_failed">翻译失败，请重试</string>
     <string name="error_book_drm">这本书有版权保护，无法导入</string>
-    <string name="error_book_malformed">这本书的文件已损坏，无法导入</string>
-    <string name="error_book_unsupported">不支持这种格式，请导入 EPUB、MOBI、AZW3 或 TXT</string>
-    <string name="error_disk_full">存储空间不足，去设置清理朗读缓存</string>
-    <string name="error_unknown">出了点问题，可以重试</string>
-    <string name="error_playback_unavailable">无法连接播放服务</string>
-    <string name="error_no_readable_chapters">这本书没有可以朗读的章节</string>
+    <string name="error_book_malformed">文件已损坏，无法导入</string>
+    <string name="error_book_unsupported">只支持 EPUB、MOBI、AZW3 和 TXT</string>
+    <string name="error_disk_full">存储空间不足，可在设置里清除缓存</string>
+    <string name="error_unknown">出错了，请重试</string>
+    <string name="error_playback_unavailable">无法播放，请重新打开这本书</string>
+    <string name="error_no_readable_chapters">这本书没有可读的文字</string>
 
     <!-- Library -->
     <string name="library">书库</string>
@@ -41,18 +41,18 @@
         <item quantity="other">%d 章 · 未开始</item>
     </plurals>
     <string name="get_voice_model">下载朗读模型</string>
-    <string name="voice_model_hint">约 1.1 GB，只需一次。之后听书完全离线。</string>
+    <string name="voice_model_hint">约 1.1 GB，下载后可离线使用</string>
     <string name="library_empty">还没有书</string>
-    <string name="library_empty_hint">导入一本书，可以读，也可以听。\n支持 EPUB、MOBI、AZW3 和 TXT。</string>
+    <string name="library_empty_hint">支持 EPUB、MOBI、AZW3 和 TXT</string>
 
     <!-- Book -->
     <string name="delete_book_title">删除这本书？</string>
-    <string name="delete_book_message">「%s」及其全部阅读进度都会被移除。</string>
+    <string name="delete_book_message">「%s」和阅读进度会一起删除。</string>
     <plurals name="chapter_count">
         <item quantity="other">%d 章</item>
     </plurals>
     <string name="book_language">语言</string>
-    <string name="book_language_footer">决定朗读的语言和翻译的方向。</string>
+    <string name="book_language_footer">影响朗读和翻译</string>
     <string name="delete_book">删除本书</string>
 
     <!-- Reader -->
@@ -66,7 +66,7 @@
     <string name="read_from_here">从这一段朗读</string>
     <string name="voice_model_missing">朗读模型未下载</string>
     <string name="voice_model_downloading">正在下载朗读模型 · %1$d%%</string>
-    <string name="translation_model_missing">翻译模型还没下载好</string>
+    <string name="translation_model_missing">翻译模型未下载</string>
     <string name="go_settings">去设置</string>
     <string name="go_download">去下载</string>
     <string name="typography">排版</string>
@@ -114,20 +114,17 @@
 
     <!-- Settings -->
     <string name="app_language">界面语言</string>
-    <string name="app_language_footer">书的语言在书库里每本书的「⋯」中设置。</string>
     <string name="models">模型</string>
-    <string name="models_footer">用流量也会下载，请留意上面的大小。下载完成后，朗读和翻译都在手机上完成，不需要联网。</string>
-    <string name="models_unsupported">这台手机的处理器太旧，无法在本机朗读和翻译。</string>
     <string name="model_speech">朗读模型</string>
     <string name="model_translation">翻译模型</string>
-    <string name="model_speech_purpose">听书必需</string>
-    <string name="model_translation_purpose">点「译」看译文时使用</string>
+    <string name="model_speech_purpose">听书需要</string>
+    <string name="model_translation_purpose">看译文需要</string>
     <string name="model_downloading">下载中 %1$d%% · %2$s</string>
     <string name="model_verifying">正在校验…</string>
     <string name="model_ready">已就绪</string>
-    <string name="model_failed">没有下载成功，可以重试</string>
-    <string name="source_title">从哪里下载</string>
-    <string name="source_footer">三个来源的文件相同，选一个速度快的。</string>
+    <string name="model_failed">下载失败</string>
+    <string name="source_title">选择下载源</string>
+    <string name="source_footer">文件相同，选速度快的</string>
     <string name="source_modelscope">魔搭社区</string>
     <string name="source_huggingface" translatable="false">Hugging Face</string>
     <string name="source_hf_mirror">HF 镜像</string>
@@ -135,10 +132,9 @@
     <string name="source_unreachable">连不上</string>
     <string name="source_speed" translatable="false">%1$.1f MB/s</string>
     <string name="storage">存储</string>
-    <string name="storage_footer">听过的段落会留在手机上，重听和试听不用再等。超过 2 GB 时自动删除最久没听的。</string>
     <string name="speech_cache">朗读缓存</string>
     <string name="clear_cache_title">清除朗读缓存？</string>
-    <string name="clear_cache_message">听过的段落会被删除，再听时重新生成。阅读进度不受影响。</string>
+    <string name="clear_cache_message">再听时会重新生成，阅读进度不变。</string>
     <string name="about">关于</string>
     <string name="version">版本</string>
 </resources>

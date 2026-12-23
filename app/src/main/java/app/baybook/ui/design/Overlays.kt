@@ -275,26 +275,32 @@ fun BoxScope.FeedbackOverlay(
             .then(if (bottomBar > 0.dp) Modifier.padding(bottom = bottomBar) else Modifier.navigationBarsPadding())
             .padding(bottom = 12.dp, start = PanelInset, end = PanelInset),
     ) {
-        Row(
-            Modifier
-                .widthIn(max = 360.dp)
-                // Half a single line's height, so one line is a capsule and a wrapped
-                // notice keeps soft corners instead of turning into a lozenge.
-                .panel(RoundedCornerShape(24.dp))
-                .heightIn(min = 48.dp)
-                .padding(horizontal = 22.dp, vertical = 13.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            if (shown?.tone == FeedbackTone.Alarm) {
-                Box(Modifier.size(7.dp).clip(CircleShape).background(Palette.Destructive))
-            }
-            Text(
-                text = shown?.message.orEmpty(),
-                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
-                textAlign = TextAlign.Center,
-            )
+        shown?.let { Notice(it) }
+    }
+}
+
+/** What [FeedbackOverlay] shows, apart from its coming and going. */
+@Composable
+fun Notice(feedback: Feedback) {
+    Row(
+        Modifier
+            .widthIn(max = 360.dp)
+            // Half a single line's height, so one line is a capsule and a wrapped
+            // notice keeps soft corners instead of turning into a lozenge.
+            .panel(RoundedCornerShape(24.dp))
+            .heightIn(min = 48.dp)
+            .padding(horizontal = 22.dp, vertical = 13.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (feedback.tone == FeedbackTone.Alarm) {
+            Box(Modifier.size(7.dp).clip(CircleShape).background(Palette.Destructive))
         }
+        Text(
+            text = feedback.message,
+            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+            textAlign = TextAlign.Center,
+        )
     }
 }
 

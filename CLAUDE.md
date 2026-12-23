@@ -63,7 +63,7 @@ adb exec-out screencap -p > shot.png      # 看手机当前屏幕
 - **Room 改表结构必须写 Migration**（当前版本 2，是 2.0 的基线；只有 1.x 的版本 1 被直接丢弃重建，书从 `files/sources/` 的原文件自动找回）。从 2 起没有 Migration 会直接报错，而不是清空用户的书库。2.0 起不为旧版本做兼容代码。
 - 翻译：`Translator`（Hy-MT 1.8B），带上一段作背景、结果存盘缓存、闲置 2 分钟卸载模型；与朗读轮流用 CPU、绝不并行（`InferenceGate` 双向互斥；并行实测两边都慢数倍），所以不预翻、不跟随朗读。模型由 `ModelStore` 用系统下载管理器下载（流量也允许，大小已标明由用户决定；点下载弹出 `SourceSheet`，魔搭社区、Hugging Face、hf-mirror 各显示实测速度，用户自己选；校验 SHA-256；失败就重试重选，不加暂停、续传、自动换源）。
 - 错误：抛 `AppException(code, detail)`；错误码在 `ui/error/ErrorText.kt` 一处映射成文案（字符串资源），从不显示异常原文。
-- 界面中英双语：所有给人看的字都在 `res/values/strings.xml`（中文，默认）与 `res/values-en/strings.xml`（英文），代码里不写中文字面量；两份缺一条 lint 会报错。ViewModel 只传 `@StringRes Int`，到界面再 `stringResource`。切换在设置页顶部，用系统的按应用语言（Android 13+，`AppLanguage`），不自己存。界面语言和书的语言是两回事：书的语言决定朗读和翻译方向。音色的名字和介绍也在资源里（`VoicePicker` 的 `Speaker.words`），`domain` 不碰 Android 资源。截图测试默认中文，`_en` 结尾的是英文版。
+- 界面中英双语：所有给人看的字都在 `res/values/strings.xml`（中文，默认）与 `res/values-en/strings.xml`（英文），代码里不写中文字面量；两份缺一条 lint 会报错。文案越短越好：标题、按钮已经说清楚的不再加说明，说明最多一句短话，出错提示只说「怎么了 + 怎么办」；全部出错提示看截图 `errors.png`。ViewModel 只传 `@StringRes Int`，到界面再 `stringResource`。切换在设置页顶部，用系统的按应用语言（Android 13+，`AppLanguage`），不自己存。界面语言和书的语言是两回事：书的语言决定朗读和翻译方向。音色的名字和介绍也在资源里（`VoicePicker` 的 `Speaker.words`），`domain` 不碰 Android 资源。截图测试默认中文，`_en` 结尾的是英文版。
 
 ## 视觉（单一主题：黑色磨砂玻璃，只在面板外缘有折射和一小段光）
 
