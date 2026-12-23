@@ -186,8 +186,9 @@ private fun ReaderState.step(event: ReaderEvent): Transition = when (event) {
         scrubbing -> Transition(copy(resume = !resume))
         playing ->
             Transition(copy(playing = false), listOf(ReaderCommand.Pause))
-        // Seek first: after scrubbing the player sits wherever it was paused.
-        else -> Transition(copy(playing = true), listOf(ReaderCommand.SeekTo(sentence), ReaderCommand.Play))
+        // No seek: whatever moved the position has already moved the player, and a pause on
+        // its own is taken up mid-sentence, as the lock screen and headphones do.
+        else -> Transition(copy(playing = true), listOf(ReaderCommand.Play))
     }
 
     // Rule 2. Put away, the card restores what showing it took away; a finger cannot be

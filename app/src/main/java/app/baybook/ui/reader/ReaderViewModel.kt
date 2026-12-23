@@ -17,6 +17,7 @@ import app.baybook.data.repository.ProgressStore
 import app.baybook.data.repository.SettingsStore
 import app.baybook.data.speech.SpeechSynthesizer
 import app.baybook.data.translation.Translator
+import app.baybook.domain.error.AppException
 import app.baybook.domain.error.ErrorCode
 import app.baybook.domain.model.Book
 import app.baybook.domain.model.Chapter
@@ -65,6 +66,8 @@ data class TranslationState(
     val loading: Boolean = true,
     /** What went wrong, in words the reader can act on. Null while loading or on success. */
     @param:StringRes val failure: Int? = null,
+    /** It went wrong for want of the model, which is something to go and fetch. */
+    val needsModel: Boolean = false,
 )
 
 data class ReaderUiState(
@@ -77,6 +80,8 @@ data class ReaderUiState(
     @param:StringRes val error: Int? = null,
     /** The voice's model is not on the phone yet: nothing can be heard until it is. */
     val needsVoice: Boolean = false,
+    /** Percent of the voice downloaded, while it is on its way. */
+    val voiceDownload: Int? = null,
     /** Listening to silence: the chunk wanted is still being spoken into existence. */
     val waiting: Boolean = false,
     val translation: TranslationState? = null,
@@ -124,6 +129,10 @@ class ReaderViewModel @Inject constructor(
     private val _sleep = MutableStateFlow(SleepOption.OFF)
     val sleep = _sleep.asStateFlow()
 
+    /** Minutes the timer has left, the one running out included; 0 when it is not counting. */
+    private val _sleepMinutes = MutableStateFlow(0)
+    val sleepMinutes = _sleepMinutes.asStateFlow()
+
     val speechRate = settings.speechRate
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 1f)
 
@@ -144,6 +153,9 @@ class ReaderViewModel @Inject constructor(
             .map { DeviceProfile.supportsLocalModels && it[ModelPack.SPEECH] == PackState.Ready }
             .distinctUntilChanged()
             .onEach { ready -> _uiState.update { it.copy(needsVoice = !ready) } }
+            .launchIn(viewModelScope)
+        models.state
+            .onEach { packs -> _uiState.update { it.copy(voiceDownload = packs[ModelPack.SPEECH]?.percent) } }
             .launchIn(viewModelScope)
         viewModelScope.launch {
             val connected = ChapterPlayback.connect(context, ::onPlayback)
@@ -295,9 +307,14 @@ class ReaderViewModel @Inject constructor(
         sleepJob?.cancel()
         _sleep.value = option
         send(ReaderEvent.SleepChanged)
+        _sleepMinutes.value = 0
         val minutes = option.minutes ?: return
         sleepJob = viewModelScope.launch {
-            delay(minutes * 60_000L)
+            for (left in minutes downTo 1) {
+                _sleepMinutes.value = left
+                delay(60_000L)
+            }
+            _sleepMinutes.value = 0
             _sleep.value = SleepOption.OFF
             send(ReaderEvent.SleepReached)
         }
@@ -450,6 +467,7 @@ class ReaderViewModel @Inject constructor(
                         translated = outcome.getOrNull(),
                         loading = false,
                         failure = outcome.exceptionOrNull()?.describe(),
+                        needsModel = (outcome.exceptionOrNull() as? AppException)?.code == ErrorCode.MODEL_MISSING,
                     )
                 )
             }

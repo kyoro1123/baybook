@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
@@ -98,6 +99,7 @@ fun LibraryScreen(
     val importing by viewModel.importing.collectAsStateWithLifecycle()
     val error by viewModel.error.collectAsStateWithLifecycle()
     val needsVoice by viewModel.needsVoice.collectAsStateWithLifecycle()
+    val voiceDownload by viewModel.voiceDownload.collectAsStateWithLifecycle()
 
     val launcher = rememberLauncherForActivityResult(OpenDocument()) { uri ->
         uri?.let { viewModel.import(it) }
@@ -124,6 +126,7 @@ fun LibraryScreen(
         importing = importing,
         error = error,
         needsVoice = needsVoice,
+        voiceDownload = voiceDownload,
         query = query,
         onQuery = { query = it },
         // Importing ends the search: the new book may not match what was typed, and
@@ -145,6 +148,8 @@ fun LibraryContent(
     importing: Boolean,
     @StringRes error: Int?,
     needsVoice: Boolean = false,
+    /** Percent of the voice downloaded, while it is on its way. */
+    voiceDownload: Int? = null,
     /** What is typed in the search field; null while the field is closed. */
     query: String? = null,
     onQuery: (String?) -> Unit = {},
@@ -208,6 +213,7 @@ fun LibraryContent(
                 ShelfKind.NoMatch -> NoMatch(shown.query, Modifier.padding(padding))
                 ShelfKind.Empty -> EmptyLibrary(
                     needsVoice = needsVoice,
+                    voiceDownload = voiceDownload,
                     onImport = onImport,
                     onSetup = onSettingsOpen,
                     modifier = Modifier.padding(padding),
@@ -238,7 +244,7 @@ fun LibraryContent(
                     }
                     if (needsVoice && query == null) {
                         item(key = "voice", span = { GridItemSpan(maxLineSpan) }) {
-                            VoiceSetupRow(onSettingsOpen, Modifier.animateItem())
+                            VoiceSetupRow(voiceDownload, onSettingsOpen, Modifier.animateItem())
                         }
                     }
                     items(shelf, key = { it.id }) { book ->
@@ -358,6 +364,9 @@ private fun BookTile(book: Book, progress: Float, onOpen: () -> Unit, onDetails:
                 Modifier
                     .padding(start = 4.dp)
                     .size(28.dp)
+                    // A full target for the finger around the same small mark: a near miss
+                    // used to open the book.
+                    .requiredSize(44.dp)
                     .pressable(label = details, onClick = onDetails)
                     .semantics { contentDescription = details },
                 contentAlignment = Alignment.Center,
@@ -373,7 +382,7 @@ private fun BookTile(book: Book, progress: Float, onOpen: () -> Unit, onDetails:
  * usable, and the download goes on in the system's hands while the reader imports.
  */
 @Composable
-private fun VoiceSetupRow(onSetup: () -> Unit, modifier: Modifier = Modifier) {
+private fun VoiceSetupRow(downloaded: Int?, onSetup: () -> Unit, modifier: Modifier = Modifier) {
     Column(
         modifier
             .fillMaxWidth()
@@ -382,7 +391,12 @@ private fun VoiceSetupRow(onSetup: () -> Unit, modifier: Modifier = Modifier) {
             .pressable(label = stringResource(R.string.get_voice_model), onClick = onSetup)
             .padding(horizontal = 18.dp, vertical = 14.dp),
     ) {
-        Text(stringResource(R.string.get_voice_model), style = MaterialTheme.typography.bodyLarge, color = Palette.Accent)
+        Text(
+            if (downloaded == null) stringResource(R.string.get_voice_model)
+            else stringResource(R.string.voice_model_downloading, downloaded),
+            style = MaterialTheme.typography.bodyLarge,
+            color = Palette.Accent,
+        )
         Text(
             stringResource(R.string.voice_model_hint),
             style = MaterialTheme.typography.bodySmall,
@@ -408,13 +422,14 @@ private fun NoMatch(query: String, modifier: Modifier = Modifier) {
 @Composable
 private fun EmptyLibrary(
     needsVoice: Boolean,
+    voiceDownload: Int?,
     onImport: () -> Unit,
     onSetup: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier.fillMaxSize()) {
         LargeTitle(stringResource(R.string.library))
-        if (needsVoice) VoiceSetupRow(onSetup, Modifier.padding(horizontal = 20.dp))
+        if (needsVoice) VoiceSetupRow(voiceDownload, onSetup, Modifier.padding(horizontal = 20.dp))
         Column(
             Modifier.fillMaxWidth().weight(1f).padding(horizontal = 40.dp),
             horizontalAlignment = Alignment.CenterHorizontally,

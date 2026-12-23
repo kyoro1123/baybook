@@ -88,6 +88,8 @@ class ChapterPlayback private constructor(
 
     fun play() {
         if (player.playbackState == Player.STATE_IDLE) player.prepare()
+        // Heard to the end of the book: nothing to go on with, so the last paragraph again.
+        if (player.playbackState == Player.STATE_ENDED) player.seekTo(player.currentMediaItemIndex, 0L)
         player.play()
     }
 

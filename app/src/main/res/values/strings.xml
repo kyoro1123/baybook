@@ -31,7 +31,6 @@
     <string name="search_books">查找书籍</string>
     <string name="search_books_hint">书名或作者</string>
     <string name="search_books_none">没有找到「%1$s」</string>
-    <string name="close_search">关闭查找</string>
     <string name="settings">设置</string>
     <string name="import_book">导入书籍</string>
     <string name="importing">正在导入</string>
@@ -65,7 +64,10 @@
     <string name="chapter_finished">已听完</string>
     <string name="chapter_listened">已听 %d%%</string>
     <string name="read_from_here">从这一段朗读</string>
-    <string name="voice_model_missing">朗读模型未下载 · </string>
+    <string name="voice_model_missing">朗读模型未下载</string>
+    <string name="voice_model_downloading">正在下载朗读模型 · %1$d%%</string>
+    <string name="translation_model_missing">翻译模型还没下载好</string>
+    <string name="go_settings">去设置</string>
     <string name="go_download">去下载</string>
     <string name="typography">排版</string>
     <string name="typography_description">排版：字号</string>

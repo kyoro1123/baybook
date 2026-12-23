@@ -176,7 +176,7 @@ fun GlassTopBar(
 
 /**
  * The top bar while searching: the field is a capsule of the same glass, the way out a
- * small round panel beside it, where the back button sits on other screens. The field
+ * small panel beside it. The field
  * takes the keyboard as it appears, so one tap on the magnifier is enough to type.
  */
 @Composable
@@ -247,11 +247,17 @@ fun GlassSearchBar(
                 )
             }
         }
+        // A word, not a second cross: next to the one that clears the field they were easy
+        // to mistake for each other.
         Box(
-            Modifier.size(SmallPanel).panel(LocalHazeState.current, CircleShape),
+            Modifier
+                .height(SmallPanel)
+                .panel(LocalHazeState.current, CircleShape)
+                .pressable(onClick = onClose)
+                .padding(horizontal = 18.dp),
             contentAlignment = Alignment.Center,
         ) {
-            GlassIconButton(Icons.Rounded.Close, stringResource(R.string.close_search), onClose, iconSize = 22.dp)
+            Text(stringResource(R.string.cancel), style = MaterialTheme.typography.bodyLarge)
         }
     }
 }

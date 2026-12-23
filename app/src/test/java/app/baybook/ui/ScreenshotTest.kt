@@ -20,6 +20,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import app.baybook.R
 import app.baybook.data.model.ModelPack
 import app.baybook.data.model.ModelSource
 import app.baybook.data.model.PackState
@@ -138,6 +139,14 @@ class ScreenshotTest {
     }
 
     @Test
+    fun library_voice_downloading() = shoot("library_voice_downloading") {
+        LibraryContent(
+            books = emptyList(), importing = false, error = null, needsVoice = true, voiceDownload = 42,
+            onImport = {}, onBookOpen = {}, onBookDetails = {}, onSettingsOpen = {}, onDismissError = {},
+        )
+    }
+
+    @Test
     fun reader_playing() = shoot("reader_playing") { Reader(ReaderFixture) }
 
     @Test
@@ -179,6 +188,19 @@ class ScreenshotTest {
     @Test
     fun reader_no_voice() = shoot("reader_no_voice") {
         Reader(ReaderFixture.copy(needsVoice = true, reader = ReaderState(sentence = 0)))
+    }
+
+    @Test
+    fun reader_voice_downloading() = shoot("reader_voice_downloading") {
+        Reader(ReaderFixture.copy(needsVoice = true, voiceDownload = 42, reader = ReaderState(sentence = 0)))
+    }
+
+    @Test
+    fun reader_sleep_timer() = shoot("reader_sleep_timer") { Reader(ReaderFixture, sleepLeft = "23 分") }
+
+    @Test
+    fun reader_no_translator() = shoot("reader_no_translator") {
+        Reader(TranslationFixture.copy(translation = TranslationState(source = "…", loading = false, failure = R.string.error_model_missing, needsModel = true)))
     }
 
     @Test
@@ -272,9 +294,9 @@ class ScreenshotTest {
     }
 
     @Composable
-    private fun Reader(state: ReaderUiState, feedback: Feedback? = null) {
+    private fun Reader(state: ReaderUiState, feedback: Feedback? = null, sleepLeft: String? = null) {
         ReaderContent(
-            state = state, feedback = feedback, fontSize = 17,
+            state = state, feedback = feedback, fontSize = 17, sleepLeft = sleepLeft,
             onBack = {}, onChapters = {}, onTypography = {}, onPlayback = {}, onModels = {},
             onPlayPause = {}, onToggleTranslation = {}, onTapChunk = {},
             onTouchDown = {}, onScrolledToChunk = {}, onScrub = {}, onTouchUp = {},

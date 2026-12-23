@@ -40,6 +40,11 @@ class LibraryViewModel @Inject constructor(
         .map { DeviceProfile.supportsLocalModels && it[ModelPack.SPEECH] != PackState.Ready }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
+    /** Percent of the voice that has arrived, while it is on its way. */
+    val voiceDownload: StateFlow<Int?> = models.state
+        .map { it[ModelPack.SPEECH]?.percent }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
     /** Null until the first read from the database, so the empty state never flashes. */
     val books: StateFlow<List<Book>?> = bookRepository.observeBooks()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)

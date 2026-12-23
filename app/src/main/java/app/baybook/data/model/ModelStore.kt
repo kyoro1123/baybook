@@ -76,6 +76,14 @@ sealed interface PackState {
     data object Verifying : PackState
     data object Ready : PackState
     data object Failed : PackState
+
+    /** How far a download under way has come, or null when there is none. */
+    val percent: Int?
+        get() = when (this) {
+            is Downloading -> (fraction * 100).toInt()
+            Verifying -> 100
+            else -> null
+        }
 }
 
 /**

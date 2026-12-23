@@ -94,13 +94,20 @@ class ReaderMachineTest {
 
     @Test
     fun `play resumes from wherever the reader left the wheel`() {
-        val landed = paused
+        val (landed, moved) = paused
             .on(ReaderEvent.TouchDown).state
             .on(ReaderEvent.Scrolled(55)).state
-            .on(ReaderEvent.TouchUp).state
+            .on(ReaderEvent.TouchUp)
+        assertTrue("the player is moved as the finger lifts", ReaderCommand.SeekTo(55) in moved)
         val (state, commands) = landed.on(ReaderEvent.PlayPause)
         assertTrue(state.playing)
-        assertEquals(listOf(ReaderCommand.SeekTo(55), ReaderCommand.Play), commands)
+        assertEquals(listOf(ReaderCommand.Play), commands)
+    }
+
+    @Test
+    fun `a pause is taken up where it was left, not from the top of the paragraph`() {
+        val commands = playing.on(ReaderEvent.PlayPause).state.on(ReaderEvent.PlayPause).commands
+        assertEquals(listOf(ReaderCommand.Play), commands)
     }
 
     @Test

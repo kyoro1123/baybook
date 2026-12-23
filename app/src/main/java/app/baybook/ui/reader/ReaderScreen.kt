@@ -14,8 +14,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -57,7 +56,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -116,6 +114,7 @@ fun ReaderScreen(
     val fontSize by viewModel.fontSize.collectAsStateWithLifecycle()
     val chapters by viewModel.chapters.collectAsStateWithLifecycle()
     val sleep by viewModel.sleep.collectAsStateWithLifecycle()
+    val sleepMinutes by viewModel.sleepMinutes.collectAsStateWithLifecycle()
     var sheet by remember { mutableStateOf<Sheet?>(null) }
 
     // Following along needs the page lit, and nobody touches it. With a sleep timer set the
@@ -151,6 +150,11 @@ fun ReaderScreen(
         state = state,
         feedback = feedback,
         fontSize = fontSize,
+        sleepLeft = when {
+            sleepMinutes > 0 -> pluralStringResource(R.plurals.sleep_minutes, sleepMinutes, sleepMinutes)
+            sleep == SleepOption.CHAPTER -> stringResource(R.string.sleep_chapter)
+            else -> null
+        },
         onBack = onBack,
         onChapters = { viewModel.refreshChapters(); sheet = Sheet.Chapters },
         onTypography = { sheet = Sheet.Typography },
@@ -182,6 +186,8 @@ fun ReaderContent(
     state: ReaderUiState,
     feedback: Feedback?,
     fontSize: Int,
+    /** What is left of the sleep timer, in words; null when none is set. */
+    sleepLeft: String? = null,
     onBack: () -> Unit,
     onChapters: () -> Unit,
     onTypography: () -> Unit,
@@ -236,13 +242,14 @@ fun ReaderContent(
                     enter = fadeIn(tween(PANEL_MOTION_MS)) + expandVertically(tween(PANEL_MOTION_MS), expandFrom = Alignment.Top),
                     exit = fadeOut(tween(PANEL_MOTION_MS)) + shrinkVertically(tween(PANEL_MOTION_MS), shrinkTowards = Alignment.Top),
                 ) {
-                    shown?.let { TranslationCard(it, proseStyle(state.language.translateTo)) }
+                    shown?.let { TranslationCard(it, proseStyle(state.language.translateTo), onModels) }
                 }
             }
         },
         bottomBar = {
             PlayerBar(
                 state = state,
+                sleepLeft = sleepLeft,
                 onTypography = onTypography,
                 onPlayPause = onPlayPause,
                 onToggleTranslation = onToggleTranslation,
@@ -320,6 +327,7 @@ private enum class Sheet { Typography, Playback, Chapters }
 @Composable
 private fun PlayerBar(
     state: ReaderUiState,
+    sleepLeft: String?,
     onTypography: () -> Unit,
     onPlayPause: () -> Unit,
     onToggleTranslation: () -> Unit,
@@ -362,18 +370,15 @@ private fun PlayerBar(
                 exit = fadeOut(tween(PANEL_MOTION_MS)) + shrinkVertically(tween(PANEL_MOTION_MS)),
                 modifier = Modifier.align(Alignment.CenterHorizontally),
             ) {
-                Row(
-                    Modifier
-                        .padding(bottom = 6.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .pressable(label = stringResource(R.string.get_voice_model), onClick = onModels)
-                        .padding(horizontal = 10.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    val style = MaterialTheme.typography.labelMedium
-                    Text(stringResource(R.string.voice_model_missing), style = style, color = Palette.SecondaryLabel)
-                    Text(stringResource(R.string.go_download), style = style, color = Palette.Accent)
-                }
+                val downloaded = state.voiceDownload
+                ModelLink(
+                    if (downloaded == null) stringResource(R.string.voice_model_missing)
+                    else stringResource(R.string.voice_model_downloading, downloaded),
+                    // On its way there is nothing to do about it, only somewhere to look.
+                    action = if (downloaded == null) stringResource(R.string.go_download) else null,
+                    onClick = onModels,
+                    modifier = Modifier.padding(bottom = 6.dp),
+                )
             }
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 SheetButton(
@@ -394,10 +399,11 @@ private fun PlayerBar(
                     TranslateToggle(on = state.reader.translating, onClick = onToggleTranslation)
                 }
                 SheetButton(
-                    // Just the word: "1×" beside it made the button look like a speed
-                    // control, when speed is one of several things inside.
-                    caption = stringResource(R.string.listen),
-                    description = stringResource(R.string.listen_description),
+                    // The word, or what is left of a sleep timer: set and out of sight, it
+                    // had to be looked up to be trusted. Not the speed: "1×" here made the
+                    // button look like a speed control, one of several things inside.
+                    caption = sleepLeft ?: stringResource(R.string.listen),
+                    description = listOfNotNull(stringResource(R.string.listen_description), sleepLeft).joinToString(" · "),
                     onClick = onPlayback,
                     modifier = Modifier.align(Alignment.CenterEnd),
                 ) {
@@ -405,6 +411,23 @@ private fun PlayerBar(
                 }
             }
         }
+    }
+}
+
+/** What is missing and where to get it, in one line that can be tapped. */
+@Composable
+private fun ModelLink(text: String, action: String?, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Row(
+        modifier
+            .clip(RoundedCornerShape(12.dp))
+            .pressable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val style = MaterialTheme.typography.labelMedium
+        Text(text, style = style, color = Palette.SecondaryLabel)
+        if (action != null) Text(action, style = style, color = Palette.Accent)
     }
 }
 
@@ -430,7 +453,9 @@ private fun SheetButton(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(Modifier.height(26.dp), contentAlignment = Alignment.Center) { mark() }
-        Text(caption, style = MaterialTheme.typography.labelSmall, color = Palette.SecondaryLabel, maxLines = 1)
+        Crossfade(caption, animationSpec = tween(MOTION_MS), label = "caption") {
+            Text(it, style = MaterialTheme.typography.labelSmall, color = Palette.SecondaryLabel, maxLines = 1)
+        }
     }
 }
 
@@ -528,8 +553,9 @@ private fun PlayButton(playing: Boolean, busy: Boolean, enabled: Boolean, onClic
  * the same act as turning the wheel — one position, two handles: the page follows the
  * finger, the voice waits, and on letting go it carries on from there if it was reading.
  *
- * The line is thin, but the strip that takes the finger is a full touch target tall,
- * and a touch anywhere on it jumps straight there.
+ * It moves by as much as the finger does, from wherever the finger takes hold, and a
+ * touch alone does nothing: the bar lies just above the play button, and a bar that
+ * jumped to every touch lost the listener's place to a thumb that missed.
  */
 @Composable
 private fun ScrubBar(
@@ -543,6 +569,7 @@ private fun ScrubBar(
     val start by rememberUpdatedState(onStart)
     val scrub by rememberUpdatedState(onScrub)
     val end by rememberUpdatedState(onEnd)
+    val current by rememberUpdatedState(progress)
     val thickness by animateDpAsState(if (dragging) 6.dp else 3.dp, tween(150), label = "rule")
     val knob by animateDpAsState(if (dragging) 16.dp else 10.dp, tween(150), label = "knob")
     val inset = 8.dp
@@ -555,22 +582,15 @@ private fun ScrubBar(
             .semantics { contentDescription = description }
             .pointerInput(enabled) {
                 if (!enabled) return@pointerInput
-                val pad = inset.toPx()
-                fun at(x: Float) = ((x - pad) / (size.width - 2 * pad)).coerceIn(0f, 1f)
-                awaitEachGesture {
-                    val down = awaitFirstDown()
-                    down.consume()
-                    dragging = true
-                    start()
-                    scrub(at(down.position.x))
-                    while (true) {
-                        val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
-                        if (!change.pressed) break
-                        if (change.positionChanged()) scrub(at(change.position.x))
-                        change.consume()
-                    }
-                    dragging = false
-                    end()
+                val track = size.width - 2 * inset.toPx()
+                var at = 0f
+                detectHorizontalDragGestures(
+                    onDragStart = { at = current; dragging = true; start() },
+                    onDragEnd = { dragging = false; end() },
+                    onDragCancel = { dragging = false; end() },
+                ) { _, dx ->
+                    at = (at + dx / track).coerceIn(0f, 1f)
+                    scrub(at)
                 }
             },
         contentAlignment = Alignment.CenterStart,
@@ -626,7 +646,7 @@ private fun rateLabel(rate: Float): String {
  * short card cut long paragraphs off mid-sentence.
  */
 @Composable
-private fun TranslationCard(state: TranslationState, prose: TextStyle) {
+private fun TranslationCard(state: TranslationState, prose: TextStyle, onModels: () -> Unit) {
     // The window's height, not the configuration's: right in split screen and on foldables.
     val tallest = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() } * 0.6f
     Column(
@@ -653,6 +673,9 @@ private fun TranslationCard(state: TranslationState, prose: TextStyle) {
                 val style = MaterialTheme.typography.bodyLarge
                 when {
                     shown.loading -> Text(stringResource(R.string.translating), style = style, color = Palette.SecondaryLabel)
+                    shown.needsModel -> ModelLink(
+                        stringResource(R.string.translation_model_missing), stringResource(R.string.go_settings), onModels,
+                    )
                     shown.failure != null -> Text(stringResource(shown.failure), style = style, color = Palette.Destructive)
                     // The translation is prose; the messages around it are not.
                     else -> Text(shown.translated.orEmpty(), style = prose, color = Palette.Label)
