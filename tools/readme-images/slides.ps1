@@ -36,7 +36,7 @@ function Get-Screen([string]$name) {
     $img = New-Object System.Drawing.Bitmap (Join-Path $Src "$name.png")
     $c = $img.GetPixel(30, 150)
     $g = [System.Drawing.Graphics]::FromImage($img)
-    $g.FillRectangle((New-Object System.Drawing.SolidBrush $c), 0, 0, $img.Width, 140)
+    $g.FillRectangle((New-Object System.Drawing.SolidBrush $c), 0, 0, $img.Width, 152)
     $g.Dispose()
     $img
 }
@@ -105,11 +105,11 @@ foreach ($lang in 'en', 'zh') {
     $slides = if ($lang -eq 'en') { @(
         @('listen', $play, 'The page follows the voice', "The paragraph being read lights up and the page`nmoves along with it. Touch the text and the voice`nwaits; let go and it carries on."),
         @('translate', $tr, 'Stuck on a paragraph?', "Tap translate. The paragraph you're on shows up`nin the other language, translated on your phone.`nTap again and reading picks up where it left off."),
-        @('voices', $voice, 'A narrator for every book', "Four Mandarin voices and four English ones.`nPreview before you pick, speed up to 2x without`nthe chipmunk effect, or set a sleep timer.")
+        @('voices', $voice, 'A narrator for every book', "Four Mandarin voices and four English ones.`nPreview before you pick, speed up to 1.5x without`nthe chipmunk effect, or set a sleep timer.")
     ) } else { @(
         @('listen', $play, '声音读到哪，页面就跟到哪', "正在读的这一段会亮起来，页面随着声音往下走。`n手指一碰，声音就停下来等你；松手接着读。"),
         @('translate', $tr, '看不懂的一段，点一下「译」', "这一段的译文出现在顶部，全程在手机上完成。`n再点一下收起，从刚才的地方接着往下读。"),
-        @('voices', $voice, '每本书，选一个声音', "中文四种，英文四种，选之前可以先试听。`n最高 2 倍速且不变调，也可以定时停止。")
+        @('voices', $voice, '每本书，选一个声音', "中文四种，英文四种，选之前可以先试听。`n最高 1.5 倍速且不变调，也可以定时停止。")
     ) }
 
     $i = 0
