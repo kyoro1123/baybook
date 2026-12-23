@@ -64,9 +64,32 @@ class ChapterTextTest {
     }
 
     @Test
-    fun `a sentence too long for a chunk is cut after a clause mark`() {
+    fun `a long quotation is cut at its own full stops, never inside a sentence`() {
+        val gryphon = "“The reason is,” said the Gryphon, “that they would go with the lobsters to the dance. " +
+            "So they got thrown out to sea. So they had to fall a long way. So they got their tails fast in " +
+            "their mouths. So they couldn’t get them out again. That’s all.”"
+        for (book in listOf(text(gryphon), text("“An opening with no end", gryphon), text("“" + "他们之间有一种极其庞大的关系网。".repeat(14) + "”他说。"))) {
+            val grouping = book.group()
+            for (chunk in 0 until grouping.chunkCount) {
+                val said = grouping.chunkText(chunk).trim()
+                assertTrue(said, said.last() in ".。”d")
+            }
+        }
+    }
+
+    @Test
+    fun `one long sentence keeps a chunk to itself`() {
+        val long = "He walked along the river, " + "and on, ".repeat(20) + "and then he slept."
+        val text = text("It was late. $long " + "He woke again at dawn. ".repeat(12).trim())
+        val grouping = text.group()
+        assertEquals(1, (0 until grouping.chunkCount).count { "He walked along the river" in grouping.chunkText(it) })
+        assertTrue((0 until grouping.chunkCount).any { grouping.chunkText(it).contains(long) })
+    }
+
+    @Test
+    fun `a sentence too long for the screen is cut after a clause mark`() {
         val clause = "这一句话写得很长很长很长很长很长，"
-        val text = text(clause.repeat(15) + "终于完了。")
+        val text = text(clause.repeat(20) + "终于完了。")
         assertTrue(text.sentenceCount >= 2)
         assertEquals(text.text, text.span(0, text.sentenceCount))
         for (i in 0 until text.sentenceCount - 1) assertTrue(text.sentence(i).endsWith("，"))

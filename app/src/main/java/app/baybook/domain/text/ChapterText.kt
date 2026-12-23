@@ -46,7 +46,8 @@ class ChapterText(
      *
      * - A paragraph up to [STRETCH] times the target stays whole — cutting a 140-unit
      *   paragraph in two to hit 100 makes two fragments of one thought. That is also the
-     *   most a block may hold, so one always fits on the screen.
+     *   most a block may hold, unless it is one sentence longer than that: a sentence is
+     *   never shared between blocks.
      * - Short paragraphs in a row (dialogue, mostly) are gathered up to the target, so a
      *   page of one-line exchanges does not become a wheel of slivers.
      * - A long paragraph is cut into blocks of nearly equal size at sentence ends — not
@@ -79,9 +80,9 @@ class ChapterText(
                     var parts = maxOf((total.toFloat() / target).roundToInt(), (total + most - 1) / most)
                     var cuts = balancedCuts(paragraph, parts)
                     // Even shares can still leave one over the limit when the sentences
-                    // are lumpy; one more block is always enough eventually, since no
-                    // sentence is longer than a block may be.
-                    while (parts < paragraph.size && largest(paragraph, cuts) > most) {
+                    // are lumpy; one more block is always enough eventually, down to a
+                    // long sentence with a block of its own.
+                    while (parts < paragraph.size && overfull(paragraph, cuts, most)) {
                         cuts = balancedCuts(paragraph, ++parts)
                     }
                     cuts.forEach { starts.add(first + it) }
@@ -97,7 +98,8 @@ class ChapterText(
     /**
      * Folds every block under [least] units into whichever neighbour makes the smaller
      * result. Where that would pass [most], the pair is cut again into two even blocks;
-     * if the sentences are too lumpy for that to help, the short block is left alone.
+     * if the sentences are too lumpy for that to help, the two are joined all the same as
+     * long as they fit the screen, and otherwise the short block is left alone.
      * Only a chapter shorter than [least] altogether ends with one under it.
      */
     private fun mergeShort(starts: MutableList<Int>, sizes: IntArray, least: Int, most: Int) {
@@ -122,21 +124,27 @@ class ChapterText(
             }
             // Both halves at least [least] out of under [least] + [most] keeps each
             // within [most] as well.
-            for (pair in pairs) {
+            val recut = pairs.any { pair ->
                 val from = starts[pair]
                 val to = starts[pair + 2]
                 val cut = from + balancedCuts(sizes.copyOfRange(from, to), 2)[1]
-                if (cut != starts[pair + 1] && prefix[cut] - prefix[from] >= least && prefix[to] - prefix[cut] >= least) {
-                    starts[pair + 1] = cut
-                    break
-                }
+                val even = cut != starts[pair + 1] && prefix[cut] - prefix[from] >= least && prefix[to] - prefix[cut] >= least
+                if (even) starts[pair + 1] = cut
+                even
             }
-            block++
+            val fits = pairs.firstOrNull { size(it) + size(it + 1) <= SENTENCE_CAP }
+            if (!recut && fits != null) {
+                starts.removeAt(fits + 1)
+                block = fits
+            } else {
+                block++
+            }
         }
     }
 
-    private fun largest(sizes: IntArray, cuts: List<Int>): Int =
-        (cuts + sizes.size).zipWithNext { a, b -> (a until b).sumOf { sizes[it] } }.max()
+    /** Whether some block of several sentences is over [most]. */
+    private fun overfull(sizes: IntArray, cuts: List<Int>, most: Int): Boolean =
+        (cuts + sizes.size).zipWithNext().any { (a, b) -> b - a > 1 && (a until b).sumOf { sizes[it] } > most }
 
     /** Sentence ranges `[first, end)` of each paragraph, in order. */
     private fun paragraphs(): List<Pair<Int, Int>> {
@@ -223,13 +231,19 @@ class ChapterText(
         const val MIN_SHARE = 0.4f
 
         /**
-         * The longest a sentence may be, in units, so that a block can always hold one.
-         * A constant, deliberately not a function of the target passed to [group], so
-         * sentence boundaries never depend on layout.
+         * The longest a quotation is kept as one sentence, in units: past it, the full
+         * stops inside the quotation marks count too. As much as a block holds, but a
+         * constant, so sentence boundaries never depend on layout.
          */
-        const val SENTENCE_CAP = (BLOCK_TARGET * STRETCH).toInt()
+        const val QUOTE_CAP = (BLOCK_TARGET * STRETCH).toInt()
 
-        /** Where a sentence too long for a block may be cut, best first. */
+        /**
+         * The longest a sentence may be, in units: about a screenful. Only a run-on past
+         * this is cut inside, because there is no showing it whole.
+         */
+        const val SENTENCE_CAP = 240
+
+        /** Where a sentence too long for the screen may be cut. */
         private const val CLAUSE_MARKS = "，；：、,;:"
 
         private const val ENDERS = "。！？…!?"
@@ -265,13 +279,11 @@ class ChapterText(
                 val c = text[i]
                 if (c in OPENERS) depth++ else if (c in CLOSERS && depth > 0) depth--
 
-                val boundary = when {
-                    c == '\n' -> true
-                    depth > 0 -> false
-                    c in ENDERS -> true
-                    c == '.' -> endsSentence(text, i)
-                    else -> false
-                }
+                // A quotation running over several paragraphs opens each one and closes only
+                // the last, so an open quote must not reach past the paragraph it is in.
+                if (c == '\n') depth = 0
+
+                val boundary = c == '\n' || (depth == 0 && endsAt(text, i))
                 i++
                 if (!boundary) continue
 
@@ -288,6 +300,9 @@ class ChapterText(
 
             return ChapterText(text, capLongSentences(text, starts))
         }
+
+        private fun endsAt(text: String, i: Int): Boolean =
+            text[i] in ENDERS || (text[i] == '.' && endsSentence(text, i))
 
         /** Visual size of `text[from, to)`, counting both scripts, without allocating. */
         internal fun units(text: String, from: Int, to: Int): Int {
@@ -319,36 +334,40 @@ class ChapterText(
         }
 
         /**
-         * Adds the cuts that bring `text[from, to)` within [SENTENCE_CAP], each as near
-         * the middle of what it cuts as the text allows: after a clause mark if there is
-         * one, else after a space, else wherever the middle falls.
+         * Cuts `text[from, to)` where it is too long, each time as near the middle as the
+         * text allows. Past [QUOTE_CAP] that is where a sentence ends inside the quotation
+         * marks. Only past [SENTENCE_CAP] is one sentence cut in two: after a clause mark
+         * if there is one, else after a space, else wherever the middle falls.
          */
         private fun halve(text: String, from: Int, to: Int, out: MutableList<Int>) {
             val total = units(text, from, to)
-            if (total <= SENTENCE_CAP) return
+            if (total <= QUOTE_CAP) return
             val middle = total / 2
-            var clause = -1
-            var space = -1
-            var forced = -1
-            for (i in from + 1 until to) {
-                val c = text[i - 1]
-                if (c !in CLAUSE_MARKS && c != ' ' && forced >= 0) continue
-                val distance = abs(units(text, from, i) - middle)
-                fun nearer(best: Int) = best < 0 || distance < abs(units(text, from, best) - middle)
-                when {
-                    c in CLAUSE_MARKS -> if (nearer(clause)) clause = i
-                    c == ' ' -> if (nearer(space)) space = i
-                }
-                if (forced < 0 && units(text, from, i) >= middle) forced = i
+            var end = to
+            while (end > from && text[end - 1].isWhitespace()) end--
+            fun nearest(isCut: (Int) -> Boolean): Int? = (from + 1 until end)
+                .filter(isCut)
+                .minByOrNull { abs(units(text, from, it) - middle) }
+
+            var cut = nearest { endsInside(text, it) }
+            if (cut == null && total > SENTENCE_CAP) {
+                cut = nearest { text[it - 1] in CLAUSE_MARKS } ?: nearest { text[it - 1] == ' ' } ?: nearest { true }
             }
-            var cut = if (clause > 0) clause else if (space > 0) space else forced
-            if (cut <= from || cut >= to) return
+            if (cut == null) return
             // Spaces after the mark belong to the piece before, as they do after a full stop.
-            while (cut < to - 1 && text[cut].isWhitespace()) cut++
-            halve(text, from, cut, out)
-            out.add(cut)
-            halve(text, cut, to, out)
+            var start = cut
+            while (text[start].isWhitespace()) start++
+            halve(text, from, start, out)
+            out.add(start)
+            halve(text, start, to, out)
         }
+
+        /**
+         * Whether a sentence ends just before [i], quotation marks aside. Not where the
+         * quotation itself closes: what follows is usually "said Alice", its other half.
+         */
+        private fun endsInside(text: String, i: Int): Boolean =
+            endsAt(text, i - 1) && text[i] !in ENDERS && text[i] !in CLOSERS && text[i] != '.'
 
         private val ABBREVIATIONS =
             setOf("mr", "mrs", "ms", "dr", "prof", "st", "jr", "sr", "vs", "etc", "fig")

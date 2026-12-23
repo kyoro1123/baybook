@@ -100,7 +100,7 @@ fun cleanForTts(text: String): String = text
 /**
  * An overlong passage, cut where a reader would breathe, for the voice only.
  *
- * Chunks are sized to be spoken whole, so this is a guard rather than the rule: beyond
+ * Chunks are sized to be spoken whole, all but a rare long sentence's: beyond
  * [MAX_PIECE_UNITS] the text is spoken as consecutive pieces split at commas, semicolons
  * and colons, joined into one stream. A clause that is itself too long is left whole
  * rather than cut mid-phrase, and a last piece too short to be spoken safely (see
@@ -158,7 +158,7 @@ internal fun units(text: String): Int {
  */
 internal fun maxFrames(text: String): Int = minOf(30 + 7 * units(text), 2000)
 
-/** As long as the longest chunk: see `ChapterText.STRETCH`. */
+/** As long as a chunk is, but for one holding a single longer sentence: see `ChapterText.STRETCH`. */
 private const val MAX_PIECE_UNITS = 160
 
 /** Given a few words alone, the model tends to echo the tail of the last one. */

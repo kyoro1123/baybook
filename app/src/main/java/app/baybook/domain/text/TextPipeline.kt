@@ -14,7 +14,9 @@ package app.baybook.domain.text
  *
  * 1: the 2.0 baseline.
  * 2: an overlong sentence is cut at a clause by size, so that it fits in one chunk.
+ * 3: a long quotation is cut at the full stops inside it, and a sentence stays whole
+ *    up to a screenful.
  */
 object TextPipeline {
-    const val VERSION = 2
+    const val VERSION = 3
 }
