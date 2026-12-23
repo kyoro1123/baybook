@@ -5,6 +5,7 @@
     <string name="clear">Clear</string>
     <string name="download">Download</string>
     <string name="retry">Retry</string>
+    <string name="resume">Resume</string>
     <string name="back">Back</string>
     <string name="chosen">Selected</string>
     <string name="show_controls">Show controls</string>
@@ -117,10 +118,14 @@
     <string name="model_translation">Translation model</string>
     <string name="model_speech_purpose">Needed for listening</string>
     <string name="model_translation_purpose">Used when you tap translate</string>
-    <string name="model_downloading">Downloading %1$d%% · %2$s</string>
+    <string name="model_downloading">%1$d of %2$d MB downloaded</string>
     <string name="model_verifying">Verifying…</string>
     <string name="model_ready">Ready</string>
-    <string name="model_failed">The download didn\'t finish. You can try again.</string>
+    <string name="model_waiting">Waiting for a connection · %1$d of %2$d MB</string>
+    <string name="model_paused">Paused · %1$d of %2$d MB</string>
+    <string name="model_failed">Couldn\'t connect. Retry picks up where it stopped.</string>
+    <string name="model_no_space">Not enough space: about %1$d MB needed</string>
+    <string name="download_channel">Model downloads</string>
     <string name="storage">Storage</string>
     <string name="storage_footer">Paragraphs you\'ve heard stay on the phone, so replaying and previews don\'t wait. Above 2 GB, the least recently heard are removed.</string>
     <string name="speech_cache">Speech cache</string>

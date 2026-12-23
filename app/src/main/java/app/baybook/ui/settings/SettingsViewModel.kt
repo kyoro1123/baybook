@@ -35,13 +35,14 @@ class SettingsViewModel @Inject constructor(
     val cacheBytes = _cacheBytes.asStateFlow()
 
     init {
-        models.refresh()
         measure()
     }
 
     fun bytes(pack: ModelPack): Long = models.bytes(pack)
 
-    fun download(pack: ModelPack) = models.download(listOf(pack))
+    fun download(pack: ModelPack) = models.download(pack)
+
+    fun pause(pack: ModelPack) = models.pause(pack)
 
     fun clearCache() {
         viewModelScope.launch {

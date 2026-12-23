@@ -197,6 +197,22 @@ class ScreenshotTest {
     fun settings() = shoot("settings") { Settings(Language.ZH) }
 
     @Test
+    fun settings_download_stopped() = shoot("settings_download_stopped") {
+        Settings(Language.ZH, PackState.Paused(503L shl 20), PackState.NoSpace(800L shl 20))
+    }
+
+    @Test
+    fun settings_download_offline() = shoot("settings_download_offline") {
+        Settings(Language.ZH, PackState.Waiting(503L shl 20), PackState.Failed)
+    }
+
+    @Test
+    @Config(qualifiers = "+en")
+    fun settings_download_offline_en() = shoot("settings_download_offline_en") {
+        Settings(Language.EN, PackState.Waiting(503L shl 20), PackState.Failed)
+    }
+
+    @Test
     @Config(qualifiers = "+en")
     fun settings_en() = shoot("settings_en") { Settings(Language.EN) }
 
@@ -205,16 +221,20 @@ class ScreenshotTest {
     fun reader_en() = shoot("reader_en") { Reader(ReaderFixture) }
 
     @Composable
-    private fun Settings(language: Language) {
+    private fun Settings(
+        language: Language,
+        speech: PackState = PackState.Ready,
+        translation: PackState = PackState.Downloading(540L shl 20),
+    ) {
         SettingsContent(
             appLanguage = language,
             onAppLanguage = {},
-            packs = mapOf(ModelPack.SPEECH to PackState.Ready, ModelPack.TRANSLATION to PackState.Downloading(0.42f)),
+            packs = mapOf(ModelPack.SPEECH to speech, ModelPack.TRANSLATION to translation),
             packBytes = mapOf(ModelPack.SPEECH to 1_115_476_064L, ModelPack.TRANSLATION to 1_348_432_160L),
             supported = true,
             cacheBytes = 312L * 1024 * 1024,
             version = "1.0 (abc1234)",
-            onBack = {}, onDownload = {}, onClearCache = {},
+            onBack = {}, onDownload = {}, onPause = {}, onClearCache = {},
         )
     }
 
