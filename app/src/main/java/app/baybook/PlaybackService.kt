@@ -104,11 +104,10 @@ class PlaybackService : MediaSessionService() {
 
 /**
  * What the system's own controls offer — the island, the lock screen, the notification,
- * headphones: play and pause, and the previous and next paragraph. No progress bar: a
- * paragraph's length is not known until the model has finished it, and a chapter-long
- * bar built from estimates (tried in 2026-12) could be dragged on the island and then
- * landed somewhere other than where the finger left it. With no seek command and no
- * duration there is nothing to drag. The ten-second skips are left out too: half a
+ * headphones: play and pause, and the previous and next paragraph. Their bar shows the
+ * paragraph being read, its true length and where the voice is in it, and cannot be
+ * dragged: a chapter-long bar built from estimates (tried in 2026-12) landed somewhere
+ * other than where the finger left it. The ten-second skips are left out too: half a
  * sentence is not a place. The app's own controller keeps every command.
  */
 @UnstableApi

@@ -92,10 +92,14 @@ class SpeechDataSource(private val synthesizer: SpeechSynthesizer) : BaseDataSou
 /**
  * Raw 16-bit mono PCM at [NativeTts.SAMPLE_RATE] with no header. WAV would need its length up front,
  * which a chunk still being spoken does not have; a made-up length becomes a
- * made-up duration on the lock screen.
+ * made-up duration on the lock screen. The true one is reported as soon as it is known:
+ * at once for a cached chunk, and when the model has finished for a live one, which is
+ * usually before its turn to be heard. Until then the player takes it for a live
+ * broadcast, and the system's controls show 00:00.
  */
 @OptIn(UnstableApi::class)
 class SpeechExtractor : Extractor {
+    private lateinit var extractorOutput: ExtractorOutput
     private lateinit var output: TrackOutput
     private var startUs = 0L
     private var samples = 0L
@@ -104,6 +108,7 @@ class SpeechExtractor : Extractor {
     override fun sniff(input: ExtractorInput): Boolean = true
 
     override fun init(output: ExtractorOutput) {
+        extractorOutput = output
         this.output = output.track(0, C.TRACK_TYPE_AUDIO)
         this.output.format(
             Format.Builder()
@@ -121,6 +126,7 @@ class SpeechExtractor : Extractor {
         val n = output.sampleData(input, CHUNK_BYTES, true)
         if (n == C.RESULT_END_OF_INPUT) {
             emit(pending - pending % 2)
+            extractorOutput.seekMap(SeekMap.Unseekable(startUs + durationUs(samples)))
             return Extractor.RESULT_END_OF_INPUT
         }
         pending += n
@@ -131,11 +137,13 @@ class SpeechExtractor : Extractor {
 
     private fun emit(bytes: Int) {
         if (bytes <= 0) return
-        val timeUs = startUs + samples * 1_000_000L / NativeTts.SAMPLE_RATE
+        val timeUs = startUs + durationUs(samples)
         output.sampleMetadata(timeUs, C.BUFFER_FLAG_KEY_FRAME, bytes, pending - bytes, null)
         samples += bytes / 2
         pending -= bytes
     }
+
+    private fun durationUs(samples: Long) = samples * 1_000_000L / NativeTts.SAMPLE_RATE
 
     override fun seek(position: Long, timeUs: Long) {
         startUs = timeUs
