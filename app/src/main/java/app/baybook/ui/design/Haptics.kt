@@ -16,15 +16,21 @@ import androidx.compose.ui.platform.LocalView
  * it off, so there is no setting of our own. There are no sounds: the app's sound is the
  * voice, and anything else would land on top of it.
  *
+ * What only leads somewhere (back, a sheet, a chapter, a dialog) stays still: the
+ * screen changing is their answer, and a buzz on everything would mean nothing.
+ *
  * Nothing the app does by itself vibrates — the voice moving to the next paragraph, the
  * chapter turning, the sleep timer running out (the reader may be asleep).
  */
 @SuppressLint("InlinedApi") // Each newer constant is only used where the check above it allows.
 enum class Haptic(private val current: Int, private val before34: Int) {
-    /** One step through a row of choices: a paragraph on the wheel or bar, a segment, a font size. */
+    /**
+     * Another choice or another place, picked by hand: a paragraph on the wheel or bar or
+     * tapped to be read, a voice, a segment, a font size.
+     */
     Tick(HapticFeedbackConstants.SEGMENT_TICK, HapticFeedbackConstants.CLOCK_TICK),
 
-    /** Something switched on and off by hand: playing, and the translation. */
+    /** Something switched on and off by hand: playing, a voice's sample, the translation. */
     ToggleOn(HapticFeedbackConstants.TOGGLE_ON, HapticFeedbackConstants.CONTEXT_CLICK),
     ToggleOff(HapticFeedbackConstants.TOGGLE_OFF, HapticFeedbackConstants.CONTEXT_CLICK),
 

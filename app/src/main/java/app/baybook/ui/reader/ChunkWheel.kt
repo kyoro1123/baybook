@@ -148,6 +148,13 @@ fun ChunkWheel(
         }
     }
 
+    // The one control that shows nothing as it is pressed, and the voice may take a second
+    // to come: the tick says the tap was taken.
+    val read = { index: Int ->
+        view.perform(Haptic.Tick)
+        onTap(index)
+    }
+
     val bright = Palette.Label
     val dim = Palette.SecondaryLabel
 
@@ -293,9 +300,9 @@ fun ChunkWheel(
                                 .padding(horizontal = 32.dp)
                                 // The voice speaks a paragraph at a time, so a tap anywhere in
                                 // one reads it from the top.
-                                .pointerInput(index) { detectTapGestures(onTap = { onTap(index) }) }
+                                .pointerInput(index) { detectTapGestures(onTap = { read(index) }) }
                                 .semantics {
-                                    onClick(readFromHere) { onTap(index); true }
+                                    onClick(readFromHere) { read(index); true }
                                 },
                         )
                     }

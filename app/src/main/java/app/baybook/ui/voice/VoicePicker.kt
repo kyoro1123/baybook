@@ -37,10 +37,12 @@ import app.baybook.domain.model.Language
 import app.baybook.domain.model.Speaker
 import app.baybook.ui.design.ChosenTick
 import app.baybook.ui.design.GlassIconButton
+import app.baybook.ui.design.Haptic
 import app.baybook.ui.design.ListRow
 import app.baybook.ui.design.MOTION_MS
 import app.baybook.ui.design.RowDivider
 import app.baybook.ui.design.Section
+import app.baybook.ui.design.rememberHaptics
 import app.baybook.ui.theme.Palette
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -168,7 +170,7 @@ fun VoiceSection(viewModel: VoicePickerViewModel) {
                 detail = voiceDetail(speaker),
                 selected = state.current == speaker,
                 previewing = state.previewing == speaker,
-                onClick = { if (state.current != speaker) viewModel.setVoice(speaker) },
+                onClick = { viewModel.setVoice(speaker) },
                 onPreview = { viewModel.preview(speaker) },
             )
         }
@@ -208,6 +210,7 @@ private fun VoiceRow(
     onPreview: () -> Unit,
 ) {
     val name = stringResource(speaker.words.name)
+    val haptic = rememberHaptics()
     ListRow(
         title = name,
         subtitle = detail,
@@ -219,7 +222,10 @@ private fun VoiceRow(
                     GlassIconButton(
                         if (on) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
                         if (on) stringResource(R.string.stop_preview) else stringResource(R.string.preview_voice, name),
-                        onPreview,
+                        {
+                            haptic(if (on) Haptic.ToggleOff else Haptic.ToggleOn)
+                            onPreview()
+                        },
                         tint = Palette.Accent, disc = 32.dp,
                     )
                 }
@@ -228,6 +234,11 @@ private fun VoiceRow(
         trailing = {
             ChosenTick(selected)
         },
-        onClick = onClick,
+        onClick = {
+            if (!selected) {
+                haptic(Haptic.Tick)
+                onClick()
+            }
+        },
     )
 }
