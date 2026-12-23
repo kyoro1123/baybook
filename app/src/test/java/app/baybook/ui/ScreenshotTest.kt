@@ -21,6 +21,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import app.baybook.data.model.ModelPack
+import app.baybook.data.model.ModelSource
 import app.baybook.data.model.PackState
 import app.baybook.domain.model.Book
 import app.baybook.domain.model.Chapter
@@ -47,8 +48,10 @@ import app.baybook.ui.reader.ReaderContent
 import app.baybook.ui.reader.ReaderUiState
 import app.baybook.ui.reader.TranslationState
 import app.baybook.ui.settings.SettingsContent
+import app.baybook.ui.settings.SourceList
 import app.baybook.ui.theme.BaybookTheme
 import app.baybook.ui.theme.Palette
+import kotlinx.coroutines.awaitCancellation
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -194,23 +197,32 @@ class ScreenshotTest {
     }
 
     @Test
-    fun settings() = shoot("settings") { Settings(Language.ZH) }
-
-    @Test
-    fun settings_download_stopped() = shoot("settings_download_stopped") {
-        Settings(Language.ZH, PackState.Paused(503L shl 20), PackState.NoSpace(800L shl 20))
-    }
-
-    @Test
-    fun settings_download_offline() = shoot("settings_download_offline") {
-        Settings(Language.ZH, PackState.Waiting(503L shl 20), PackState.Failed)
-    }
+    fun sources() = shoot("sources") { Sources() }
 
     @Test
     @Config(qualifiers = "+en")
-    fun settings_download_offline_en() = shoot("settings_download_offline_en") {
-        Settings(Language.EN, PackState.Waiting(503L shl 20), PackState.Failed)
+    fun sources_en() = shoot("sources_en") { Sources() }
+
+    @Composable
+    private fun Sources() {
+        Box(Modifier.fillMaxSize().background(Palette.Background), contentAlignment = Alignment.BottomCenter) {
+            Box(Modifier.padding(8.dp).clip(RoundedCornerShape(28.dp)).background(Color(0xFF1E1D1A))) {
+                SourceList(
+                    measure = {
+                        when (it) {
+                            ModelSource.MODELSCOPE -> 4_400_000
+                            ModelSource.HUGGINGFACE -> 0
+                            ModelSource.HF_MIRROR -> awaitCancellation()
+                        }
+                    },
+                    onPick = {},
+                )
+            }
+        }
     }
+
+    @Test
+    fun settings() = shoot("settings") { Settings(Language.ZH) }
 
     @Test
     @Config(qualifiers = "+en")
@@ -221,20 +233,16 @@ class ScreenshotTest {
     fun reader_en() = shoot("reader_en") { Reader(ReaderFixture) }
 
     @Composable
-    private fun Settings(
-        language: Language,
-        speech: PackState = PackState.Ready,
-        translation: PackState = PackState.Downloading(540L shl 20),
-    ) {
+    private fun Settings(language: Language) {
         SettingsContent(
             appLanguage = language,
             onAppLanguage = {},
-            packs = mapOf(ModelPack.SPEECH to speech, ModelPack.TRANSLATION to translation),
+            packs = mapOf(ModelPack.SPEECH to PackState.Ready, ModelPack.TRANSLATION to PackState.Downloading(0.42f)),
             packBytes = mapOf(ModelPack.SPEECH to 1_115_476_064L, ModelPack.TRANSLATION to 1_348_432_160L),
             supported = true,
             cacheBytes = 312L * 1024 * 1024,
             version = "1.0 (abc1234)",
-            onBack = {}, onDownload = {}, onPause = {}, onClearCache = {},
+            onBack = {}, onDownload = {}, onClearCache = {},
         )
     }
 

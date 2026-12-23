@@ -171,9 +171,6 @@ dependencies {
     // DataStore
     implementation(libs.datastore.preferences)
 
-    // Model downloads that outlive the screen
-    implementation(libs.work.runtime)
-
     // Media3
     implementation(libs.media3.exoplayer)
     implementation(libs.media3.session)

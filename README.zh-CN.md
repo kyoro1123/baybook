@@ -77,7 +77,7 @@
 ## 安装
 
 1. 在 [Releases](https://github.com/kyoro1123/baybook/releases/latest) 下载最新的 `.apk`，在手机上打开安装。
-2. 第一次打开时点「下载朗读模型」。它会自动选最快的下载源，国内走魔搭社区，不用翻墙。用流量也能下，但模型有 1 GB 多，建议连 Wi-Fi。下载期间可以先看书。
+2. 第一次打开时点「下载朗读模型」。在弹出的列表里选一个速度快的来源，国内一般选魔搭社区，不用翻墙。用流量也能下，但模型有 1 GB 多，建议连 Wi-Fi。下载期间可以先看书。
 3. 点右上角的 **＋** 导入 EPUB、MOBI、AZW3 或 TXT，开始听吧。
 
 > 想自动收到更新？把这个仓库的地址添加到 [Obtainium](https://github.com/ImranR98/Obtainium)。

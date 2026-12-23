@@ -1,28 +1,26 @@
 package app.baybook.data.model
 
+import android.app.DownloadManager
 import android.content.Context
-import android.net.ConnectivityManager
+import android.net.Uri
+import android.util.Log
 import androidx.annotation.StringRes
-import androidx.work.BackoffPolicy
-import androidx.work.Constraints
-import androidx.work.ExistingWorkPolicy
-import androidx.work.NetworkType
-import androidx.work.OneTimeWorkRequestBuilder
-import androidx.work.WorkInfo
-import androidx.work.WorkManager
-import androidx.work.workDataOf
+import androidx.core.content.edit
+import androidx.core.net.toUri
 import app.baybook.R
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import java.io.File
-import java.util.concurrent.TimeUnit
+import java.security.MessageDigest
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -69,59 +67,27 @@ enum class ModelFile(
     );
 }
 
-/**
- * Where a model can come from. The same bytes everywhere — checked in 2026-12: same size
- * and SHA-256 on all three — and checked again on arrival, so any of them is as good as
- * another and the fastest one wins.
- *
- * Hugging Face is mostly unreachable from China; ModelScope is its Chinese counterpart,
- * with a CDN inside the country, and carries both makers' own uploads; hf-mirror is a
- * volunteer mirror of Hugging Face, slow on big files but sometimes the only way.
- */
-enum class ModelSource {
-    MODELSCOPE,
-    HUGGINGFACE,
-    HF_MIRROR;
-
-    /**
-     * ModelScope is read at master rather than at our pinned commit: its commits are its
-     * own. The checksum is what keeps a re-upload there from changing the model.
-     */
-    fun url(file: ModelFile): String = when (this) {
-        MODELSCOPE -> "https://modelscope.cn/models/${file.modelScopeRepo}/resolve/master/${file.repoPath}"
-        HUGGINGFACE -> "https://huggingface.co/${file.repo}/resolve/${file.revision}/${file.repoPath}"
-        HF_MIRROR -> "https://hf-mirror.com/${file.repo}/resolve/${file.revision}/${file.repoPath}"
-    }
-}
-
 private const val ZONOS3_REPO = "Zyphra/ZONOS3-Mini"
 private const val ZONOS3_REVISION = "8843977b1f3340c2bd8d7082692809ad5189e33c"
 
-/** Sizes are of the whole pack: [Downloading.done] bytes are on the phone already. */
 sealed interface PackState {
     data object Missing : PackState
-    data class Downloading(val done: Long) : PackState
-
-    /** Offline, or every source just failed: it goes on by itself. */
-    data class Waiting(val done: Long) : PackState
-    data class Paused(val done: Long) : PackState
+    data class Downloading(val fraction: Float) : PackState
     data object Verifying : PackState
     data object Ready : PackState
-
-    /** Given up until the reader says otherwise; what has arrived is kept. */
     data object Failed : PackState
-    data class NoSpace(val needed: Long) : PackState
 }
 
 /**
- * Where the models live, and what state each pack is in.
+ * Where the models live and how they get there: the reader picks a source, the system's
+ * [DownloadManager] does the rest — carrying on after a lost connection or a closed app,
+ * with its own notification. A model is downloaded once, so this stays small on purpose:
+ * no pausing, no switching sources, no retrying behind the reader's back. It either
+ * arrives or it is offered again.
  *
- * The app-specific external directory: removed with the app, and reachable by `adb push`
- * during development. A pack is downloaded by [ModelDownloadWorker], as unique work under
- * the pack's name. Nothing is recorded here: the state is what WorkManager says about
- * that work, and what is on disk — so there is no second account of it to fall out of
- * step when the app is killed. Mobile data is allowed: the sizes are shown before the
- * reader taps download, and the choice is theirs.
+ * Files go to the app-specific external directory: removed with the app, writable by the
+ * download manager, and reachable by `adb push` during development. Mobile data is
+ * allowed: the sizes are shown before the reader taps download, and the choice is theirs.
  */
 @Singleton
 class ModelStore @Inject constructor(
@@ -130,74 +96,157 @@ class ModelStore @Inject constructor(
     private val dir: File = context.getExternalFilesDir("models") ?: File(context.filesDir, "models")
 
     /**
-     * Also looked in: app-private storage. Nothing downloads there, but `adb shell run-as`
-     * can write to it, which is how a development build gets its models without a 2 GB
-     * download. Shared storage refuses files placed by adb.
+     * Also looked in: app-private storage. Nothing downloads there — the download manager
+     * cannot write to it — but `adb shell run-as` can, which is how a development build
+     * gets its models without a 2 GB download. Shared storage refuses files placed by adb.
      */
     private val sideloaded = File(context.filesDir, "models")
-    private val work = WorkManager.getInstance(context)
+    private val downloads = context.getSystemService(DownloadManager::class.java)
 
-    /** Read afresh whenever a screen starts watching, so files that came or went are noticed. */
-    val state: StateFlow<Map<ModelPack, PackState>> =
-        combine(ModelPack.entries.map { pack ->
-            work.getWorkInfosForUniqueWorkFlow(pack.name).map { pack to packState(pack, it.lastOrNull()) }
-        }) { it.toMap() }
-            .stateIn(
-                CoroutineScope(SupervisorJob() + Dispatchers.IO),
-                SharingStarted.WhileSubscribed(5_000),
-                ModelPack.entries.associateWith { packState(it, null) },
-            )
+    /** The system's id for each file on its way, under the [ModelFile]'s name. */
+    private val inFlight = context.getSharedPreferences("downloads", Context.MODE_PRIVATE)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var tracker: Job? = null
+
+    /** Packs whose last download failed; cleared when tried again. */
+    private val failures: MutableSet<ModelPack> = ConcurrentHashMap.newKeySet()
+
+    private val _state = MutableStateFlow(ModelPack.entries.associateWith { packState(it) })
+    val state: StateFlow<Map<ModelPack, PackState>> = _state.asStateFlow()
+
+    init {
+        // A download started before the app was last closed is still running in the system.
+        if (inFlight.all.isNotEmpty()) track()
+    }
 
     /**
      * The file, if it is fully present and readable. Verified once when it arrived, by
      * size thereafter. Readable, because a file the app may not open is as good as none,
      * and saying "not downloaded" beats a voice that fails without a reason.
      */
-    fun path(file: ModelFile): File? = sequenceOf(target(file), File(sideloaded, file.fileName))
+    fun path(file: ModelFile): File? = sequenceOf(File(dir, file.fileName), File(sideloaded, file.fileName))
         .firstOrNull { it.length() == file.bytes && it.canRead() }
-
-    /** Where a download of [file] ends up. */
-    fun target(file: ModelFile): File = File(dir, file.fileName)
-
-    fun files(pack: ModelPack): List<ModelFile> = ModelFile.entries.filter { it.pack == pack }
 
     fun bytes(pack: ModelPack): Long = files(pack).sumOf { it.bytes }
 
-    /** How much of [pack] has arrived, unfinished files included. */
-    fun bytesDone(pack: ModelPack): Long =
-        files(pack).sumOf { if (path(it) != null) it.bytes else partOf(target(it)).length() }
+    /** How fast [source] sends this pack right now, in bytes per second; 0 if it does not answer. */
+    suspend fun speed(pack: ModelPack, source: ModelSource): Long = measureSpeed(source.url(files(pack).first()))
 
-    /** Starts, or goes on from where it was paused or gave up. */
-    fun download(pack: ModelPack) {
-        val request = OneTimeWorkRequestBuilder<ModelDownloadWorker>()
-            .setInputData(workDataOf(ModelDownloadWorker.PACK to pack.name))
-            .setConstraints(Constraints(requiredNetworkType = NetworkType.CONNECTED))
-            .setBackoffCriteria(BackoffPolicy.LINEAR, 10, TimeUnit.SECONDS)
-            .build()
-        work.enqueueUniqueWork(pack.name, ExistingWorkPolicy.KEEP, request)
+    fun download(pack: ModelPack, source: ModelSource) {
+        failures -= pack
+        files(pack).filter { path(it) == null && !inFlight.contains(it.name) }.forEach { enqueue(it, source) }
+        refresh()
+        track()
     }
 
-    /** Stops the work and keeps the bytes: [download] carries on from them. */
-    fun pause(pack: ModelPack) {
-        work.cancelUniqueWork(pack.name)
+    fun refresh() {
+        _state.value = ModelPack.entries.associateWith { packState(it) }
     }
 
-    private fun packState(pack: ModelPack, info: WorkInfo?): PackState {
-        if (files(pack).all { path(it) != null }) return PackState.Ready
-        val done = bytesDone(pack)
-        return when (info?.state) {
-            WorkInfo.State.RUNNING ->
-                if (info.progress.getBoolean(ModelDownloadWorker.VERIFYING, false)) PackState.Verifying
-                else PackState.Downloading(done)
-            // Queued for a moment before every start; only worth a word when it will last.
-            WorkInfo.State.ENQUEUED, WorkInfo.State.BLOCKED ->
-                if (info.runAttemptCount > 0 || !online()) PackState.Waiting(done) else PackState.Downloading(done)
-            WorkInfo.State.FAILED ->
-                if (info.outputData.getBoolean(ModelDownloadWorker.NO_SPACE, false)) PackState.NoSpace(bytes(pack) - done)
-                else PackState.Failed
-            else -> if (done > 0) PackState.Paused(done) else PackState.Missing
+    private fun files(pack: ModelPack) = ModelFile.entries.filter { it.pack == pack }
+
+    private fun enqueue(file: ModelFile, source: ModelSource) {
+        clearParts(file)
+        val request = DownloadManager.Request(source.url(file).toUri())
+            .setTitle("Baybook · ${context.getString(file.pack.label)}")
+            .setDestinationUri(Uri.fromFile(File(dir, file.fileName + PART)))
+            .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE)
+        val id = downloads.enqueue(request)
+        inFlight.edit { putLong(file.name, id) }
+    }
+
+    /** Polls the download manager while anything is in flight; it has no callback for progress. */
+    private fun track() {
+        if (tracker?.isActive == true) return
+        tracker = scope.launch {
+            while (inFlight.all.isNotEmpty()) {
+                ModelFile.entries.filter { inFlight.contains(it.name) }.forEach(::poll)
+                refresh()
+                delay(1_000)
+            }
         }
     }
 
-    private fun online() = context.getSystemService(ConnectivityManager::class.java).activeNetwork != null
+    private fun poll(file: ModelFile) {
+        val id = inFlight.getLong(file.name, 0)
+        // No row means it was cancelled from the system's own list.
+        val download = query(id)
+        val arrived = when (download?.status) {
+            DownloadManager.STATUS_SUCCESSFUL -> {
+                _state.value += file.pack to PackState.Verifying
+                download.file != null && finish(file, download.file)
+            }
+            null, DownloadManager.STATUS_FAILED -> false
+            else -> return
+        }
+        if (!arrived) {
+            Log.w(TAG, "${file.fileName} did not arrive, reason ${download?.reason}")
+            downloads.remove(id)
+            clearParts(file)
+            failures += file.pack
+        }
+        inFlight.edit { remove(file.name) }
+    }
+
+    /** [file] is where it actually landed: not always the name asked for (see [clearParts]). */
+    private class Download(val status: Int, val reason: Int, val bytes: Long, val file: File?)
+
+    private fun query(id: Long): Download? = downloads.query(DownloadManager.Query().setFilterById(id))?.use {
+        if (!it.moveToFirst()) return null
+        Download(
+            status = it.getInt(it.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS)),
+            reason = it.getInt(it.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON)),
+            bytes = it.getLong(it.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR)),
+            file = it.getString(it.getColumnIndexOrThrow(DownloadManager.COLUMN_LOCAL_URI))?.toUri()?.path?.let(::File),
+        )
+    }
+
+    /** Size and SHA-256 before the file gets its real name: a truncated model loads and then crashes. */
+    private fun finish(file: ModelFile, part: File): Boolean {
+        if (part.length() != file.bytes) return false
+        val digest = MessageDigest.getInstance("SHA-256")
+        part.inputStream().buffered(1 shl 20).use { input ->
+            val buffer = ByteArray(1 shl 20)
+            while (true) {
+                val n = input.read(buffer)
+                if (n < 0) break
+                digest.update(buffer, 0, n)
+            }
+        }
+        val hex = digest.digest().joinToString("") { "%02x".format(it) }
+        if (hex != file.sha256) {
+            Log.w(TAG, "${file.fileName}: checksum mismatch")
+            part.delete()
+            return false
+        }
+        return part.renameTo(File(dir, file.fileName)).also { clearParts(file) }
+    }
+
+    /**
+     * Every partial copy of [file], not just the one we named: when its destination
+     * already exists, the download manager writes to "name-1.part" instead, and a
+     * stray copy of a model is hundreds of megabytes nobody can see.
+     */
+    private fun clearParts(file: ModelFile) {
+        dir.listFiles { f -> f.name.startsWith(file.fileName) && f.name.endsWith(PART) }
+            ?.forEach { it.delete() }
+    }
+
+    private fun packState(pack: ModelPack): PackState {
+        val files = files(pack)
+        if (files.all { path(it) != null }) return PackState.Ready
+        if (files.none { inFlight.contains(it.name) }) {
+            return if (pack in failures) PackState.Failed else PackState.Missing
+        }
+        // Progress in bytes across the pack, counting finished files as whole.
+        val done = files.sumOf { file ->
+            if (path(file) != null) file.bytes else query(inFlight.getLong(file.name, 0))?.bytes ?: 0
+        }
+        return PackState.Downloading((done.toFloat() / bytes(pack)).coerceIn(0f, 1f))
+    }
+
+    private companion object {
+        const val TAG = "ModelStore"
+        const val PART = ".part"
+    }
 }

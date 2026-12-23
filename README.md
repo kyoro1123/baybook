@@ -77,7 +77,7 @@ On a phone that can't keep up, Baybook tells you up front instead of crashing, a
 ## Getting started
 
 1. Grab the latest `.apk` from [Releases](https://github.com/kyoro1123/baybook/releases/latest) and install it.
-2. Open the app and tap **Download the voice model**. It picks the fastest source it can reach (ModelScope in mainland China, Hugging Face elsewhere). It works over mobile data too, so Wi-Fi is kinder to your plan. You can start reading while it downloads.
+2. Open the app and tap **Download the voice model**. Pick a source from the list; each one shows its speed (in mainland China that is usually ModelScope). It works over mobile data too, so Wi-Fi is kinder to your plan. You can start reading while it downloads.
 3. Tap **＋** to import an EPUB, MOBI, AZW3 or TXT file, then press play.
 
 > Want automatic updates? Add this repo to [Obtainium](https://github.com/ImranR98/Obtainium).

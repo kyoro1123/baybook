@@ -7,7 +7,6 @@
     <string name="clear">清除</string>
     <string name="download">下载</string>
     <string name="retry">重试</string>
-    <string name="resume">继续</string>
     <string name="back">返回</string>
     <string name="chosen">已选</string>
     <string name="show_controls">显示工具栏</string>
@@ -115,20 +114,24 @@
     <string name="app_language">界面语言</string>
     <string name="app_language_footer">书的语言在书库里每本书的「⋯」中设置。</string>
     <string name="models">模型</string>
-    <string name="models_footer">自动选最快的下载源（国内走魔搭社区）。用流量也会下载，请留意上面的大小。下载完成后，朗读和翻译都在手机上完成，不需要联网。</string>
+    <string name="models_footer">用流量也会下载，请留意上面的大小。下载完成后，朗读和翻译都在手机上完成，不需要联网。</string>
     <string name="models_unsupported">这台手机的处理器太旧，无法在本机朗读和翻译。</string>
     <string name="model_speech">朗读模型</string>
     <string name="model_translation">翻译模型</string>
     <string name="model_speech_purpose">听书必需</string>
     <string name="model_translation_purpose">点「译」看译文时使用</string>
-    <string name="model_downloading">已下载 %1$d / %2$d MB</string>
+    <string name="model_downloading">下载中 %1$d%% · %2$s</string>
     <string name="model_verifying">正在校验…</string>
     <string name="model_ready">已就绪</string>
-    <string name="model_waiting">等待网络，会自动继续 · %1$d / %2$d MB</string>
-    <string name="model_paused">已暂停 · %1$d / %2$d MB</string>
-    <string name="model_failed">网络不通，没有下载完。重试会接着下载</string>
-    <string name="model_no_space">手机空间不足，需要约 %1$d MB</string>
-    <string name="download_channel">模型下载</string>
+    <string name="model_failed">没有下载成功，可以重试</string>
+    <string name="source_title">从哪里下载</string>
+    <string name="source_footer">三个来源的文件相同，选一个速度快的。</string>
+    <string name="source_modelscope">魔搭社区</string>
+    <string name="source_huggingface" translatable="false">Hugging Face</string>
+    <string name="source_hf_mirror">HF 镜像</string>
+    <string name="source_measuring">测速中…</string>
+    <string name="source_unreachable">连不上</string>
+    <string name="source_speed" translatable="false">%1$.1f MB/s</string>
     <string name="storage">存储</string>
     <string name="storage_footer">听过的段落会留在手机上，重听和试听不用再等。超过 2 GB 时自动删除最久没听的。</string>
     <string name="speech_cache">朗读缓存</string>

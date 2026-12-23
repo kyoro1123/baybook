@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import app.baybook.BuildConfig
 import app.baybook.data.device.DeviceProfile
 import app.baybook.data.model.ModelPack
+import app.baybook.data.model.ModelSource
 import app.baybook.data.model.ModelStore
 import app.baybook.data.speech.SpeechCache
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -35,14 +36,15 @@ class SettingsViewModel @Inject constructor(
     val cacheBytes = _cacheBytes.asStateFlow()
 
     init {
+        models.refresh()
         measure()
     }
 
     fun bytes(pack: ModelPack): Long = models.bytes(pack)
 
-    fun download(pack: ModelPack) = models.download(pack)
+    suspend fun speed(pack: ModelPack, source: ModelSource): Long = models.speed(pack, source)
 
-    fun pause(pack: ModelPack) = models.pause(pack)
+    fun download(pack: ModelPack, source: ModelSource) = models.download(pack, source)
 
     fun clearCache() {
         viewModelScope.launch {
