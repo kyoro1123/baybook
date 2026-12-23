@@ -12,8 +12,6 @@ package app.baybook.domain.book
 data class SourceBook(
     val title: String,
     val author: String?,
-    /** As the file states it (BCP 47-ish), or null. */
-    val language: String?,
     val cover: Cover?,
     val chapters: List<SourceChapter>,
 )

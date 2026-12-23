@@ -15,11 +15,30 @@ object BookFiles {
 
     enum class Format { EPUB, MOBI, TXT }
 
-    /** [name] is the file name the reader chose, used as the title when the file carries none. */
-    fun read(file: File, name: String?): SourceBook = when (sniff(file)) {
-        Format.EPUB -> EpubReader.read(file)
-        Format.MOBI -> MobiReader.read(file)
-        Format.TXT -> TxtReader.read(file, name)
+    /**
+     * [name] is the file name the reader chose, used as the title when the file carries
+     * none. Whatever trips a parser on a damaged file is one answer: it cannot be read.
+     */
+    fun read(file: File, name: String?): SourceBook {
+        val book = try {
+            when (sniff(file)) {
+                Format.EPUB -> EpubReader.read(file)
+                Format.MOBI -> MobiReader.read(file)
+                Format.TXT -> TxtReader.read(file)
+            }
+        } catch (e: AppException) {
+            throw e
+        } catch (e: Exception) {
+            throw AppException(ErrorCode.BOOK_MALFORMED, e.message, e)
+        }
+        return if (book.title.isEmpty() && name != null) book.copy(title = titleFromName(name)) else book
+    }
+
+    /** "《诡秘之主》作者：爱潜水的乌贼.txt" names the book with its author attached. */
+    internal fun titleFromName(name: String): String {
+        val stem = name.replace(EXTENSION, "").trim()
+        return (BOOK_QUOTE.find(stem)?.groupValues?.get(1) ?: stem.substringBefore("作者").substringBefore(" - "))
+            .trim().ifEmpty { stem }
     }
 
     fun sniff(file: File): Format {
@@ -37,7 +56,7 @@ object BookFiles {
         return when {
             head.size >= 4 && head[0] == 'P'.code.toByte() && head[1] == 'K'.code.toByte() ->
                 if (isEpub(file)) Format.EPUB else unsupported(file)
-            head.size >= 68 && String(head, 60, 8, Charsets.ISO_8859_1) in MOBI_TYPES -> Format.MOBI
+            head.size >= 68 && String(head, 60, 8, Charsets.ISO_8859_1) == MOBI_TYPE -> Format.MOBI
             looksLikeText(head) -> Format.TXT
             else -> unsupported(file)
         }
@@ -62,7 +81,10 @@ object BookFiles {
 
     private fun unsupported(file: File): Nothing = throw AppException(ErrorCode.BOOK_UNSUPPORTED, file.name)
 
+    private val EXTENSION = Regex("\\.[A-Za-z0-9]{1,5}$")
+    private val BOOK_QUOTE = Regex("《([^》]+)》")
+
     /** PalmDB type and creator: Mobipocket and Kindle (AZW, AZW3 and their combination). */
-    private val MOBI_TYPES = setOf("BOOKMOBI", "TEXtREAd")
+    private const val MOBI_TYPE = "BOOKMOBI"
     private const val HEAD_BYTES = 8192
 }

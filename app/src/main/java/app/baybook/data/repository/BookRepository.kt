@@ -3,6 +3,7 @@ package app.baybook.data.repository
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
+import android.util.Log
 import app.baybook.data.book.BookFiles
 import app.baybook.data.db.dao.BookDao
 import app.baybook.data.db.dao.ChapterDao
@@ -111,19 +112,28 @@ class BookRepository @Inject constructor(
         sourcesDir().listFiles().orEmpty()
             .filter { it.isFile && it.name !in known }
             .forEach { file ->
-                // A file that cannot be registered now never will be — it is protected
-                // or broken — so it goes, rather than being retried on every launch.
-                runCatching { register(file.name, file, null) }
-                    .onFailure { discard(file.name) }
+                // A protected or broken file goes, rather than being retried on every
+                // launch. Anything else (a full disk, the app being closed) says nothing
+                // about the book, and it waits for the next time.
+                try {
+                    register(file.name, file, null)
+                } catch (_: AppException) {
+                    discard(file.name)
+                }
             }
-        bookDao.indexedBefore(TextPipeline.VERSION)
-            .forEach { book -> runCatching { reindex(book) } }
-        Unit
+        for (book in bookDao.indexedBefore(TextPipeline.VERSION)) {
+            try {
+                reindex(book)
+            } catch (e: AppException) {
+                Log.w(TAG, "cannot clean ${book.id} again: ${e.message}")
+            }
+        }
     }
 
     /**
      * Cleaning a book again under the current pipeline. Chapters keep their ids, so
-     * progress carries over; ones the new rules leave empty disappear with their rows.
+     * progress carries over, moved in proportion where a chapter now counts more or fewer
+     * sentences; ones the new rules leave empty disappear with their rows.
      * Spoken audio needs no clearing: it is addressed by the text it says.
      */
     private suspend fun reindex(book: BookEntity) {
@@ -150,9 +160,9 @@ class BookRepository @Inject constructor(
             author = source.author,
             coverImagePath = source.cover?.let { saveCover(bookId, it) },
             importedAt = now,
-            // What the file says, else what its text is written in: an English book on a
-            // Chinese phone must not start out read by a Chinese voice.
-            language = (Language.fromTag(source.language) ?: guessLanguage(clean)).code,
+            // From the text, not from what the file says of itself: conversion tools stamp
+            // "en" on Chinese books, and an English voice cannot read those at all.
+            language = guessLanguage(clean).code,
             voiceId = "",
             // Null until actually opened, so the shelf can tell "not started" from "chapter one".
             lastChapterId = null,
@@ -244,6 +254,7 @@ class BookRepository @Inject constructor(
     private fun chapterFile(bookId: String, index: Int): File = File(textDir(bookId), "$index.txt")
 
     private companion object {
+        const val TAG = "BookRepository"
         const val LANGUAGE_SAMPLE = 5_000
 
         /** A Chinese character carries about as much as an English word of four or five letters. */

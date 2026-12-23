@@ -3,41 +3,33 @@ package app.baybook.data.book
 import app.baybook.domain.book.SourceBook
 import app.baybook.domain.book.TxtStructure
 import java.io.File
-import java.nio.ByteBuffer
-import java.nio.charset.CharacterCodingException
 import java.nio.charset.Charset
-import java.nio.charset.CodingErrorAction
 
 /**
  * A plain-text book: its encoding found, then its structure ([TxtStructure]).
  *
- * TXT carries no encoding. A byte order mark settles it; otherwise strict UTF-8 is
- * tried first, because random bytes almost never decode as valid UTF-8. Failing that the
- * file is from a Chinese locale (GBK/GB18030, or Big5 for traditional characters) or a
- * Western one. Both Chinese encodings decode most byte sequences without complaint, so
- * which is right is told by how much of the result is everyday Chinese: the wrong one
- * turns text into rare characters. Android's ICU detector was weighed and left: it
- * misreads short Big5 text as GB18030.
+ * TXT carries no encoding. A byte order mark settles it; otherwise UTF-8 is tried first,
+ * because text in another encoding almost never decodes as UTF-8. Failing that the file is
+ * from a Chinese locale (GBK/GB18030, or Big5 for traditional characters) or a Western
+ * one, told by how much of what is not ASCII comes out as everyday Chinese: the wrong
+ * encoding turns text into rare characters. Android's ICU detector was weighed and left:
+ * it misreads short Big5 text as GB18030.
+ *
+ * Every attempt forgives a few bad bytes. Files are cut short and stitched together, and
+ * one stray byte must not turn a whole novel to noise.
  */
 object TxtReader {
 
-    fun read(file: File, name: String?): SourceBook {
-        val text = decode(file.readBytes())
-        val title = name?.substringBeforeLast('.')?.let(::titleFromName)?.ifBlank { null } ?: file.nameWithoutExtension
-        return TxtStructure.of(text, title)
-    }
+    fun read(file: File): SourceBook = TxtStructure.of(decode(file.readBytes()), title = "")
 
     internal fun decode(bytes: ByteArray): String {
         bom(bytes)?.let { (charset, skip) -> return String(bytes, skip, bytes.size - skip, charset) }
-        strict(bytes, Charsets.UTF_8)?.let { return it }
-        val gb = strict(bytes, GB18030)
-        val big5 = strict(bytes, BIG5)
-        return when {
-            gb != null && big5 != null -> if (everyday(big5) > everyday(gb)) big5 else gb
-            gb != null -> gb
-            big5 != null -> big5
-            else -> String(bytes, WINDOWS_1252)
-        }
+        val utf8 = String(bytes, Charsets.UTF_8)
+        if (utf8.count { it == '\uFFFD' } <= utf8.count { it.code >= 0x80 } * DAMAGED_SHARE) return utf8
+        return listOf(GB18030, BIG5).map { String(bytes, it) }
+            .maxBy(::everyday)
+            .takeIf { everyday(it) >= CHINESE_SHARE }
+            ?: String(bytes, WINDOWS_1252)
     }
 
     private fun bom(b: ByteArray): Pair<Charset, Int>? = when {
@@ -47,33 +39,17 @@ object TxtReader {
         else -> null
     }
 
-    private fun strict(bytes: ByteArray, charset: Charset): String? = try {
-        charset.newDecoder()
-            .onMalformedInput(CodingErrorAction.REPORT)
-            .onUnmappableCharacter(CodingErrorAction.REPORT)
-            .decode(ByteBuffer.wrap(bytes))
-            .toString()
-    } catch (_: CharacterCodingException) {
-        null
-    }
-
-    /** Share of the first part of [text] made of the most common Chinese characters (simplified and traditional alike). */
+    /** Share of the first of [text]'s non-ASCII characters that are among the commonest Chinese ones. */
     private fun everyday(text: String): Float {
-        val sample = text.take(SAMPLE_CHARS)
-        if (sample.isEmpty()) return 0f
-        return sample.count { it in COMMON_SET }.toFloat() / sample.length
+        val sample = text.asSequence().filter { it.code >= 0x80 }.take(SAMPLE_CHARS).toList()
+        return if (sample.isEmpty()) 0f else sample.count { it in COMMON_SET }.toFloat() / sample.size
     }
 
-    /** "《诡秘之主》作者：爱潜水的乌贼" names the book with its author attached. */
-    private fun titleFromName(name: String): String {
-        val quoted = BOOK_QUOTE.find(name)?.groupValues?.get(1)
-        return (quoted ?: name.substringBefore("作者").substringBefore(" - ")).trim()
-    }
-
-    private val BOOK_QUOTE = Regex("《([^》]+)》")
     private val GB18030 = Charset.forName("GB18030")
     private val BIG5 = Charset.forName("Big5")
     private val WINDOWS_1252 = Charset.forName("windows-1252")
+    private const val DAMAGED_SHARE = 0.1f
+    private const val CHINESE_SHARE = 0.2f
     private const val SAMPLE_CHARS = 20_000
     private val COMMON_SET by lazy { COMMON.toSet() }
 

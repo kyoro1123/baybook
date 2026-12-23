@@ -146,12 +146,16 @@ class ChapterText(
     private fun overfull(sizes: IntArray, cuts: List<Int>, most: Int): Boolean =
         (cuts + sizes.size).zipWithNext().any { (a, b) -> b - a > 1 && (a until b).sumOf { sizes[it] } > most }
 
-    /** Sentence ranges `[first, end)` of each paragraph, in order. */
+    /**
+     * Sentence ranges `[first, end)` of each paragraph, in order. One of hundreds of
+     * sentences (some novels are a single paragraph) is taken a stretch at a time, which
+     * keeps [balancedCuts] quick and shows nowhere.
+     */
     private fun paragraphs(): List<Pair<Int, Int>> {
         val out = ArrayList<Pair<Int, Int>>()
         var first = 0
         for (i in 0 until sentenceCount) {
-            if (i == sentenceCount - 1 || endsParagraph(i)) {
+            if (i == sentenceCount - 1 || i + 1 - first == PARAGRAPH_SENTENCES || endsParagraph(i)) {
                 out.add(first to i + 1)
                 first = i + 1
             }
@@ -173,7 +177,7 @@ class ChapterText(
     /**
      * Where to start each of [parts] blocks over sentences of [sizes], so that block
      * sizes are as even as they can be: least squared distance from the mean, by
-     * dynamic programming. Paragraphs are tens of sentences, so this is instant.
+     * dynamic programming, over at most [PARAGRAPH_SENTENCES] sentences.
      */
     private fun balancedCuts(sizes: IntArray, parts: Int): List<Int> {
         val n = sizes.size
@@ -243,12 +247,18 @@ class ChapterText(
          */
         const val SENTENCE_CAP = 240
 
-        /** Where a sentence too long for the screen may be cut. */
-        private const val CLAUSE_MARKS = "，；：、,;:"
+        /** Past any paragraph someone wrote. */
+        private const val PARAGRAPH_SENTENCES = 200
 
-        private const val ENDERS = "。！？…!?"
-        private const val OPENERS = "「『“‘（("
-        private const val CLOSERS = "」』”’）)"
+        /** Where a sentence too long for the screen may be cut. */
+        private const val CLAUSE_MARKS = "，；：、,;:…"
+
+        private const val ENDERS = "。！？…!?."
+        private const val OPENERS = "「『“（("
+        private const val CLOSERS = "」』”）)"
+
+        /** What may stand right after a sentence and still belong to it. */
+        private const val TRAILERS = "$ENDERS$CLOSERS’\""
 
         /** Ideographs, kana, hangul, CJK punctuation and fullwidth forms occupy one square. */
         private fun isSquare(c: Char): Boolean =
@@ -258,11 +268,9 @@ class ChapterText(
         /**
          * Splits [paragraphs] into sentences in one left-to-right scan.
          *
-         * A paragraph break always ends a sentence. Terminal punctuation inside a
-         * bracket pair does not, so quoted dialogue stays whole. A period ends a
-         * sentence only when it follows neither an abbreviation nor a lone initial and
-         * is followed by whitespace and a capital or opening quote — which keeps
-         * "Dr. Smith", "U.S." and Chinese decimals intact.
+         * A paragraph break always ends a sentence. Terminal punctuation inside
+         * quotation marks or brackets does not, so quoted dialogue stays whole; outside
+         * them, [endsAt] tells.
          */
         fun of(paragraphs: List<String>): ChapterText {
             val text = paragraphs.asSequence()
@@ -273,21 +281,15 @@ class ChapterText(
 
             val starts = ArrayList<Int>()
             starts.add(0)
-            var depth = 0
+            val quotes = Quotes()
             var i = 0
             while (i < text.length) {
-                val c = text[i]
-                if (c in OPENERS) depth++ else if (c in CLOSERS && depth > 0) depth--
-
-                // A quotation running over several paragraphs opens each one and closes only
-                // the last, so an open quote must not reach past the paragraph it is in.
-                if (c == '\n') depth = 0
-
-                val boundary = c == '\n' || (depth == 0 && endsAt(text, i))
+                quotes.pass(text, i)
+                val boundary = text[i] == '\n' || (!quotes.open && endsAt(text, i))
                 i++
                 if (!boundary) continue
 
-                while (i < text.length && (text[i] in ENDERS || text[i] in CLOSERS || text[i] == '.')) i++
+                while (i < text.length && text[i] in TRAILERS) i++
                 // Trailing whitespace belongs to the sentence that just ended, keeping
                 // consecutive sentences exactly contiguous. The paragraph break counts:
                 // it was already consumed as a boundary above, and leaving it behind
@@ -301,25 +303,75 @@ class ChapterText(
             return ChapterText(text, capLongSentences(text, starts))
         }
 
-        private fun endsAt(text: String, i: Int): Boolean =
-            text[i] in ENDERS || (text[i] == '.' && endsSentence(text, i))
+        /**
+         * Whether a scan is inside quotation marks or brackets. Never past the end of a
+         * paragraph: a quotation over several opens each of them and closes only the last.
+         */
+        private class Quotes {
+            private var depth = 0
+            private var single = false
+            private var straight = false
+
+            val open: Boolean get() = depth > 0 || single || straight
+
+            fun pass(text: String, i: Int) {
+                when (val c = text[i]) {
+                    '\n' -> { depth = 0; single = false; straight = false }
+                    '‘' -> single = true
+                    // Between letters it is an apostrophe: "couldn’t".
+                    '’' -> if (text.getOrNull(i - 1)?.isLetter() != true || text.getOrNull(i + 1)?.isLetter() != true) single = false
+                    // Typed the same at both ends. The straight single quote is left
+                    // alone: it is an apostrophe far more often.
+                    '"' -> straight = !straight
+                    in OPENERS -> depth++
+                    in CLOSERS -> if (depth > 0) depth--
+                }
+            }
+        }
+
+        /**
+         * Whether the mark at [i] ends a sentence. "。" always does; the others also stand
+         * inside one, and what comes next tells: "Oh! what fun" and "那个……我想" go on,
+         * "Dr. Smith", "U.S." and "3.14" were never an end.
+         */
+        private fun endsAt(text: String, i: Int): Boolean {
+            val mark = text[i]
+            if (mark !in ENDERS) return false
+            if (mark == '。' || mark == '！' || mark == '？') return true
+            if (mark == '.' && precedesAbbreviation(text, i)) return false
+            var next = i + 1
+            while (next < text.length && text[next] in ENDERS) next++
+            val gap = next
+            while (next < text.length && text[next].isWhitespace()) {
+                if (text[next] == '\n') return true
+                next++
+            }
+            if (next == text.length) return true
+            if (mark == '!' || mark == '?') return !text[next].isLowerCase()
+            return (next > gap || mark == '…') && (text[next].isUpperCase() || (next > gap && text[next] in "“‘「『（(\"'"))
+        }
 
         /** Visual size of `text[from, to)`, counting both scripts, without allocating. */
         internal fun units(text: String, from: Int, to: Int): Int {
-            var squares = 0
-            var words = 0
-            var inWord = false
-            for (i in from until to) {
-                val c = text[i]
+            val units = Units()
+            for (i in from until to) units.add(text[i])
+            return units.total
+        }
+
+        private class Units {
+            var total = 0
+                private set
+            private var inWord = false
+
+            fun add(c: Char) {
                 when {
-                    isSquare(c) -> { squares++; inWord = false }
+                    isSquare(c) -> { total++; inWord = false }
                     // Quotes and dashes are not words: a line of dialogue in curly quotes
                     // would otherwise weigh eight units more than the same line without.
                     !c.isLetterOrDigit() -> inWord = false
-                    !inWord -> { inWord = true; words++ }
+                    !inWord -> { inWord = true; total += LATIN_WORD_WEIGHT }
                 }
             }
-            return squares + words * LATIN_WORD_WEIGHT
         }
 
         private fun capLongSentences(text: String, starts: List<Int>): IntArray {
@@ -342,16 +394,22 @@ class ChapterText(
         private fun halve(text: String, from: Int, to: Int, out: MutableList<Int>) {
             val total = units(text, from, to)
             if (total <= QUOTE_CAP) return
-            val middle = total / 2
             var end = to
             while (end > from && text[end - 1].isWhitespace()) end--
-            fun nearest(isCut: (Int) -> Boolean): Int? = (from + 1 until end)
-                .filter(isCut)
-                .minByOrNull { abs(units(text, from, it) - middle) }
+            // Every place's distance from the middle, counted in one pass.
+            val off = IntArray(end - from)
+            val counter = Units()
+            for (i in from until end) {
+                off[i - from] = abs(counter.total - total / 2)
+                counter.add(text[i])
+            }
+            fun nearest(isCut: (Int) -> Boolean): Int? = (from + 1 until end).filter(isCut).minByOrNull { off[it - from] }
 
             var cut = nearest { endsInside(text, it) }
             if (cut == null && total > SENTENCE_CAP) {
-                cut = nearest { text[it - 1] in CLAUSE_MARKS } ?: nearest { text[it - 1] == ' ' } ?: nearest { true }
+                cut = nearest { text[it - 1] in CLAUSE_MARKS && text[it] !in TRAILERS }
+                    ?: nearest { text[it - 1] == ' ' }
+                    ?: nearest { !text[it].isLowSurrogate() }
             }
             if (cut == null) return
             // Spaces after the mark belong to the piece before, as they do after a full stop.
@@ -364,25 +422,22 @@ class ChapterText(
 
         /**
          * Whether a sentence ends just before [i], quotation marks aside. Not where the
-         * quotation itself closes: what follows is usually "said Alice", its other half.
+         * quotation itself closes: what follows is usually "said Alice", its other half —
+         * unless it is the next speaker's quotation.
          */
-        private fun endsInside(text: String, i: Int): Boolean =
-            endsAt(text, i - 1) && text[i] !in ENDERS && text[i] !in CLOSERS && text[i] != '.'
-
-        private val ABBREVIATIONS =
-            setOf("mr", "mrs", "ms", "dr", "prof", "st", "jr", "sr", "vs", "etc", "fig")
-
-        private fun endsSentence(text: String, dot: Int): Boolean {
-            if (precedesAbbreviation(text, dot)) return false
-            var j = dot + 1
-            while (j < text.length && text[j] == '.') j++
-            if (j >= text.length) return true
-            if (!text[j].isWhitespace()) return false
-            while (j < text.length && text[j].isWhitespace()) j++
-            if (j >= text.length) return true
-            val next = text[j]
-            return next.isUpperCase() || next == '"' || next == '“' || next == '\''
+        private fun endsInside(text: String, i: Int): Boolean {
+            if (text[i] in TRAILERS) return false
+            if (text[i - 1] !in CLOSERS) return endsAt(text, i - 1)
+            var next = i
+            while (next < text.length && text[next] == ' ') next++
+            return i >= 2 && text[i - 2] in ENDERS && text.getOrNull(next)?.let { it in "“「『" } == true
         }
+
+        /** Not "no.": "He said no." is commoner in a story than "No. 5". */
+        private val ABBREVIATIONS = setOf(
+            "mr", "mrs", "ms", "mme", "mlle", "messrs", "dr", "prof", "rev", "hon", "st", "mt", "jr", "sr",
+            "capt", "col", "gen", "lt", "sgt", "vs", "etc", "fig", "vol", "pp", "cf",
+        )
 
         private fun precedesAbbreviation(text: String, dot: Int): Boolean {
             var start = dot

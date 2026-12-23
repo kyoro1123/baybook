@@ -243,7 +243,12 @@ object BookCleaner {
         val (aside, limit) = VOTE.find(raw)?.let { it to NOTE_MAX_CHARS }
             ?: AD.find(raw)?.let { it to AD_MAX_CHARS }
             ?: return raw
-        val open = raw.lastIndexOfAny(ASIDE_OPENERS, aside.range.first)
+        // The bracket the aside stands in, not one that closed before it.
+        var closed = 0
+        val open = (aside.range.first downTo 0).firstOrNull { i ->
+            if (raw[i] in ASIDE_CLOSERS) closed++
+            raw[i] in ASIDE_OPENERS && closed-- == 0
+        } ?: -1
         return when {
             open > 0 -> raw.substring(0, open).trimEnd()
             raw.length <= limit -> ""
@@ -293,7 +298,8 @@ object BookCleaner {
     private val GUTENBERG_START = Regex("(?i)\\*{3}\\s*START\\s+OF\\s+(THE|THIS)\\s+PROJECT\\s+GUTENBERG")
     private val GUTENBERG_END = Regex("(?i)\\*{3}\\s*END\\s+OF\\s+(THE|THIS)\\s+PROJECT\\s+GUTENBERG")
 
-    private val ASIDE_OPENERS = charArrayOf('（', '(', '【', '[')
+    private const val ASIDE_OPENERS = "（(【["
+    private const val ASIDE_CLOSERS = "）)】]"
 
     private const val CIRCLED = "①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳"
 
@@ -303,8 +309,10 @@ object BookCleaner {
             "(?i)\\[\\s*(?:translator|editor|author)['’]?s?\\s+note\\s*:[^\\]]*]"
     )
     private val LINK = Regex("(?i)(?:https?://|www\\.)[^\\s，。、；！？）)」』\"'”]+")
+    /** The ending in one case throughout: "He left.Me too" is a missing space. */
     private val BARE_DOMAIN = Regex(
-        "(?i)\\b[a-z0-9-]+(?:\\.[a-z0-9-]+)*\\.(?:com|net|org|cn|cc|info|io|me|tv|xyz|top|la)(?:/[^\\s，。]*)?\\b"
+        "(?<![A-Za-z0-9.-])[A-Za-z0-9-]+(?:\\.[A-Za-z0-9-]+)*\\." +
+            "(?:com|net|org|cn|cc|info|io|me|tv|xyz|top|la|COM|NET|ORG|CN|CC)(?:/[^\\s，。]*)?(?![A-Za-z0-9])"
     )
     /** `readx();`: script calls scraped along with a web page's text. */
     private val SCRIPT_CALL = Regex("[A-Za-z_][\\w.]*\\(\\)\\s*;")

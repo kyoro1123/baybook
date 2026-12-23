@@ -53,6 +53,44 @@ class ChapterTextTest {
     }
 
     @Test
+    fun `straight quotation marks keep what is said with who said it`() {
+        assertEquals(listOf("\"Stop! Wait.\" he said.", "Nobody did."), text("\"Stop! Wait.\" he said. Nobody did.").sentences())
+        // One left open does not reach into the next paragraph.
+        assertEquals(3, text("\"And then.", "He left. She stayed.").sentenceCount)
+    }
+
+    @Test
+    fun `an apostrophe does not close a quotation`() {
+        assertEquals(1, text("“I couldn’t go. He wouldn’t either,” she said.").sentenceCount)
+        assertEquals(listOf("‘I couldn’t go. He did,’ she said.", "‘Oh.’"), text("‘I couldn’t go. He did,’ she said. ‘Oh.’").sentences())
+    }
+
+    @Test
+    fun `a mark in the middle of a sentence does not end it`() {
+        listOf("Oh! what fun it is.", "I… don’t know.", "Wait... what?", "那个……我想回家。", "Capt. Nemo came.", "圆周率是3.14左右。")
+            .forEach { assertEquals(listOf(it), text(it).sentences()) }
+        assertEquals(listOf("Really?!", "Yes."), text("Really?! Yes.").sentences())
+        assertEquals(listOf("真的!", "他来了……"), text("真的!他来了……").sentences())
+        assertEquals(listOf("He stopped…", "Then he ran."), text("He stopped… Then he ran.").sentences())
+    }
+
+    @Test
+    fun `a long exchange in one paragraph is cut between speakers`() {
+        val grouping = text("“Will you come with me to the river, and stay there until it is quite dark?” ".repeat(12)).group()
+        for (chunk in 0 until grouping.chunkCount) assertTrue(grouping.chunkText(chunk).startsWith("“Will"))
+    }
+
+    @Test(timeout = 5_000)
+    fun `a chapter that is one paragraph still opens at once`() {
+        val prose = text("这是一句普通的话，后面还有。".repeat(40_000))
+        val grouping = prose.group()
+        assertEquals(prose.sentenceCount, grouping.chunkStarts.last())
+        // Nor does one with no punctuation at all, and no character is cut in half.
+        val run = text("字𠮷".repeat(100_000))
+        assertTrue(run.sentenceStarts.dropLast(1).none { run.text[it].isLowSurrogate() })
+    }
+
+    @Test
     fun `caps a pathologically long sentence`() {
         val runOn = "字".repeat(ChapterText.SENTENCE_CAP * 2 + 50)
         val text = text(runOn)

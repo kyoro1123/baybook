@@ -1,5 +1,6 @@
 package app.baybook.data.speech
 
+import app.baybook.domain.book.Block
 import app.baybook.domain.model.Language
 import app.baybook.domain.model.Speaker
 import java.net.URLDecoder
@@ -69,8 +70,8 @@ data class SpeechRequest(
  * how a book marks a pause, a trailing-off or a voice changing, and the model was
  * trained on text that has them; deleting them ran "他说——我不去" together as
  * "他说我不去". So the pauses are the model's to judge, and only three things change:
- * a link goes (it is not words), a paragraph that ends without punctuation gets a full
- * stop, and layout spaces between Chinese characters go.
+ * a link and our own scene-break mark go (they are not words), a paragraph that ends
+ * without punctuation gets a full stop, and layout spaces between Chinese characters go.
  */
 private val URL_RE = Regex("""https?://[\w\-._~:/?#\[\]@!${'$'}&'*+,;=%]+""")
 private val SPACES_RE = Regex("""\s+""")
@@ -87,6 +88,7 @@ private val CJK_GAP_RE = Regex(
 
 fun cleanForTts(text: String): String = text
     .replace(URL_RE, "")
+    .replace(Block.SCENE_BREAK, "")
     // A chunk can span paragraphs, and one ending without punctuation (a heading, a
     // line of verse) would otherwise run straight into the next with no pause at all.
     .replace(BARE_BREAK_RE) { m ->

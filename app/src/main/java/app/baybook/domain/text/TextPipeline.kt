@@ -16,7 +16,10 @@ package app.baybook.domain.text
  * 2: an overlong sentence is cut at a clause by size, so that it fits in one chunk.
  * 3: a long quotation is cut at the full stops inside it, and a sentence stays whole
  *    up to a screenful.
+ * 4: straight quotation marks count as quotation marks, an apostrophe does not close
+ *    one, and "Oh! what fun" and "那个……我想" are one sentence; self-closed tags no
+ *    longer swallow a page.
  */
 object TextPipeline {
-    const val VERSION = 3
+    const val VERSION = 4
 }

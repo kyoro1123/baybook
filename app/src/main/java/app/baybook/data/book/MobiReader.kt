@@ -52,7 +52,7 @@ object MobiReader {
         if (header.version >= 8) header.firstFlowEnd(pdb, start)?.let { end -> raw = raw.copyOf(minOf(end, raw.size)) }
         val html = String(raw, header.charset)
 
-        val sections = if (header.version >= 8) splitKf8(html) else splitMobi6(html)
+        val sections = if (header.version >= 8) splitKf8(html) else splitMobi6(html) { String(raw, 0, it.coerceIn(0, raw.size), header.charset).length }
         val chapters = sections.mapIndexedNotNull { i, section ->
             val body = Jsoup.parse(section.html).body()
             val blocks = HtmlBlocks.of(body)
@@ -70,9 +70,8 @@ object MobiReader {
 
         val exthTitle = header.exth[EXTH_TITLE]?.let { String(it, header.charset) }
         return SourceBook(
-            title = Jsoup.parse(exthTitle ?: header.title).text().ifBlank { file.nameWithoutExtension },
+            title = Jsoup.parse(exthTitle ?: header.title).text(),
             author = header.exth[EXTH_CREATOR]?.let { Jsoup.parse(String(it, header.charset)).text() }?.ifBlank { null },
-            language = header.exth[EXTH_LANGUAGE]?.let { String(it, header.charset) } ?: header.language,
             cover = cover(pdb, header),
             chapters = chapters,
         )
@@ -80,17 +79,20 @@ object MobiReader {
 
     private class Section(val html: String, val skip: Boolean = false)
 
-    /** MOBI 6: pagebreaks cut chapters; the guide's `filepos` names the table of contents. */
-    private fun splitMobi6(html: String): List<Section> {
-        val bytesBefore = { s: String -> s.toByteArray(Charsets.UTF_8).size }
-        val tocPos = GUIDE_TOC.find(html)?.groupValues?.get(1)?.toIntOrNull()
-        val parts = PAGEBREAK.split(html)
-        var offset = 0
-        return parts.map { part ->
-            // filepos counts bytes; an approximation in characters would misplace it in UTF-8 text.
-            val from = offset
-            offset += bytesBefore(part)
-            Section(part, skip = tocPos != null && tocPos in from until offset && TOC_LINKS.findAll(part).count() > 3)
+    /**
+     * MOBI 6: pagebreaks cut chapters; the guide's `filepos` names the table of contents.
+     * It counts bytes, which [charOf] turns into a place in [html].
+     */
+    private fun splitMobi6(html: String, charOf: (Int) -> Int): List<Section> {
+        val toc = GUIDE_TOC.find(html)?.groupValues?.get(1)?.toIntOrNull()?.let(charOf)
+        val breaks = PAGEBREAK.findAll(html).map { it.range }.toList()
+        val starts = listOf(0) + breaks.map { it.last + 1 }
+        val ends = breaks.map { it.first } + html.length
+        return starts.zip(ends) { from, to ->
+            val part = html.substring(from, to)
+            // The place named may be the pagebreak itself.
+            val named = toc != null && toc < to && toc >= (breaks.lastOrNull { it.last < from }?.first ?: 0)
+            Section(part, skip = named && TOC_LINKS.findAll(part).count() > 3)
         }
     }
 
@@ -147,11 +149,6 @@ object MobiReader {
             val off = u32(rec, 84).toInt()
             val len = u32(rec, 88).toInt()
             if (off in 0..rec.size && off + len <= rec.size) String(rec, off, len, charset) else ""
-        }
-        val language: String? = when (rec.getOrNull(95)?.toInt()?.and(0xFF)) {
-            4 -> "zh"
-            9 -> "en"
-            else -> null
         }
         val firstResource = u32(rec, 108).toInt()
         val huffRecord = u32(rec, 112).toInt()
@@ -298,7 +295,7 @@ object MobiReader {
                     value = maxCode[len]
                 }
                 i += len
-                if (i > bitLength) break
+                if (len == 0 || i > bitLength) break
                 val code = (value - (bits ushr (32 - len))).toInt()
                 if (code !in dictionary.indices) break
                 if (!done[code]) {
@@ -358,6 +355,5 @@ object MobiReader {
     private const val EXTH_COVER = 201
     private const val EXTH_THUMB = 202
     private const val EXTH_TITLE = 503
-    private const val EXTH_LANGUAGE = 524
     private const val TITLE_FALLBACK_CHARS = 40
 }

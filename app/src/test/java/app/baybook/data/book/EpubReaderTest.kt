@@ -164,6 +164,37 @@ class EpubReaderTest {
         assertEquals("正文。", result.chapters.single().blocks.single().text)
     }
 
+    @Test
+    fun `self-closed tags do not swallow the page`() {
+        val page = """<html><head><title/><script src="a.js"/><style type="text/css"/></head>
+            <body><p>他转过身<span epub:type="pagebreak" title="12"/>看着<a id="x"/>窗外。</p></body></html>"""
+        assertEquals("他转过身看着窗外。", book(page).chapters.single().blocks.single().text)
+    }
+
+    @Test
+    fun `words keep their space before a curly quote in markup`() {
+        assertEquals(listOf("said, “hello” to"), paragraphs("""<p>said, <i>“hello”</i> to</p>"""))
+    }
+
+    @Test
+    fun `a package written with namespace prefixes is the same package`() {
+        val opf = opf(1).replace(Regex("<(/?)(package|metadata|manifest|item|spine|itemref)\\b"), "<$1opf:$2")
+        val result = EpubReader.read(
+            zip("META-INF/container.xml" to CONTAINER, "OEBPS/content.opf" to opf, "OEBPS/c0.xhtml" to chapter("<p>正文。</p>")),
+        )
+        assertEquals("书", result.title)
+        assertEquals("正文。", result.chapters.single().blocks.single().text)
+    }
+
+    @Test
+    fun `a guide pointing inside a file does not silence the whole of it`() {
+        val opf = opf(1).replace("</spine>", """</spine><guide><reference type="toc" href="c0.xhtml#toc"/></guide>""")
+        val result = EpubReader.read(
+            zip("META-INF/container.xml" to CONTAINER, "OEBPS/content.opf" to opf, "OEBPS/c0.xhtml" to chapter("<p>正文。</p>")),
+        )
+        assertEquals(listOf(false), result.chapters.map { it.skip })
+    }
+
     // ── Refusing what it cannot read ──────────────────────────────────────────
 
     @Test
@@ -177,6 +208,24 @@ class EpubReaderTest {
             fail("expected a DRM refusal")
         } catch (e: AppException) {
             assertEquals(ErrorCode.BOOK_DRM, e.code)
+        }
+    }
+
+    @Test
+    fun `a damaged file is malformed, not a crash`() {
+        val broken = listOf(
+            File.createTempFile("baybook-test", ".mobi").apply {
+                deleteOnExit()
+                writeBytes(ByteArray(200) { -1 }.also { "BOOKMOBI".toByteArray().copyInto(it, 60) })
+            },
+        )
+        for (file in broken) {
+            try {
+                BookFiles.read(file, "x.mobi")
+                fail("expected a malformed refusal")
+            } catch (e: AppException) {
+                assertEquals(ErrorCode.BOOK_MALFORMED, e.code)
+            }
         }
     }
 

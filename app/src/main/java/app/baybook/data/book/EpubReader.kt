@@ -34,8 +34,7 @@ object EpubReader {
      * common, and no obstacle to reading the text. Only something else encrypted is DRM.
      */
     private fun isProtected(zip: ZipFile): Boolean {
-        val entry = zip.getEntry(ENCRYPTION_ENTRY) ?: return false
-        val doc = zip.getInputStream(entry).use { Jsoup.parse(it, null, "", Parser.xmlParser()) }
+        val doc = parseXml(zip, ENCRYPTION_ENTRY) ?: return false
         val methods = doc.getElementsByTag("EncryptedData")
             .map { it.getElementsByTag("EncryptionMethod").firstOrNull()?.attr("Algorithm").orEmpty() }
         // Declared but unreadable, or encrypting nothing we can name: refuse rather than show noise.
@@ -44,16 +43,14 @@ object EpubReader {
     }
 
     private fun rootFilePath(zip: ZipFile): String {
-        val entry = zip.getEntry(CONTAINER_ENTRY)
+        val doc = parseXml(zip, CONTAINER_ENTRY)
             ?: throw AppException(ErrorCode.BOOK_MALFORMED, "missing $CONTAINER_ENTRY")
-        val doc = zip.getInputStream(entry).use { Jsoup.parse(it, null, "", Parser.xmlParser()) }
         return doc.selectFirst("rootfile")?.attr("full-path")
             ?: throw AppException(ErrorCode.BOOK_MALFORMED, "no rootfile in container.xml")
     }
 
     private fun readPackage(zip: ZipFile, opfPath: String, opfDir: String): SourceBook {
-        val entry = zip.getEntry(opfPath) ?: throw AppException(ErrorCode.BOOK_MALFORMED, "missing $opfPath")
-        val opf = zip.getInputStream(entry).use { Jsoup.parse(it, null, "", Parser.xmlParser()) }
+        val opf = parseXml(zip, opfPath) ?: throw AppException(ErrorCode.BOOK_MALFORMED, "missing $opfPath")
 
         val manifest = opf.select("manifest > item").associate { it.attr("id") to it.attr("href") }
         val navHref = opf.selectFirst("manifest > item[properties~=nav]")?.attr("href")
@@ -81,9 +78,8 @@ object EpubReader {
         if (chapters.isEmpty()) throw AppException(ErrorCode.BOOK_MALFORMED, "empty spine")
 
         return SourceBook(
-            title = opf.getElementsByTag("dc:title").first()?.text()?.ifBlank { null } ?: "",
-            author = opf.getElementsByTag("dc:creator").first()?.text()?.ifBlank { null },
-            language = opf.getElementsByTag("dc:language").first()?.text()?.ifBlank { null },
+            title = opf.selectFirst("metadata title")?.text().orEmpty(),
+            author = opf.selectFirst("metadata creator")?.text()?.ifBlank { null },
             cover = cover(zip, opf, opfDir),
             chapters = chapters,
         )
@@ -105,7 +101,7 @@ object EpubReader {
         val dir = navPath.substringBeforeLast('/', "")
         return doc.select("nav[epub:type~=landmarks] a[href]")
             .filter { it.attr("epub:type").split(' ').any { t -> t in UNSPOKEN_TYPES } }
-            .map { EpubPaths.resolve(dir, it.attr("href")) }
+            .mapNotNull { wholeFile(dir, it.attr("href")) }
             .toSet()
     }
 
@@ -113,8 +109,12 @@ object EpubReader {
     private fun guide(opf: Document, opfDir: String): Set<String> =
         opf.select("guide > reference[href]")
             .filter { it.attr("type").lowercase() in UNSPOKEN_TYPES }
-            .map { EpubPaths.resolve(opfDir, it.attr("href")) }
+            .mapNotNull { wholeFile(opfDir, it.attr("href")) }
             .toSet()
+
+    /** The file [href] names, unless it names a place inside one: "book.xhtml#notes" is not the whole book. */
+    private fun wholeFile(dir: String, href: String): String? =
+        if ('#' in href) null else EpubPaths.resolve(dir, href)
 
     // ── Cover ─────────────────────────────────────────────────────────────────
 
@@ -158,9 +158,8 @@ object EpubReader {
             ?: opf.select("manifest > item").firstOrNull { it.attr("href").endsWith(".ncx") }?.attr("href")
             ?: return emptyMap()
         val ncxPath = EpubPaths.resolve(opfDir, href)
-        val entry = zip.getEntry(ncxPath) ?: return emptyMap()
+        val doc = parseXml(zip, ncxPath) ?: return emptyMap()
         val ncxDir = ncxPath.substringBeforeLast('/', "")
-        val doc = zip.getInputStream(entry).use { Jsoup.parse(it, null, "", Parser.xmlParser()) }
         val titles = LinkedHashMap<String, String>()
         doc.select("navPoint").forEach { point ->
             val src = point.selectFirst("content")?.attr("src").orEmpty()
@@ -170,15 +169,31 @@ object EpubReader {
         return titles
     }
 
+    /** Tags without their namespace prefix, which is each file's own choice: `item` or `opf:item`. */
+    private fun parseXml(zip: ZipFile, entryPath: String): Document? {
+        val entry = zip.getEntry(entryPath) ?: return null
+        val doc = zip.getInputStream(entry).use { Jsoup.parse(it, null, "", Parser.xmlParser()) }
+        doc.allElements.drop(1).filter { ':' in it.tagName() }.forEach { it.tagName(it.tagName().substringAfter(':')) }
+        return doc
+    }
+
     /**
      * Charset is left to Jsoup, which reads the BOM and the meta declaration — the
      * specification allows UTF-16 as well as UTF-8, and forcing UTF-8 turns such a book
      * into mojibake.
+     *
+     * XHTML may write an empty element as `<title/>`; read as HTML that tag stays open and
+     * swallows the page, so those are closed first — byte for byte, whatever the charset.
      */
     private fun parseXhtml(zip: ZipFile, entryPath: String): Document? {
         val entry = zip.getEntry(entryPath) ?: return null
-        return zip.getInputStream(entry).use { Jsoup.parse(it, null, "") }
+        val bytes = zip.getInputStream(entry).use { it.readBytes() }
+        val closed = SELF_CLOSED.replace(String(bytes, Charsets.ISO_8859_1), "<$1$2></$1>").toByteArray(Charsets.ISO_8859_1)
+        return Jsoup.parse(closed.inputStream(), null, "")
     }
+
+    /** The tags whose content HTML reads as raw text up to the closing tag. */
+    private val SELF_CLOSED = Regex("(?i)<(title|script|style|textarea|iframe|noscript|noframes)\\b([^<>]*)/>")
 
     /** `epub:type` / DPUB-ARIA values (and EPUB 2 guide types) naming parts no narrator reads. */
     private val UNSPOKEN_TYPES = setOf(

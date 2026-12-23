@@ -158,12 +158,23 @@ class BookCleanerTest {
     }
 
     @Test
+    fun `a bracket that closed before the aside is part of the story`() {
+        assertEquals("他（萧炎）转身离去。", BookCleaner.withoutAside("他（萧炎）转身离去。（今天三更（真的），求月票！）"))
+    }
+
+    @Test
+    fun `a site's name goes, a missing space does not make one`() {
+        assertEquals("看", BookCleaner.stripInline("看sobooks.cc"))
+        assertEquals("He left.Me too.", BookCleaner.stripInline("He left.Me too."))
+    }
+
+    @Test
     fun `a line stamped at the edge of chapter after chapter is a watermark`() {
         val mark = "本文来自 轻小说文库"
         val chapters = (1..6).map { n ->
             chapter("第${n}章", Para(mark), Para("第${n}章的故事，很长很长。"), Para("他点点头。"))
         }
-        val out = BookCleaner.clean(SourceBook("t", null, null, null, chapters))
+        val out = BookCleaner.clean(SourceBook("t", null, null, chapters))
         assertTrue(out.chapters.all { mark !in it.paragraphs })
         // A short line of the story recurring in every chapter is not one.
         assertTrue(out.chapters.all { "他点点头。" in it.paragraphs })
@@ -210,5 +221,5 @@ class BookCleanerTest {
     private fun chapter(title: String, vararg blocks: Block) = SourceChapter(title, title, blocks.toList())
 
     private fun clean(vararg chapters: SourceChapter) =
-        BookCleaner.clean(SourceBook("t", null, null, null, chapters.toList()))
+        BookCleaner.clean(SourceBook("t", null, null, chapters.toList()))
 }

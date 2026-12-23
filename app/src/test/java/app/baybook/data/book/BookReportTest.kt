@@ -54,7 +54,7 @@ class BookReportTest {
                     "${clean.removed.size} removals, ${chunks.size} chunks " +
                     "(${short.size} under $SHORTEST, ${long.size} over $LONGEST), $ms ms",
             )
-            report.appendLine("${source.title} / ${source.author} / ${source.language}").appendLine()
+            report.appendLine("${source.title} / ${source.author}").appendLine()
             report.appendLine("== Removed, by reason")
             clean.removed.groupBy { it.reason }.forEach { (reason, items) ->
                 report.appendLine("-- $reason (${items.size})")

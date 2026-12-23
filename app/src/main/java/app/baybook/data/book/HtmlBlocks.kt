@@ -48,12 +48,10 @@ object HtmlBlocks {
                             return
                         }
                         // Words separated by markup keep their space ("two <i>words</i>"),
-                        // a superscript stays attached ("mc<sup>2</sup>"), and the line
+                        // a superscript stays attached ("1<sup>st</sup>"), and the line
                         // breaks of the source never pad Chinese with spaces.
-                        if (current.isNotEmpty() &&
-                            (spaced || raw.first().isWhitespace()) &&
-                            current.last().code in LATIN_RANGE &&
-                            text.first().code in LATIN_RANGE
+                        if (current.isNotEmpty() && (spaced || raw.first().isWhitespace()) &&
+                            isWordGap(current.last(), text.first())
                         ) current.append(' ')
                         current.append(text)
                         spaced = raw.last().isWhitespace()
@@ -92,9 +90,12 @@ object HtmlBlocks {
         WHITESPACE.replace(text) { m ->
             val before = text.getOrNull(m.range.first - 1)
             val after = text.getOrNull(m.range.last + 1)
-            val latin = before != null && after != null && (before.code in LATIN_RANGE || after.code in LATIN_RANGE)
+            val latin = before != null && after != null && isWordGap(before, after)
             if (latin || m.value.none { it == '\n' || it == '\r' }) " " else ""
         }
+
+    /** One side is enough: in `said, “hello”` the other is a curly quote. */
+    private fun isWordGap(before: Char, after: Char): Boolean = before.code in LATIN_RANGE || after.code in LATIN_RANGE
 
     private val WHITESPACE = Regex("\\s+")
 

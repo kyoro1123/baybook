@@ -49,6 +49,8 @@ interface BookDao {
     @Transaction
     suspend fun replaceChapters(bookId: String, chapters: List<ChapterEntity>, textVersion: Int) {
         deleteChaptersExcept(bookId, chapters.map { it.id })
+        // While the old rows still say how many sentences there were.
+        chapters.forEach { rescaleProgress(it.id, it.sentenceCount) }
         insertChapters(chapters)
         setTextVersion(bookId, textVersion)
     }
@@ -61,6 +63,13 @@ interface BookDao {
 
     @Query("DELETE FROM chapters WHERE bookId = :bookId AND id NOT IN (:keep)")
     suspend fun deleteChaptersExcept(bookId: String, keep: List<String>)
+
+    @Query(
+        "UPDATE reading_progress SET sentenceIndex = sentenceIndex * :count / " +
+            "(SELECT sentenceCount FROM chapters WHERE id = :chapterId) WHERE chapterId = :chapterId " +
+            "AND (SELECT sentenceCount FROM chapters WHERE id = :chapterId) > 0"
+    )
+    suspend fun rescaleProgress(chapterId: String, count: Int)
 
     @Query("UPDATE books SET language = :language WHERE id = :bookId")
     suspend fun setLanguage(bookId: String, language: String)

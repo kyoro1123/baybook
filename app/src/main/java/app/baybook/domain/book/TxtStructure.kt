@@ -24,7 +24,6 @@ object TxtStructure {
         return SourceBook(
             title = title,
             author = null,
-            language = null,
             cover = null,
             chapters = chapters(paragraphs),
         )
@@ -33,7 +32,7 @@ object TxtStructure {
     // ── Paragraphs ────────────────────────────────────────────────────────────
 
     internal fun paragraphs(text: String): List<String> {
-        val lines = text.replace("\r\n", "\n").replace('\r', '\n').split('\n')
+        val lines = text.split(LINE_END)
         val out = if (isWrapped(lines)) unwrap(lines) else lines
         return out.map { tidy(it) }.filter { it.isNotEmpty() }
     }
@@ -79,11 +78,11 @@ object TxtStructure {
         return out
     }
 
-    /** Words wrapped across a line need their space back; Chinese never had one. */
+    /** Words wrapped across a line need their space back; Chinese never had one, nor does "to-" before "morrow". */
     private fun joinInto(current: StringBuilder, next: String) {
         val a = current.last()
         val b = next.first()
-        if (a.code in LATIN_RANGE || b.code in LATIN_RANGE) current.append(' ')
+        if (a !in "-—" && (a.code in LATIN_RANGE || b.code in LATIN_RANGE)) current.append(' ')
         current.append(next)
     }
 
@@ -171,18 +170,21 @@ object TxtStructure {
             (line.length <= EN_HEADING_MAX && EN_HEADING.containsMatchIn(line))
 
     private val CN_HEADING = Regex(
-        "^(第[0-9０-９零一二三四五六七八九十百千万两〇○]+[章节回卷部集篇幕](?:[\\s\u3000:：,，、·.\\-—]|$)|" +
+        "^((?:第[0-9０-９零一二三四五六七八九十百千万两〇○]+[章节節回卷部集篇幕话話]|卷[0-9零一二三四五六七八九十百]+)(?:[\\s\u3000:：,，、·.\\-—]|$)|" +
             "(序章|序言|序幕|楔子|引子|前言|尾声|终章|后记|番外|外传)(?:[\\s\u3000:：·\\-—]|$))"
     )
+
     /**
      * Roman numerals only in capitals: "Part mild…" is a sentence. Number words, not any
-     * word: "Book in hand, she…" is one too.
+     * word: "Book in hand, she…" is one too, and so is "Part two of the plan was simple."
      */
     private val EN_HEADING = Regex(
-        "^(?i:chapter|part|book|volume)\\s+([0-9]+|[IVXLCDM]+|(?i:one|two|three|four|five|six|seven|eight|nine|ten|" +
-            "eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|the (first|last)))" +
-            "\\b[.:]?|^(?i:prologue|epilogue|preface|introduction|afterword)\\b"
+        "^(?:(?i:chapter|part|book|volume)\\s+(?:[0-9]+|[IVXLCDM]+|(?i:one|two|three|four|five|six|seven|eight|nine|ten|" +
+            "eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|" +
+            "sixty|seventy|eighty|ninety|the (?:first|last)))|(?i:prologue|epilogue|preface|introduction|afterword))" +
+            "(?=\\s*$|\\s*[.:\\-–—]|\\s+[\"“‘']?\\p{Lu})"
     )
+    private val LINE_END = Regex("\\R")
     private const val CONTINUES = "，,：:；;、"
     private val EMPHASIS = Regex("(?<![\\p{L}\\p{N}])_([^_\\n]+)_(?![\\p{L}\\p{N}])")
 

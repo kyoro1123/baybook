@@ -34,11 +34,17 @@ class TxtStructureTest {
         assertEquals(listOf("nothing so very remarkable"), TxtStructure.paragraphs("nothing so _very_ remarkable"))
     }
 
+    @Test
+    fun `a word broken at a hyphen is not given a space`() {
+        val text = List(12) { "They will come to-\nmorrow, or so the old man\nsaid at the gate--\nif it does not rain." }.joinToString("\n\n")
+        assertEquals("They will come to-morrow, or so the old man said at the gate--if it does not rain.", TxtStructure.paragraphs(text).first())
+    }
+
     // ── Headings ──────────────────────────────────────────────────────────────
 
     @Test
     fun `chapter headings in both languages`() {
-        listOf("第一章 绯红", "第十二章　归来", "第3回", "序章", "楔子", "番外 一", "CHAPTER I.", "Chapter 12", "Part Two", "Epilogue")
+        listOf("第一章 绯红", "第十二章　归来", "第3回", "序章", "楔子", "番外 一", "第三话 雨", "第十節", "卷一 青山", "CHAPTER I.", "Chapter Twenty-One", "Chapter 3 The Return", "PART TWO: HOME", "Chapter 12", "Part Two", "Epilogue")
             .forEach { assertTrue(it, TxtStructure.isHeading(it)) }
     }
 
@@ -48,6 +54,10 @@ class TxtStructureTest {
             "第二部，我还没想好主角和切入，但我现在脑海里已经出现了一些剧情画面：",
             "Part of the problem was the rain.",
             "Book in hand, she left.",
+            "Part two of the plan was simple.",
+            "Introduction to the family was a trial.",
+            "第一章的内容已经写完了",
+            "第一回合他就输了",
             "第一次见面的时候，他就已经知道了这件事情的结局并且一直没有说出口",
         ).forEach { assertFalse(it, TxtStructure.isHeading(it)) }
     }
