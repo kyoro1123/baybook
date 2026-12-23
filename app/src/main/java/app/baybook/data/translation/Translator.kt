@@ -74,7 +74,7 @@ class Translator @Inject constructor(
     private var unload: Job? = null
 
     /** One paragraph's translation, shared by everyone who asks for it while it runs. Guarded by [inFlight]. */
-    private class Work {
+    private class Work(val message: String) {
         lateinit var result: Deferred<String?>
         var waiters = 0
         /** The native handle while it is the one generating, so it can be stopped. */
@@ -95,7 +95,7 @@ class Translator @Inject constructor(
         val work = synchronized(inFlight) {
             inFlight.getOrPut(message) {
                 val plain = prompt(text, null, to).takeIf { it != message }
-                Work().also { w -> w.result = scope.async { generate(w, message, plain, text, to, cached) } }
+                Work(message).also { w -> w.result = scope.async { generate(w, message, plain, text, to, cached) } }
             }.also { it.waiters++ }
         }
         try {
@@ -116,6 +116,8 @@ class Translator @Inject constructor(
                 if (work.waiters > 0) return@synchronized
                 if (work.running != 0L) NativeMt.cancel(work.running)
                 work.result.cancel()
+                // Asked for again from here on, it starts afresh instead of joining this.
+                inFlight.remove(work.message, work)
             }
         }
     }
@@ -145,8 +147,8 @@ class Translator @Inject constructor(
                 }
                 Log.i(TAG, "translated ${text.length} chars in ${SystemClock.elapsedRealtime() - started} ms")
                 result?.trim()?.takeIf { it.isNotEmpty() }?.also {
-                    cacheDir.mkdirs()
-                    cached.writeText(it)
+                    // A full disk costs the next look, not this one.
+                    runCatching { cacheDir.mkdirs(); cached.writeText(it) }
                 }
             } finally {
                 // Also when the card was put away half way: the model would otherwise stay
@@ -156,7 +158,7 @@ class Translator @Inject constructor(
             }
         }
     } finally {
-        synchronized(inFlight) { inFlight.remove(message) }
+        synchronized(inFlight) { inFlight.remove(message, work) }
     }
 
     private fun open(): Long {

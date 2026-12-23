@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "llama.h"
+#include "utf8.h"
 
 #define TAG "BaybookMt"
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, TAG, __VA_ARGS__)
@@ -31,13 +32,6 @@ bool on_abort(void * user) {
 void on_log(ggml_log_level level, const char * text, void *) {
     if (level < GGML_LOG_LEVEL_WARN) return;
     __android_log_print(ANDROID_LOG_WARN, "llama", "%s", text);
-}
-
-std::string utf8(JNIEnv * env, jstring s) {
-    const char * chars = env->GetStringUTFChars(s, nullptr);
-    std::string out(chars);
-    env->ReleaseStringUTFChars(s, chars);
-    return out;
 }
 
 // Modified UTF-8 is what NewStringUTF expects; a token boundary can split a multi-byte
@@ -86,7 +80,7 @@ Java_app_baybook_data_translation_NativeMt_load(JNIEnv * env, jobject, jstring p
 
     auto * t = new Translator();
     llama_model_params mp = llama_model_default_params();
-    mp.n_gpu_layers = 0;  // the GPU belongs to the voice; translation stays on the CPU
+    mp.n_gpu_layers = 0;
     std::string model_path = utf8(env, path);
     t->model = llama_model_load_from_file(model_path.c_str(), mp);
     if (!t->model) {

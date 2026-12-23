@@ -24,8 +24,6 @@ import app.baybook.R
 import app.baybook.domain.model.Book
 import app.baybook.domain.model.Language
 import app.baybook.ui.bookTitle
-import app.baybook.ui.design.AlertAction
-import app.baybook.ui.design.AlertRole
 import app.baybook.ui.design.ButtonKind
 import app.baybook.ui.design.CoverArt
 import app.baybook.ui.design.GlassAlert
@@ -55,15 +53,9 @@ fun BookSheet(
             GlassAlert(
                 title = stringResource(R.string.delete_book_title),
                 message = stringResource(R.string.delete_book_message, bookTitle(book.title)),
+                confirm = stringResource(R.string.delete),
+                onConfirm = { onDelete(); close() },
                 onDismiss = { confirmDelete = false },
-                actions = listOf(
-                    AlertAction(stringResource(R.string.cancel), AlertRole.Cancel) { confirmDelete = false },
-                    AlertAction(stringResource(R.string.delete), AlertRole.Destructive) {
-                        confirmDelete = false
-                        onDelete()
-                        close()
-                    },
-                ),
             )
         }
     }

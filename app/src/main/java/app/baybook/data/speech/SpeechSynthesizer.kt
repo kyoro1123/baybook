@@ -137,8 +137,10 @@ class SpeechSynthesizer @Inject constructor(
                 }
             }
             if (complete) {
-                stream.withBytes { bytes, length -> cache.put(request.key, bytes, length) }
                 stream.finish()
+                // It has been spoken either way: a full disk costs the next listen, not this one.
+                runCatching { stream.withBytes { bytes, length -> cache.put(request.key, bytes, length) } }
+                    .onFailure { Log.w(TAG, "not cached", it) }
                 _failure.value = null
             } else {
                 stream.abort()

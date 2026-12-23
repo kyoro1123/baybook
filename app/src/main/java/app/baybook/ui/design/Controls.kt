@@ -374,7 +374,6 @@ fun GlassIconButton(
     contentDescription: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    enabled: Boolean = true,
     size: Dp = 44.dp,
     tint: Color = Palette.Label,
     disc: Dp? = null,
@@ -387,14 +386,14 @@ fun GlassIconButton(
                 if (disc == null) Modifier
                 else Modifier.drawBehind { drawCircle(tint.copy(alpha = TONE_FILL), disc.toPx() / 2) },
             )
-            .pressable(enabled = enabled, label = contentDescription, onClick = onClick)
+            .pressable(label = contentDescription, onClick = onClick)
             .semantics { this.contentDescription = contentDescription },
         contentAlignment = Alignment.Center,
     ) {
         Icon(
             icon,
             contentDescription = null,
-            tint = if (enabled) tint else Palette.TertiaryLabel,
+            tint = tint,
             modifier = Modifier.size(iconSize),
         )
     }
@@ -623,7 +622,7 @@ fun RowDivider(inset: Dp = 16.dp) {
     )
 }
 
-/** One row. [onClick] makes it pressable; [enabled] false greys it out and ignores taps. */
+/** One row. [onClick] makes it pressable. */
 @Composable
 fun ListRow(
     title: String,
@@ -632,14 +631,13 @@ fun ListRow(
     leading: (@Composable () -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
     value: String? = null,
-    enabled: Boolean = true,
     onClick: (() -> Unit)? = null,
 ) {
     Row(
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 52.dp)
-            .then(if (onClick != null) Modifier.pressable(enabled = enabled, onClick = onClick) else Modifier)
+            .then(if (onClick != null) Modifier.pressable(onClick = onClick) else Modifier)
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -649,7 +647,6 @@ fun ListRow(
             Text(
                 title,
                 style = MaterialTheme.typography.bodyLarge,
-                color = if (enabled) Palette.Label else Palette.TertiaryLabel,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )

@@ -1,7 +1,7 @@
 package app.baybook.data.speech
 
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.runInterruptible
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -19,13 +19,13 @@ class InferenceGate @Inject constructor() {
     private var speaking = false
 
     suspend fun <T> translating(block: suspend () -> T): T {
-        withContext(Dispatchers.IO) {
-            synchronized(lock) {
-                translating++
-                while (speaking) lock.wait()
-            }
-        }
+        synchronized(lock) { translating++ }
+        // The wait is inside too: given up while waiting (the card put away), it must still
+        // count itself out, or speech would stand aside for good.
         try {
+            runInterruptible(Dispatchers.IO) {
+                synchronized(lock) { while (speaking) lock.wait() }
+            }
             return block()
         } finally {
             synchronized(lock) {

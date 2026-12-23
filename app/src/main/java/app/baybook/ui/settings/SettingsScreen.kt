@@ -32,8 +32,6 @@ import app.baybook.data.model.ModelPack
 import app.baybook.data.model.PackState
 import app.baybook.domain.model.Language
 import app.baybook.domain.model.megabytes
-import app.baybook.ui.design.AlertAction
-import app.baybook.ui.design.AlertRole
 import app.baybook.ui.design.BackButton
 import app.baybook.ui.design.ButtonKind
 import app.baybook.ui.design.GlassAlert
@@ -101,11 +99,9 @@ fun SettingsContent(
         GlassAlert(
             title = stringResource(R.string.clear_cache_title),
             message = stringResource(R.string.clear_cache_message),
+            confirm = stringResource(R.string.clear),
+            onConfirm = onClearCache,
             onDismiss = { confirmClear = false },
-            actions = listOf(
-                AlertAction(stringResource(R.string.cancel), AlertRole.Cancel) { confirmClear = false },
-                AlertAction(stringResource(R.string.clear), AlertRole.Destructive) { confirmClear = false; onClearCache() },
-            ),
         )
     }
 

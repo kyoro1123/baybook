@@ -32,8 +32,6 @@ import app.baybook.domain.reader.ReaderState
 import app.baybook.domain.text.ChapterText
 import app.baybook.ui.design.BackButton
 import app.baybook.ui.design.ButtonKind
-import app.baybook.ui.design.Feedback
-import app.baybook.ui.design.FeedbackTone
 import app.baybook.ui.design.GlassScaffold
 import app.baybook.ui.design.GlassTopBar
 import app.baybook.ui.design.ListRow
@@ -208,7 +206,7 @@ class ScreenshotTest {
 
     @Test
     fun reader_error() = shoot("reader_error") {
-        Reader(ReaderFixture.copy(reader = ReaderState(sentence = 4)), Feedback("朗读出错，请重新播放", FeedbackTone.Alarm))
+        Reader(ReaderFixture.copy(reader = ReaderState(sentence = 4), error = R.string.error_tts_failed))
     }
 
     /** Every notice that can come up, since nobody can make most of them happen on purpose. */
@@ -228,7 +226,7 @@ class ScreenshotTest {
         ) {
             val words = ErrorCode.entries.map { it.describe() } +
                 listOf(R.string.error_playback_unavailable, R.string.error_no_readable_chapters)
-            words.forEach { Notice(Feedback(stringResource(it), FeedbackTone.Alarm)) }
+            words.forEach { Notice(stringResource(it)) }
         }
     }
 
@@ -318,13 +316,13 @@ class ScreenshotTest {
     }
 
     @Composable
-    private fun Reader(state: ReaderUiState, feedback: Feedback? = null, sleepLeft: String? = null) {
+    private fun Reader(state: ReaderUiState, sleepLeft: String? = null) {
         ReaderContent(
-            state = state, feedback = feedback, fontSize = 17, sleepLeft = sleepLeft,
+            state = state, fontSize = 17, sleepLeft = sleepLeft,
             onBack = {}, onChapters = {}, onTypography = {}, onPlayback = {}, onModels = {},
             onPlayPause = {}, onToggleTranslation = {}, onTapChunk = {},
             onTouchDown = {}, onScrolledToChunk = {}, onScrub = {}, onTouchUp = {},
-            onDismissFeedback = {},
+            onDismissError = {},
         )
     }
 

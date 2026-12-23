@@ -68,9 +68,7 @@ import app.baybook.domain.book.matching
 import app.baybook.domain.model.Book
 import app.baybook.ui.bookTitle
 import app.baybook.ui.design.CoverArt
-import app.baybook.ui.design.Feedback
 import app.baybook.ui.design.FeedbackOverlay
-import app.baybook.ui.design.FeedbackTone
 import app.baybook.ui.design.GlassIconButton
 import app.baybook.ui.design.GlassScaffold
 import app.baybook.ui.design.GlassSearchBar
@@ -191,7 +189,7 @@ fun LibraryContent(
         },
         overlay = { padding ->
             FeedbackOverlay(
-                error?.let { Feedback(stringResource(it), FeedbackTone.Alarm) },
+                error?.let { stringResource(it) },
                 onDismiss = onDismissError,
                 padding = padding,
             )

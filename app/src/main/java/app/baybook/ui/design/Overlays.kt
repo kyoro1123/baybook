@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -41,10 +42,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import app.baybook.R
 import app.baybook.ui.theme.Palette
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -133,28 +136,13 @@ class SheetScope internal constructor(column: ColumnScope, private val hide: () 
 
 // ── Alerts ────────────────────────────────────────────────────────────────────
 
-enum class AlertRole { Default, Cancel, Destructive }
-
-data class AlertAction(
-    val label: String,
-    val role: AlertRole = AlertRole.Default,
-    val enabled: Boolean = true,
-    val onClick: () -> Unit,
-)
-
 /**
  * A decision, in iOS's alert shape: centred, narrow, the question in bold and the
- * consequence beneath it, buttons divided by hairlines. Two actions sit side by side;
- * more stack. Cancel is always the plain one, the destructive one is always red.
+ * consequence beneath it, then two buttons parted by hairlines: leave it, or go ahead.
+ * Going ahead always destroys something here, so [confirm] is red.
  */
 @Composable
-fun GlassAlert(
-    title: String,
-    onDismiss: () -> Unit,
-    actions: List<AlertAction>,
-    message: String? = null,
-    content: (@Composable ColumnScope.() -> Unit)? = null,
-) {
+fun GlassAlert(title: String, message: String, confirm: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
     Dialog(onDismissRequest = onDismiss) {
         Column(
             Modifier
@@ -167,58 +155,32 @@ fun GlassAlert(
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Text(title, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
-                if (message != null) {
-                    Text(
-                        message,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Palette.Label.copy(alpha = 0.85f),
-                        textAlign = TextAlign.Center,
-                    )
-                }
-                content?.let { Column(Modifier.fillMaxWidth().padding(top = 8.dp), content = it) }
+                Text(
+                    message,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Palette.Label.copy(alpha = 0.85f),
+                    textAlign = TextAlign.Center,
+                )
             }
-            Hairline()
-            if (actions.size == 2) {
-                Row(Modifier.fillMaxWidth().height(48.dp)) {
-                    // Each button fills the row: sized to its text, the label sat at the
-                    // top of the row instead of centred against the divider.
-                    AlertButton(actions[0], Modifier.weight(1f).fillMaxHeight())
-                    Box(Modifier.width(0.5.dp).fillMaxHeight().background(Palette.Separator))
-                    AlertButton(actions[1], Modifier.weight(1f).fillMaxHeight())
-                }
-            } else {
-                actions.forEachIndexed { index, action ->
-                    if (index > 0) Hairline()
-                    AlertButton(action, Modifier.fillMaxWidth().height(48.dp))
-                }
+            Box(Modifier.fillMaxWidth().height(0.5.dp).background(Palette.Separator))
+            Row(Modifier.fillMaxWidth().height(48.dp)) {
+                AlertButton(stringResource(R.string.cancel), Palette.Accent, FontWeight.Normal, onDismiss)
+                Box(Modifier.width(0.5.dp).fillMaxHeight().background(Palette.Separator))
+                AlertButton(confirm, Palette.Destructive, FontWeight.SemiBold) { onDismiss(); onConfirm() }
             }
         }
     }
 }
 
+/** Fills its half of the row: sized to its text, the label would sit at the top of it. */
 @Composable
-private fun AlertButton(action: AlertAction, modifier: Modifier) {
+private fun RowScope.AlertButton(label: String, color: Color, weight: FontWeight, onClick: () -> Unit) {
     Box(
-        modifier.pressable(enabled = action.enabled, onClick = action.onClick),
+        Modifier.weight(1f).fillMaxHeight().pressable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            action.label,
-            style = MaterialTheme.typography.bodyLarge.copy(
-                fontWeight = if (action.role == AlertRole.Cancel) FontWeight.Normal else FontWeight.SemiBold,
-            ),
-            color = when {
-                !action.enabled -> Palette.TertiaryLabel
-                action.role == AlertRole.Destructive -> Palette.Destructive
-                else -> Palette.Accent
-            },
-        )
+        Text(label, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = weight), color = color)
     }
-}
-
-@Composable
-private fun Hairline() {
-    Box(Modifier.fillMaxWidth().height(0.5.dp).background(Palette.Separator))
 }
 
 // ── Feedback ──────────────────────────────────────────────────────────────────
@@ -231,14 +193,8 @@ private fun Hairline() {
  * either is a decision, and decisions belong in a [GlassAlert]. Keeping that line sharp
  * is what stops this from filling up again.
  *
- * Errors and confirmations look the same on purpose; [tone] only tints the rare one
- * worth alarm, and the words carry the weight.
- */
-enum class FeedbackTone { Neutral, Alarm }
-
-data class Feedback(val message: String, val tone: FeedbackTone = FeedbackTone.Neutral)
-
-/**
+ * What it says is always that something asked for went wrong: what went right shows by itself.
+ *
  * Place in a [GlassScaffold]'s overlay, passing the padding it hands over: the notice
  * then sits just above the bottom bar on a screen that has one, and just above the
  * system bar on one that does not — the same place, everywhere. The caller owns the
@@ -246,31 +202,30 @@ data class Feedback(val message: String, val tone: FeedbackTone = FeedbackTone.N
  */
 @Composable
 fun BoxScope.FeedbackOverlay(
-    feedback: Feedback?,
+    message: String?,
     onDismiss: () -> Unit,
     padding: PaddingValues,
-    modifier: Modifier = Modifier,
 ) {
     val bottomBar = padding.calculateBottomPadding()
     // Cleared the moment it is dismissed, but the fade-out still needs words to fade.
-    val shown = rememberLastNonNull(feedback)
+    val shown = rememberLastNonNull(message)
     val dismiss by rememberUpdatedState(onDismiss)
     val haptic = rememberHaptics()
     // Keyed on the message so a second one arriving during the first restarts the clock.
-    LaunchedEffect(feedback?.message) {
-        if (feedback != null) {
+    LaunchedEffect(message) {
+        if (message != null) {
             // Felt as well as seen: something the reader asked for went wrong.
-            if (feedback.tone == FeedbackTone.Alarm) haptic(Haptic.Reject)
+            haptic(Haptic.Reject)
             delay(DWELL_MS)
             dismiss()
         }
     }
 
     AnimatedVisibility(
-        visible = feedback != null,
+        visible = message != null,
         enter = panelEnter(fromTop = false),
         exit = panelExit(toTop = false),
-        modifier = modifier
+        modifier = Modifier
             .align(Alignment.BottomCenter)
             .then(if (bottomBar > 0.dp) Modifier.padding(bottom = bottomBar) else Modifier.navigationBarsPadding())
             .padding(bottom = 12.dp, start = PanelInset, end = PanelInset),
@@ -281,7 +236,7 @@ fun BoxScope.FeedbackOverlay(
 
 /** What [FeedbackOverlay] shows, apart from its coming and going. */
 @Composable
-fun Notice(feedback: Feedback) {
+fun Notice(message: String) {
     Row(
         Modifier
             .widthIn(max = 360.dp)
@@ -293,11 +248,9 @@ fun Notice(feedback: Feedback) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        if (feedback.tone == FeedbackTone.Alarm) {
-            Box(Modifier.size(7.dp).clip(CircleShape).background(Palette.Destructive))
-        }
+        Box(Modifier.size(7.dp).clip(CircleShape).background(Palette.Destructive))
         Text(
-            text = feedback.message,
+            text = message,
             style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
             textAlign = TextAlign.Center,
         )

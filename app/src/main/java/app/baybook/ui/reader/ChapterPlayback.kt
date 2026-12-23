@@ -148,7 +148,8 @@ class ChapterPlayback private constructor(
                     { cont.resume(runCatching { future.get() }.getOrNull()) },
                     ContextCompat.getMainExecutor(context),
                 )
-                cont.invokeOnCancellation { future.cancel(false) }
+                // Also lets go of a controller that connected just as the screen was left.
+                cont.invokeOnCancellation { MediaController.releaseFuture(future) }
             } ?: return null
             return ChapterPlayback(controller, emit)
         }

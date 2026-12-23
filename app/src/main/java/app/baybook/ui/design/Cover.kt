@@ -10,6 +10,7 @@ import android.graphics.Typeface
 import android.text.StaticLayout
 import android.text.TextPaint
 import android.text.TextUtils
+import android.util.LruCache
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -42,7 +43,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import android.graphics.Color as AndroidColor
 import java.io.File
-import java.util.concurrent.ConcurrentHashMap
 
 /**
  * A book's cover, or a cover made for it.
@@ -92,7 +92,10 @@ fun CoverArt(
 }
 
 private object CoverCache {
-    private val entries = ConcurrentHashMap<String, ImageBitmap>()
+    /** By size in memory: a shelf of hundreds must not keep every cover it ever showed. */
+    private val entries = object : LruCache<String, ImageBitmap>(48 * 1024 * 1024) {
+        override fun sizeOf(key: String, value: ImageBitmap) = value.width * value.height * 4
+    }
 
     fun peek(path: String?): ImageBitmap? = path?.let { entries[it] }
 
@@ -108,7 +111,7 @@ private object CoverCache {
             while (bounds.outWidth / (sample * 2) >= TARGET_WIDTH) sample *= 2
             val bitmap = BitmapFactory.decodeFile(path, BitmapFactory.Options().apply { inSampleSize = sample })
                 ?: return@runCatching null
-            bitmap.asImageBitmap().also { entries[path] = it }
+            bitmap.asImageBitmap().also { entries.put(path, it) }
         }.getOrNull()
     }
 

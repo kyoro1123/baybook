@@ -74,9 +74,7 @@ import app.baybook.R
 import app.baybook.ui.bookTitle
 import app.baybook.ui.chapterTitle
 import app.baybook.ui.design.BackButton
-import app.baybook.ui.design.Feedback
 import app.baybook.ui.design.FeedbackOverlay
-import app.baybook.ui.design.FeedbackTone
 import app.baybook.ui.design.GlassScaffold
 import app.baybook.ui.design.GlassSheet
 import app.baybook.ui.design.GlassStyle
@@ -120,8 +118,6 @@ fun ReaderScreen(
     // reader is on the way to bed, and the screen goes dark as it always does.
     if (state.reader.playing && !state.reader.lastParagraph && sleep == SleepOption.OFF) KeepScreenOn()
 
-    val feedback = state.error?.let { Feedback(stringResource(it), FeedbackTone.Alarm) }
-
     when (sheet) {
         Sheet.Typography -> TypographySheet(
             fontSize = fontSize,
@@ -147,7 +143,6 @@ fun ReaderScreen(
 
     ReaderContent(
         state = state,
-        feedback = feedback,
         fontSize = fontSize,
         sleepLeft = when {
             sleepMinutes > 0 -> pluralStringResource(R.plurals.sleep_minutes, sleepMinutes, sleepMinutes)
@@ -166,7 +161,7 @@ fun ReaderScreen(
         onScrolledToChunk = viewModel::onScrolledToChunk,
         onScrub = viewModel::onScrub,
         onTouchUp = viewModel::onTouchUp,
-        onDismissFeedback = viewModel::dismissError,
+        onDismissError = viewModel::dismissError,
     )
 }
 
@@ -183,7 +178,6 @@ private fun KeepScreenOn() {
 @Composable
 fun ReaderContent(
     state: ReaderUiState,
-    feedback: Feedback?,
     fontSize: Int,
     /** What is left of the sleep timer, in words; null when none is set. */
     sleepLeft: String? = null,
@@ -200,7 +194,7 @@ fun ReaderContent(
     /** The progress bar, dragged to this fraction of the chapter. */
     onScrub: (Float) -> Unit,
     onTouchUp: () -> Unit,
-    onDismissFeedback: () -> Unit,
+    onDismissError: () -> Unit,
 ) {
     // While the voice is reading and nobody is touching anything, the top bar steps back
     // and leaves the page to the text. Any touch on the page or the bar brings it back;
@@ -262,7 +256,7 @@ fun ReaderContent(
             )
         },
         overlay = { padding ->
-            FeedbackOverlay(feedback, onDismiss = onDismissFeedback, padding = padding)
+            FeedbackOverlay(state.error?.let { stringResource(it) }, onDismiss = onDismissError, padding = padding)
         },
     ) { _ ->
         // The page runs under both bars on purpose: they are glass, and glass over

@@ -178,8 +178,6 @@ dependencies {
     // Epub parsing
     implementation(libs.jsoup)
 
-    // Frosted glass: backdrop blur over the content behind bars and cards
-
     // Test
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)
