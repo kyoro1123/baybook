@@ -151,7 +151,9 @@
     <string name="update_title">新版本 %1$s</string>
     <string name="update_hint">去设置里下载安装，书和进度都会保留</string>
     <string name="update_dismiss">忽略这个版本</string>
-    <string name="update_installed">已安装 · %1$s</string>
+    <string name="update_installed">已安装</string>
+    <string name="about">关于</string>
+    <string name="version">版本</string>
     <string name="update_missing">新版本 %1$s · 需要能访问 GitHub</string>
     <string name="update_ready">%1$s 已下载，去「%2$s」文件夹覆盖安装</string>
     <string name="update_folder">下载</string>

@@ -164,7 +164,7 @@ fun SettingsContent(
                     header = stringResource(R.string.downloads),
                     footer = if (supported) null else stringResource(R.string.error_engine_unsupported),
                 ) {
-                    AppRow(version, update, onDownload = onUpdate, onOpenFolder = onOpenFolder)
+                    AppRow(update, onDownload = onUpdate, onOpenFolder = onOpenFolder)
                     ModelPack.entries.forEach { pack ->
                         RowDivider()
                         ModelRow(
@@ -190,6 +190,13 @@ fun SettingsContent(
                             )
                         },
                     )
+                }
+            }
+
+            // Always the version running, whatever the downloads above have to offer.
+            item {
+                Section(header = stringResource(R.string.about)) {
+                    ListRow(title = stringResource(R.string.version), value = version)
                 }
             }
         }
@@ -228,18 +235,18 @@ private fun ModelRow(
 }
 
 /**
- * The app itself, first among the downloads and told the same way: the version here, or a
+ * The app itself, first among the downloads and told the same way: installed, or a
  * newer one to get. Fetched is not installed, so the tick waits for that. Until then the row
  * leads to the Download folder: one word looks like the link, the whole row answers.
  */
 @Composable
-private fun AppRow(version: String, update: AppUpdate?, onDownload: () -> Unit, onOpenFolder: () -> Unit) {
+private fun AppRow(update: AppUpdate?, onDownload: () -> Unit, onOpenFolder: () -> Unit) {
     val state = update?.download ?: DownloadState.Ready
     val fetched = update != null && state == DownloadState.Ready
     DownloadRow(
         title = stringResource(R.string.app_name),
         subtitle = when {
-            update == null -> stringResource(R.string.update_installed, version)
+            update == null -> stringResource(R.string.update_installed)
             fetched -> folderLink(update.release.toString())
             state is DownloadState.Downloading -> stringResource(R.string.model_downloading, state.percent, update.release.toString())
             state == DownloadState.Failed -> stringResource(R.string.update_failed)
