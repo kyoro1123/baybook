@@ -35,7 +35,6 @@ import app.baybook.domain.model.ChapterInfo
 import app.baybook.domain.model.Language
 import app.baybook.domain.model.Star
 import app.baybook.domain.model.Release
-import app.baybook.domain.reader.Place
 import app.baybook.domain.reader.ReaderState
 import app.baybook.domain.text.ChapterText
 import app.baybook.ui.design.BackButton
@@ -229,11 +228,6 @@ class ScreenshotTest {
     @Test
     fun reader_no_translator() = shoot("reader_no_translator") {
         Reader(TranslationFixture.copy(translation = TranslationState(source = "…", loading = false, failure = R.string.error_model_missing, needsModel = true)))
-    }
-
-    @Test
-    fun reader_way_back() = shoot("reader_way_back") {
-        Reader(ReaderFixture.copy(reader = ReaderState(sentence = 4), wayBack = Place("a", 0, 0)))
     }
 
     @Test

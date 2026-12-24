@@ -67,7 +67,6 @@
     <!-- Reader -->
     <string name="chapters">Chapters</string>
     <string name="search_chapters_hint">Find a chapter</string>
-    <string name="way_back">Back to where you were</string>
     <string name="now_listening">Now playing</string>
     <string name="chapter_no_text">No text</string>
     <string name="untitled_chapter">Chapter %d</string>

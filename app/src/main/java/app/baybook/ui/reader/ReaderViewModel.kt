@@ -27,9 +27,7 @@ import app.baybook.domain.model.VoiceSpec
 import app.baybook.domain.reader.ReaderCommand
 import app.baybook.domain.reader.ReaderEvent
 import app.baybook.domain.reader.ReaderState
-import app.baybook.domain.reader.Place
 import app.baybook.domain.reader.on
-import app.baybook.domain.reader.wayBack
 import app.baybook.ui.bookTitle
 import app.baybook.ui.chapterTitle
 import app.baybook.ui.design.generatedCoverFile
@@ -88,8 +86,6 @@ data class ReaderUiState(
     /** Listening to silence: the chunk wanted is still being spoken into existence. */
     val waiting: Boolean = false,
     val translation: TranslationState? = null,
-    /** The place the reader left by a far move, on offer for a while: see [wayBack]. */
-    val wayBack: Place? = null,
 ) {
     val chunk: Int get() = chapter?.grouping?.chunkOf(reader.sentence) ?: 0
 
@@ -149,10 +145,6 @@ class ReaderViewModel @Inject constructor(
     private var sleepJob: Job? = null
     private var translateJob: Job? = null
     private var loadJob: Job? = null
-    private var wayBackJob: Job? = null
-
-    /** Where the finger now on the page or the bar came down. */
-    private var heldFrom: Place? = null
 
     /** Null until the media session answers, and null for good if it never does. */
     private var playback: ChapterPlayback? = null
@@ -232,17 +224,8 @@ class ReaderViewModel @Inject constructor(
 
     // ── Events in ─────────────────────────────────────────────────────────────
 
-    fun onTouchDown() {
-        if (!_uiState.value.reader.scrubbing) heldFrom = here()
-        send(ReaderEvent.TouchDown)
-    }
-
-    fun onTouchUp() {
-        send(ReaderEvent.TouchUp)
-        offerWayBack(heldFrom)
-        heldFrom = null
-    }
-
+    fun onTouchDown() = send(ReaderEvent.TouchDown)
+    fun onTouchUp() = send(ReaderEvent.TouchUp)
     fun onPlayPause() = send(ReaderEvent.PlayPause)
 
     /** The rules for what it does to the voice live in the state machine (rule 2). */
@@ -272,31 +255,7 @@ class ReaderViewModel @Inject constructor(
     fun onTapChunk(chunk: Int) {
         val grouping = _uiState.value.chapter?.grouping ?: return
         val sentence = grouping.firstSentenceOf(chunk)
-        val from = here()
         send(if (_uiState.value.needsVoice) ReaderEvent.Jump(sentence) else ReaderEvent.Tap(sentence))
-        offerWayBack(from)
-    }
-
-    private fun here(): Place? = _uiState.value.run { chapter?.let { Place(it.id, reader.sentence, chunk) } }
-
-    /** After the reader has moved, by hand, away [from] somewhere. The voice moving on never asks. */
-    private fun offerWayBack(from: Place?) {
-        val offer = wayBack(_uiState.value.wayBack, from ?: return, here() ?: return)
-        _uiState.update { it.copy(wayBack = offer) }
-        wayBackJob?.cancel()
-        if (offer == null) return
-        wayBackJob = viewModelScope.launch {
-            delay(WAY_BACK_MS)
-            _uiState.update { it.copy(wayBack = null) }
-        }
-    }
-
-    fun goBack() {
-        val place = _uiState.value.wayBack ?: return
-        wayBackJob?.cancel()
-        _uiState.update { it.copy(wayBack = null) }
-        if (place.chapterId == _uiState.value.chapter?.id) send(ReaderEvent.Jump(place.sentence))
-        else loadChapter(place.chapterId, autoPlay = _uiState.value.reader.listening, at = place.sentence)
     }
 
     /**
@@ -326,8 +285,7 @@ class ReaderViewModel @Inject constructor(
      * back to where that chapter was left — every chapter keeps its own place, so
      * glancing at an earlier one and coming back loses nothing.
      */
-    fun openChapter(chapterId: String) =
-        loadChapter(chapterId, autoPlay = _uiState.value.reader.listening, from = here())
+    fun openChapter(chapterId: String) = loadChapter(chapterId, autoPlay = _uiState.value.reader.listening)
 
     // ── Preferences reachable from the player ─────────────────────────────────
 
@@ -421,10 +379,9 @@ class ReaderViewModel @Inject constructor(
 
     /**
      * [at] is where to start instead of the chapter's saved place. Only the last chapter
-     * asked for is opened: two loads side by side could finish in either order. [from] is
-     * the place the reader chose to leave for it.
+     * asked for is opened: two loads side by side could finish in either order.
      */
-    private fun loadChapter(chapterId: String, autoPlay: Boolean = false, at: Int? = null, from: Place? = null) {
+    private fun loadChapter(chapterId: String, autoPlay: Boolean = false, at: Int? = null) {
         playback?.stop()
         _uiState.update { it.copy(isLoading = true, error = null, waiting = false) }
         loadJob?.cancel()
@@ -432,7 +389,6 @@ class ReaderViewModel @Inject constructor(
             try {
                 val chapter = bookRepository.loadChapter(bookId, chapterId)
                 show(chapter, at, autoPlay)
-                offerWayBack(from)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -552,6 +508,3 @@ class ReaderViewModel @Inject constructor(
         playback?.release()
     }
 }
-
-/** Long enough to look about and see that this is not the place. */
-private const val WAY_BACK_MS = 10_000L

@@ -35,7 +35,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.RecordVoiceOver
@@ -88,7 +87,6 @@ import app.baybook.ui.design.MOTION_MS
 import app.baybook.ui.design.PANEL_MOTION_MS
 import app.baybook.ui.design.panelEnter
 import app.baybook.ui.design.panelExit
-import app.baybook.ui.design.OfferOverlay
 import app.baybook.ui.design.PanelInset
 import app.baybook.ui.design.Section
 import app.baybook.ui.design.SegmentedControl
@@ -167,7 +165,6 @@ fun ReaderScreen(
         onScrolledToChunk = viewModel::onScrolledToChunk,
         onScrub = viewModel::onScrub,
         onTouchUp = viewModel::onTouchUp,
-        onWayBack = viewModel::goBack,
         onDismissError = viewModel::dismissError,
     )
 }
@@ -201,7 +198,6 @@ fun ReaderContent(
     /** The progress bar, dragged to this fraction of the chapter. */
     onScrub: (Float) -> Unit,
     onTouchUp: () -> Unit,
-    onWayBack: () -> Unit = {},
     onDismissError: () -> Unit,
 ) {
     // While the voice is reading and nobody is touching anything, the top bar steps back
@@ -264,14 +260,6 @@ fun ReaderContent(
             )
         },
         overlay = { padding ->
-            OfferOverlay(
-                // Out of the way of a finger still looking, and of anything gone wrong.
-                visible = state.wayBack != null && !state.reader.scrubbing && state.error == null,
-                text = stringResource(R.string.way_back),
-                icon = Icons.AutoMirrored.Rounded.Undo,
-                onAccept = onWayBack,
-                padding = padding,
-            )
             FeedbackOverlay(state.error?.let { stringResource(it) }, onDismiss = onDismissError, padding = padding)
         },
     ) { _ ->
