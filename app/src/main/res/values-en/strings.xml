@@ -52,6 +52,7 @@
         <item quantity="other">%d chapters</item>
     </plurals>
     <string name="book_star">Star</string>
+    <string name="star_none">No books with this star yet</string>
     <string name="star_red">Red star</string>
     <string name="star_gold">Gold star</string>
     <string name="star_green">Green star</string>

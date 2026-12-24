@@ -104,7 +104,7 @@ fun BookDetails(book: Book, onStar: (Star?) -> Unit, onLanguage: (Language) -> U
 
         Section(header = stringResource(R.string.book_star)) {
             // Each star has a full target around it, so the row starts and ends further out than its points.
-            StarRow(Star.entries, book.star, onStar, Modifier.fillMaxWidth().padding(horizontal = 7.dp))
+            StarRow(book.star, onStar, Modifier.fillMaxWidth().padding(horizontal = 7.dp))
         }
 
         // The language decides how the voice reads and which way a translation goes.

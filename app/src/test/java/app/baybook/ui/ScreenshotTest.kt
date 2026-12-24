@@ -117,6 +117,14 @@ class ScreenshotTest {
     }
 
     @Test
+    fun library_star_none() = shoot("library_star_none") {
+        LibraryContent(
+            books = Books, importing = false, error = null, star = Star.GREEN,
+            onImport = {}, onBookOpen = {}, onBookDetails = {}, onSettingsOpen = {}, onDismissError = {},
+        )
+    }
+
+    @Test
     fun library_search() = shoot("library_search") {
         LibraryContent(
             books = Books, importing = false, error = null, query = "三",

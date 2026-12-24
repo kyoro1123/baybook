@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
@@ -46,7 +45,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -62,6 +60,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.Dp
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleStartEffect
@@ -117,8 +118,9 @@ fun LibraryScreen(
 
     // Null while not searching; an empty string is the open field with nothing typed.
     var query by rememberSaveable { mutableStateOf<String?>(null) }
-    BackHandler(enabled = query != null) { query = null }
     var star by rememberSaveable { mutableStateOf<Star?>(null) }
+    // Back undoes what narrows the shelf, last the star, before it leaves the app.
+    BackHandler(enabled = query != null || star != null) { if (query != null) query = null else star = null }
 
     // By id, so the sheet shows the book as it is now and closes if it goes away.
     var detailsId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -219,19 +221,10 @@ fun LibraryContent(
             )
         },
     ) { padding ->
-        // Only the stars in use. One whose last book has lost it is let go for good, or the
-        // shelf would narrow by itself when another book is given that star later.
-        val stars = remember(books) { Star.entries.filter { star -> books.orEmpty().any { it.star == star } } }
-        val chosen = star?.takeIf { it in stars }
-        LaunchedEffect(books, star) { if (books != null && star != null && chosen == null) onStar(null) }
-        val view = remember(books, query, chosen) { ShelfView.of(books, query, chosen) }
-        val starRow: @Composable (Modifier) -> Unit = {
-            // The first star lines up with the title and the covers, not its target's edge.
-            Box(it.offset(x = (-9).dp)) { StarRow(stars, chosen, onStar, allWhenNone = true) }
-        }
-        // Shelf, "nothing matches" and the empty library cross-fade into one another. Each
-        // keeps drawing what it had while it fades, so the last books found fade out with
-        // the shelf instead of vanishing the moment the query stops matching them.
+        val view = remember(books, query, star) { ShelfView.of(books, query, star) }
+        // All seven, always: the row looks the same whichever books have one. The first and
+        // last line up with the title and the covers, not their targets' edges.
+        val starRow = @Composable { StarRow(star, onStar, Modifier.outset(9.dp).widthIn(max = 420.dp).fillMaxWidth()) }
         AnimatedContent(
             targetState = view,
             contentKey = { it.kind },
@@ -241,10 +234,6 @@ fun LibraryContent(
             val shelf = shown.books
             when (shown.kind) {
                 ShelfKind.Loading -> Box(Modifier.fillMaxSize())
-                ShelfKind.NoMatch -> Column(Modifier.padding(padding)) {
-                    if (stars.isNotEmpty()) starRow(Modifier.padding(horizontal = 20.dp))
-                    NoMatch(shown.query)
-                }
                 ShelfKind.Empty -> EmptyLibrary(
                     newVersion = newVersion,
                     onUpdateDismiss = onUpdateDismiss,
@@ -274,14 +263,14 @@ fun LibraryContent(
                             // The grid already insets its content; the title lines up with the covers.
                             Column(Modifier.animateItem()) {
                                 LargeTitle(stringResource(R.string.library), inset = 0.dp)
-                                if (stars.isNotEmpty()) starRow(Modifier)
+                                starRow()
                             }
                         }
                     } else {
                         item(key = "gap", span = { GridItemSpan(maxLineSpan) }) {
                             Column(Modifier.animateItem()) {
                                 Spacer(Modifier.height(4.dp))
-                                if (stars.isNotEmpty()) starRow(Modifier)
+                                starRow()
                             }
                         }
                     }
@@ -294,6 +283,10 @@ fun LibraryContent(
                         item(key = "voice", span = { GridItemSpan(maxLineSpan) }) {
                             VoiceSetupRow(voiceDownload, onSettingsOpen, Modifier.animateItem())
                         }
+                    }
+                    // On the same page as the books, so the stars stay under the finger.
+                    if (shelf.isEmpty()) {
+                        item(key = "none", span = { GridItemSpan(maxLineSpan) }) { NoMatch(shown.query, Modifier.animateItem()) }
                     }
                     items(shelf, key = { it.id }) { book ->
                         // Narrowing the shelf, books fade out and the rest slide into the gaps;
@@ -313,20 +306,18 @@ fun LibraryContent(
 }
 
 /** What the shelf area shows; [ShelfView.kind] decides when it cross-fades. */
-private enum class ShelfKind { Loading, Books, NoMatch, Empty }
+private enum class ShelfKind { Loading, Books, Empty }
 
 private data class ShelfView(val kind: ShelfKind, val books: List<Book>, val query: String) {
     companion object {
         fun of(books: List<Book>?, query: String?, star: Star?): ShelfView {
             val q = query.orEmpty()
-            val found = books?.matching(q, star).orEmpty()
             val kind = when {
                 books == null -> ShelfKind.Loading
-                found.isNotEmpty() -> ShelfKind.Books
-                books.isNotEmpty() -> ShelfKind.NoMatch
-                else -> ShelfKind.Empty
+                books.isEmpty() -> ShelfKind.Empty
+                else -> ShelfKind.Books
             }
-            return ShelfView(kind, found, q)
+            return ShelfView(kind, books.orEmpty().matching(q, star), q)
         }
     }
 }
@@ -484,15 +475,20 @@ private fun ShelfNotice(
 
 @Composable
 private fun NoMatch(query: String, modifier: Modifier = Modifier) {
-    Box(modifier.fillMaxSize().padding(horizontal = 40.dp), contentAlignment = Alignment.TopCenter) {
-        Text(
-            stringResource(R.string.search_books_none, query.trim()),
-            style = MaterialTheme.typography.bodyMedium,
-            color = Palette.SecondaryLabel,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.padding(top = 48.dp),
-        )
-    }
+    Text(
+        if (query.isBlank()) stringResource(R.string.star_none) else stringResource(R.string.search_books_none, query.trim()),
+        style = MaterialTheme.typography.bodyMedium,
+        color = Palette.SecondaryLabel,
+        textAlign = TextAlign.Center,
+        modifier = modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 48.dp),
+    )
+}
+
+/** Lets what follows reach past its place by this much on either side. */
+private fun Modifier.outset(by: Dp) = layout { measurable, constraints ->
+    val edge = by.roundToPx()
+    val placed = measurable.measure(constraints.copy(minWidth = 0, maxWidth = constraints.maxWidth + 2 * edge))
+    layout(placed.width - 2 * edge, placed.height) { placed.place(-edge, 0) }
 }
 
 @Composable

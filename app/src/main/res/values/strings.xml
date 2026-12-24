@@ -52,6 +52,7 @@
         <item quantity="other">%d 章</item>
     </plurals>
     <string name="book_star">收藏</string>
+    <string name="star_none">还没有标这颗星的书</string>
     <string name="star_red">红色星</string>
     <string name="star_gold">金色星</string>
     <string name="star_green">绿色星</string>

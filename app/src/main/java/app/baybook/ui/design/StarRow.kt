@@ -31,25 +31,24 @@ import app.baybook.domain.model.Star
 import app.baybook.ui.theme.Palette
 
 /**
- * Stars to choose one of; tapping the chosen one again chooses none. Lit ones are solid,
+ * The seven stars, to choose one of; tapping the chosen one again chooses none. That one is solid,
  * the rest outlines, so which is chosen does not hang on telling colours apart.
  */
 @Composable
 fun StarRow(
-    stars: List<Star>,
     chosen: Star?,
     onChoose: (Star?) -> Unit,
     modifier: Modifier = Modifier,
-    /** With none chosen, whether all are lit (all are shown) or none are (none is given). */
-    allWhenNone: Boolean = false,
 ) {
     val haptic = rememberHaptics()
     // Given the whole width, they share it out; otherwise they stand close together.
     Row(modifier, horizontalArrangement = Arrangement.SpaceBetween) {
-        stars.forEach { star ->
+        Star.entries.forEach { star ->
             val name = stringResource(star.label)
             Box(
                 Modifier
+                    // Narrower where seven do not fit side by side.
+                    .weight(1f, fill = false)
                     .size(44.dp)
                     .pressable(role = Role.RadioButton) {
                         haptic(Haptic.Tick)
@@ -58,7 +57,7 @@ fun StarRow(
                     .semantics { contentDescription = name; selected = star == chosen },
                 contentAlignment = Alignment.Center,
             ) {
-                Crossfade(star == chosen || (chosen == null && allWhenNone), animationSpec = tween(MOTION_MS), label = "star") { lit ->
+                Crossfade(star == chosen, animationSpec = tween(MOTION_MS), label = "star") { lit ->
                     Icon(
                         if (lit) Icons.Rounded.Star else Icons.Rounded.StarBorder, null,
                         tint = Color.White,
