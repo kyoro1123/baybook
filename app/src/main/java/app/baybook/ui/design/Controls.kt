@@ -226,7 +226,7 @@ fun GlassSearchBar(
                         Text(
                             placeholder,
                             style = MaterialTheme.typography.bodyLarge,
-                            color = Palette.TertiaryLabel,
+                            color = Palette.SecondaryLabel,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -280,12 +280,13 @@ private fun BarContent(
         Column(
             modifier = Modifier
                 .align(Alignment.Center)
-                .padding(horizontal = 56.dp)
+                // Clear of the back button, and as much on the other side to stay centred.
+                .padding(horizontal = 46.dp)
                 .then(
                     if (onTitleClick != null) Modifier.pressable(label = titleClickLabel, onClick = onTitleClick)
                     else Modifier
                 )
-                .padding(horizontal = 10.dp, vertical = 4.dp),
+                .padding(horizontal = 6.dp, vertical = 4.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             if (title.isNotEmpty()) {
@@ -311,7 +312,7 @@ private fun BarContent(
                     if (!subtitle.isNullOrEmpty()) {
                         Text(
                             subtitle,
-                            style = MaterialTheme.typography.labelMedium,
+                            style = MaterialTheme.typography.bodySmall,
                             color = Palette.SecondaryLabel,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -321,7 +322,7 @@ private fun BarContent(
                     if (!subtitleEnd.isNullOrEmpty()) {
                         Text(
                             if (subtitle.isNullOrEmpty()) subtitleEnd else " · $subtitleEnd",
-                            style = MaterialTheme.typography.labelMedium,
+                            style = MaterialTheme.typography.bodySmall,
                             color = Palette.SecondaryLabel,
                             maxLines = 1,
                             softWrap = false,
@@ -474,11 +475,12 @@ fun SegmentedControl(
                 ) {
                     Text(
                         label,
-                        style = MaterialTheme.typography.titleSmall.copy(
-                            fontSize = MaterialTheme.typography.bodySmall.fontSize,
-                        ),
+                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
                         color = color,
                         maxLines = 1,
+                        // Five options on a narrow phone: a label may use the air beside it.
+                        softWrap = false,
+                        overflow = TextOverflow.Visible,
                     )
                 }
             }

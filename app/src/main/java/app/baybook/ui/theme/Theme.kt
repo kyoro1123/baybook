@@ -45,8 +45,6 @@ class Colours(
     val Destructive: Color,
     /** Over the page while a sheet or an alert is up. */
     val Scrim: Color,
-    /** The translation and nothing else: glass with some of the accent in it, set apart by hue. */
-    val AmberGlass: Color,
 ) {
     /**
      * What the glass is over an empty page: the page's own colour, a shade nearer the light.
@@ -70,7 +68,6 @@ val DarkColours = Color(0xFFDDD8CF).let { label ->
         OnAccent = Color(0xFF1A1206),
         Destructive = Color(0xFFF0857B),
         Scrim = Color.Black.copy(alpha = 0.45f),
-        AmberGlass = Color(0xFF3B2E1E),
     )
 }
 
@@ -89,7 +86,6 @@ val LightColours = Color(0xFF2C2925).let { label ->
         OnAccent = Color(0xFFFFF9EF),
         Destructive = Color(0xFFB0382E),
         Scrim = Color.Black.copy(alpha = 0.28f),
-        AmberGlass = Color(0xFFF5E2BF),
     )
 }
 

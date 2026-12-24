@@ -54,6 +54,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -96,6 +99,7 @@ import app.baybook.ui.design.perform
 import app.baybook.ui.design.rememberLastNonNull
 import app.baybook.ui.theme.Palette
 import app.baybook.ui.theme.proseStyle
+import app.baybook.ui.theme.translationSize
 import app.baybook.ui.voice.VoicePickerViewModel
 import app.baybook.ui.voice.VoiceSection
 import kotlinx.coroutines.delay
@@ -237,7 +241,7 @@ fun ReaderContent(
                     enter = panelEnter(fromTop = true),
                     exit = panelExit(toTop = true),
                 ) {
-                    shown?.let { TranslationCard(it, proseStyle(state.language.translateTo), onModels) }
+                    shown?.let { TranslationCard(it, proseStyle(state.language.translateTo, translationSize(fontSize)), onModels) }
                 }
             }
         },
@@ -420,7 +424,7 @@ private fun ModelLink(text: String, action: String?, onClick: () -> Unit, modifi
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val style = MaterialTheme.typography.labelMedium
+        val style = MaterialTheme.typography.bodySmall
         Text(text, style = style, color = Palette.SecondaryLabel)
         if (action != null) Text(action, style = style, color = Palette.Accent)
     }
@@ -632,22 +636,27 @@ private fun rateLabel(rate: Float): String {
  * the middle of the screen. It comes and goes with the translate button, and goes by
  * itself when the reader moves elsewhere; it is not itself a button.
  *
- * The same panel as the player, in amber glass ([GlassStyle.Amber]): set apart from the
- * page by hue rather than brightness, and thick enough that the text behind it does not
- * show through. As tall as the translation needs, up to most of the screen — a fixed
+ * The same glass as every other panel, thick enough that the text behind it does not show
+ * through. An amber rule down its side, as beside a quotation, says that these words belong
+ * to the paragraph below, and answers the lit translate button. As tall as the translation needs, up to most of the screen — a fixed
  * short card cut long paragraphs off mid-sentence.
  */
 @Composable
 private fun TranslationCard(state: TranslationState, prose: TextStyle, onModels: () -> Unit) {
     // The window's height, not the configuration's: right in split screen and on foldables.
     val tallest = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() } * 0.6f
+    val rule = Palette.Accent
     Column(
         Modifier
             .padding(horizontal = PanelInset)
             .padding(bottom = 4.dp)
             .fillMaxWidth()
-            .panel(style = GlassStyle.Amber)
-            .padding(horizontal = 22.dp, vertical = 16.dp),
+            .panel(style = GlassStyle.Thick)
+            .padding(start = 18.dp, end = 20.dp, top = 16.dp, bottom = 16.dp)
+            .drawBehind {
+                drawRoundRect(rule, size = Size(RuleWidth.toPx(), size.height), cornerRadius = CornerRadius(RuleWidth.toPx() / 2))
+            }
+            .padding(start = 15.dp),
     ) {
         // "Translating…" gives way to the translation by cross-fading while the card
         // grows to the new height, instead of the text and the card's size both
@@ -752,5 +761,7 @@ private fun PlaybackSheet(
 private val RATES = listOf(0.75f, 1f, 1.25f, 1.5f)
 /** Long enough that a glance at the chapter name is never cut short. */
 private const val BAR_IDLE_MS = 4_000L
+/** The amber rule beside a translation, as wide as the bar beside the current chapter. */
+private val RuleWidth = 3.dp
 private const val MIN_FONT = 13
 private const val MAX_FONT = 28

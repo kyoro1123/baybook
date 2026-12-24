@@ -91,7 +91,7 @@ fun BookDetails(book: Book, onLanguage: (Language) -> Unit, onDelete: () -> Unit
                 Text(
                     pluralStringResource(R.plurals.chapter_count, book.chapterCount, book.chapterCount),
                     style = MaterialTheme.typography.bodySmall,
-                    color = Palette.TertiaryLabel,
+                    color = Palette.SecondaryLabel,
                     modifier = Modifier.padding(top = 2.dp),
                 )
             }

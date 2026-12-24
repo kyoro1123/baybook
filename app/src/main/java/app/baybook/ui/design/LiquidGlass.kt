@@ -76,15 +76,8 @@ enum class GlassStyle(internal val blur: Dp, internal val clarity: Float) {
     /** Bars and the player: a few words, with the page showing through. */
     Regular(6.dp, 1f),
 
-    /** Sheets and alerts: lists to read, so the page is only light and shade behind them. */
+    /** Sheets, alerts, the translation: much to read, so the page is only light and shade behind it. */
     Thick(24.dp, 0.4f),
-
-    /** The translation, and nothing else. */
-    Amber(12.dp, 0.4f),
-    ;
-
-    internal val face: Color
-        @Composable get() = if (this == Amber) Palette.AmberGlass else Palette.Glass
 }
 
 val PanelShape = RoundedCornerShape(28.dp)
@@ -96,9 +89,9 @@ val PanelInset = 12.dp
 fun Modifier.panel(shape: RoundedCornerShape = PanelShape, style: GlassStyle = GlassStyle.Regular): Modifier = composed {
     val backdrop = LocalBackdrop.current
     val glass = if (backdrop != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        Modifier.lens(backdrop, shape, style, style.face, Palette.Background).clip(shape)
+        Modifier.lens(backdrop, shape, style, Palette.Glass, Palette.Background).clip(shape)
     } else {
-        Modifier.clip(shape).background(style.face)
+        Modifier.clip(shape).background(Palette.Glass)
     }
     glass.border(1.dp, rim(Palette.Label.copy(alpha = 0.10f)), shape)
 }

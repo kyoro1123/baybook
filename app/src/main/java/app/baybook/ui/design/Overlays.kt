@@ -157,7 +157,7 @@ fun GlassAlert(title: String, message: String, confirm: String, onConfirm: () ->
                 Text(title, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
                 Text(
                     message,
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodyMedium,
                     color = Palette.Label.copy(alpha = 0.85f),
                     textAlign = TextAlign.Center,
                 )
@@ -251,7 +251,7 @@ fun Notice(message: String) {
         Box(Modifier.size(7.dp).clip(CircleShape).background(Palette.Destructive))
         Text(
             text = message,
-            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
             textAlign = TextAlign.Center,
         )
     }

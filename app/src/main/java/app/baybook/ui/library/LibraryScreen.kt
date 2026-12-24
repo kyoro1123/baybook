@@ -313,7 +313,7 @@ private fun BookTile(book: Book, progress: Float, onOpen: () -> Unit, onDetails:
     // its font, and a Latin title and a Chinese one are a few pixels apart, so a row of
     // cards would not end level.
     val titleStyle = MaterialTheme.typography.titleSmall
-    val captionStyle = MaterialTheme.typography.labelMedium
+    val captionStyle = MaterialTheme.typography.bodySmall
     val titleLine = with(LocalDensity.current) { titleStyle.lineHeight.toDp() }
     val captionLine = with(LocalDensity.current) { captionStyle.lineHeight.toDp() }
     Column(modifier) {
