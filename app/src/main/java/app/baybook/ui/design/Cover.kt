@@ -58,7 +58,7 @@ fun CoverArt(
     title: String,
     path: String?,
     modifier: Modifier = Modifier,
-    /** Makes the cover a foil card, to be tipped with a finger; without one it lies still. */
+    /** Makes the cover, a glossy card to be tipped with a finger, a foil one. */
     star: Star? = null,
     /** The finger tips the card from the first touch, not only by sliding sideways. */
     grab: Boolean = false,
@@ -70,10 +70,10 @@ fun CoverArt(
     val foil = rememberFoilState()
     Box(
         modifier
-            .then(if (star != null) Modifier.tilt(foil, grab) else Modifier)
+            .tilt(foil, grab)
             .shadow(10.dp, shape, ambientColor = Color.Black, spotColor = Color.Black)
             .clip(shape)
-            .then(if (star != null) Modifier.foil(foil, star) else Modifier)
+            .foil(foil, star)
             .border(0.5.dp, Palette.Separator, shape),
     ) {
         val image = bitmap
