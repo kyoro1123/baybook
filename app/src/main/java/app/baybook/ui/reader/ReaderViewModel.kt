@@ -399,7 +399,9 @@ class ReaderViewModel @Inject constructor(
      * asked for is opened: two loads side by side could finish in either order.
      */
     private fun loadChapter(chapterId: String, autoPlay: Boolean = false, at: Int? = null) {
-        playback?.stop()
+        // The player keeps the old chapter until the new one takes its place. Emptied in
+        // between, it stops being a foreground service, and with the screen off Android does
+        // not let it become one again: the next chapter was then made too slowly to be heard.
         _uiState.update { it.copy(isLoading = true, error = null, waiting = false) }
         loadJob?.cancel()
         loadJob = viewModelScope.launch {
@@ -409,6 +411,7 @@ class ReaderViewModel @Inject constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                playback?.stop()
                 _uiState.update { it.copy(error = e.describe(), isLoading = false) }
             }
         }
@@ -436,7 +439,7 @@ class ReaderViewModel @Inject constructor(
         // Opened from the list, a chapter keeps what it had: looking into a finished one
         // must not unfinish it.
         if (at != null) saveProgress(start)
-        if (!blank) prepare(chapter, chunk, play)
+        if (blank) playback?.stop() else prepare(chapter, chunk, play)
     }
 
     /**
