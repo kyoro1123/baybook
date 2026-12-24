@@ -114,3 +114,7 @@ git -C third_party/zonos3 submodule update --init --depth 1 servers/ggml/ggml th
 - [foliate-js](https://github.com/johnfactotum/foliate-js)：MOBI / AZW3 的读取移植自它的解码器，MIT 许可证
 
 模型与字体的版权归各自作者所有。
+
+## 许可证
+
+Baybook 以 [GNU 通用公共许可证第 3 版（GPL-3.0）](LICENSE)开源，可以自由使用、修改和分发；分发自己改过的版本时，也要以同样的许可证公开源码。

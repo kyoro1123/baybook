@@ -114,3 +114,7 @@ The internals (native layer, streaming synthesis, paragraph splitting) are writt
 - [foliate-js](https://github.com/johnfactotum/foliate-js): the MOBI and AZW3 reader is ported from its decoder, MIT License
 
 Models and fonts belong to their respective authors.
+
+## License
+
+Baybook is free software under the [GNU General Public License v3.0](LICENSE). Use it, change it and share it; if you pass on a version of your own, its source has to be open under the same licence.
