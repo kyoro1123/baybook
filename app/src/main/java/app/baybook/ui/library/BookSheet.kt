@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -73,7 +74,7 @@ fun BookSheet(
 /** The sheet's contents, apart from the sheet, so they can be rendered without a device. */
 @Composable
 fun BookDetails(book: Book, onStar: (Star?) -> Unit, onLanguage: (Language) -> Unit, onDelete: () -> Unit) {
-    Column(Modifier.padding(bottom = 20.dp)) {
+    Column {
         Row(Modifier.padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             CoverArt(
                 title = bookTitle(book.title),
@@ -103,8 +104,8 @@ fun BookDetails(book: Book, onStar: (Star?) -> Unit, onLanguage: (Language) -> U
         }
 
         Section(header = stringResource(R.string.book_star)) {
-            // Each star has a full target around it, so the row starts and ends further out than its points.
-            StarRow(book.star, onStar, Modifier.fillMaxWidth().padding(horizontal = 7.dp))
+            // Each star has a full target around it: starting further out puts its points in line with the words.
+            StarRow(book.star, onStar, Modifier.fillMaxWidth().padding(horizontal = 4.dp))
         }
 
         // The language decides how the voice reads and which way a translation goes.
@@ -120,7 +121,7 @@ fun BookDetails(book: Book, onStar: (Star?) -> Unit, onLanguage: (Language) -> U
         // an action rather than one more setting. No fill: a red patch on the glass
         // was the loudest thing in the sheet, for the thing least often wanted.
         Spacer(Modifier.height(12.dp))
-        RowDivider()
+        RowDivider(inset = 20.dp)
         Row(
             Modifier
                 .fillMaxWidth()
@@ -128,9 +129,13 @@ fun BookDetails(book: Book, onStar: (Star?) -> Unit, onLanguage: (Language) -> U
                 .pressable(onClick = onDelete)
                 .padding(horizontal = 20.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Icon(Icons.Rounded.DeleteOutline, null, tint = Palette.Destructive, modifier = Modifier.size(22.dp))
+            // The bin is narrower than its box; moved over, it stands in line with the words above.
+            Icon(
+                Icons.Rounded.DeleteOutline, null, tint = Palette.Destructive,
+                modifier = Modifier.offset(x = (-4).dp).size(22.dp),
+            )
             Text(stringResource(R.string.delete_book), style = MaterialTheme.typography.bodyLarge, color = Palette.Destructive)
         }
     }
