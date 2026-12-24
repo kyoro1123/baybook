@@ -250,6 +250,9 @@ class ScreenshotTest {
     }
 
     @Test
+    fun reader_font_size() = shoot("reader_font_size") { Reader(ReaderFixture, sizing = true) }
+
+    @Test
     fun reader_error() = shoot("reader_error") {
         Reader(ReaderFixture.copy(reader = ReaderState(sentence = 4), error = R.string.error_tts_failed))
     }
@@ -388,13 +391,13 @@ class ScreenshotTest {
     }
 
     @Composable
-    private fun Reader(state: ReaderUiState, sleepLeft: String? = null) {
+    private fun Reader(state: ReaderUiState, sleepLeft: String? = null, sizing: Boolean = false) {
         ReaderContent(
             state = state, fontSize = 17, sleepLeft = sleepLeft,
             onBack = {}, onChapters = {}, onFontSize = {}, onPlayback = {}, onModels = {},
             onPlayPause = {}, onToggleTranslation = {}, onTapChunk = {},
             onTouchDown = {}, onScrolledToChunk = {}, onScrub = {}, onTouchUp = {},
-            onDismissError = {},
+            onDismissError = {}, initialSizing = sizing,
         )
     }
 

@@ -108,7 +108,7 @@ foreach ($lang in 'en', 'zh') {
         @('voices', $voice, 'A narrator for every book', "Four Mandarin voices and four English ones.`nPreview before you pick, speed up to 1.5x without`nthe chipmunk effect, or set a sleep timer.")
     ) } else { @(
         @('listen', $play, '声音读到哪，页面就跟到哪', "正在读的这一段会亮起来，页面随着声音往下走。`n手指一碰，声音就停下来等你；松手接着读。"),
-        @('translate', $tr, '看不懂的一段，点一下「译」', "这一段的译文出现在顶部，全程在手机上完成。`n再点一下收起，从刚才的地方接着往下读。"),
+        @('translate', $tr, '看不懂的一段，点一下「译」', "这一段的译文就显示在下方，全程在手机上完成。`n再点一下收起，从刚才的地方接着往下读。"),
         @('voices', $voice, '每本书，选一个声音', "中文四种，英文四种，选之前可以先试听。`n最高 1.5 倍速且不变调，也可以定时停止。")
     ) }
 

@@ -1,5 +1,6 @@
 package app.baybook.ui.reader
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
@@ -13,6 +14,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -82,7 +85,6 @@ import app.baybook.ui.design.GlassScaffold
 import app.baybook.ui.design.GlassSheet
 import app.baybook.ui.design.GlassStyle
 import app.baybook.ui.design.GlassTopBar
-import app.baybook.ui.design.ListRow
 import app.baybook.ui.design.MOTION_MS
 import app.baybook.ui.design.PANEL_MOTION_MS
 import app.baybook.ui.design.panelEnter
@@ -123,12 +125,6 @@ fun ReaderScreen(
     if (state.reader.playing && !state.reader.lastParagraph && sleep == SleepOption.OFF) KeepScreenOn()
 
     when (sheet) {
-        Sheet.FontSize -> FontSizeSheet(
-            fontSize = fontSize,
-            onFontSize = viewModel::setFontSize,
-            onDismiss = { sheet = null },
-        )
-
         Sheet.Playback -> PlaybackSheet(
             viewModel = viewModel,
             voices = voices,
@@ -155,7 +151,7 @@ fun ReaderScreen(
         },
         onBack = onBack,
         onChapters = { viewModel.refreshChapters(); sheet = Sheet.Chapters },
-        onFontSize = { sheet = Sheet.FontSize },
+        onFontSize = viewModel::setFontSize,
         onPlayback = { sheet = Sheet.Playback },
         onModels = onModels,
         onPlayPause = viewModel::onPlayPause,
@@ -187,7 +183,7 @@ fun ReaderContent(
     sleepLeft: String? = null,
     onBack: () -> Unit,
     onChapters: () -> Unit,
-    onFontSize: () -> Unit,
+    onFontSize: (Int) -> Unit,
     onPlayback: () -> Unit,
     onModels: () -> Unit,
     onPlayPause: () -> Unit,
@@ -199,14 +195,19 @@ fun ReaderContent(
     onScrub: (Float) -> Unit,
     onTouchUp: () -> Unit,
     onDismissError: () -> Unit,
+    /** Whether the text size panel is open to begin with. */
+    initialSizing: Boolean = false,
 ) {
+    var sizing by remember { mutableStateOf(initialSizing) }
+    BackHandler(sizing) { sizing = false }
     // While the voice is reading and nobody is touching anything, the top bar steps back
     // and leaves the page to the text. Any touch on the page or the bar brings it back;
     // pausing keeps it up, since pausing is when you go looking for something.
     var barAwake by remember { mutableStateOf(true) }
     val playing = state.reader.playing
-    LaunchedEffect(barAwake, playing) {
-        if (!playing) barAwake = true
+    LaunchedEffect(barAwake, playing, sizing) {
+        // The text size panel hangs from the bar, so the bar stays while it is open.
+        if (!playing || sizing) barAwake = true
         else if (barAwake) {
             delay(BAR_IDLE_MS)
             barAwake = false
@@ -223,41 +224,49 @@ fun ReaderContent(
                     subtitle = state.chapter?.let { chapterTitle(it.title, it.index) },
                     subtitleEnd = state.positionLabel,
                     navigation = { BackButton(onBack) },
-                    action = { FontSizeButton(onFontSize) },
-                    onTitleClick = onChapters,
+                    action = { FontSizeButton(sizing) { sizing = !sizing } },
+                    onTitleClick = { sizing = false; onChapters() },
                     titleClickLabel = stringResource(R.string.chapters),
                     quiet = !barAwake,
                     onWake = { barAwake = true },
                 )
-                // Under the top bar, not over the player: reading runs downward, so the
-                // paragraph just read sits above the middle and the one coming up below it.
-                // The upper half is the part of the page the eye has finished with.
+                // Out from under the button that asked for it, with the page lit behind it: the
+                // text changes size as it is pressed, which is the only way to judge one.
+                AnimatedVisibility(
+                    visible = sizing,
+                    modifier = Modifier.align(Alignment.End).zIndex(-1f),
+                    enter = panelEnter(fromTop = true),
+                    exit = panelExit(toTop = true),
+                ) { FontSizePanel(fontSize, onFontSize) }
+            }
+        },
+        bottomBar = {
+            Column(Modifier.fillMaxWidth()) {
+                // Up from the button that asked for it, and under the paragraph it translates.
                 // The card is cleared the moment it is put away, but the fade-out still
                 // needs something to fade: keep drawing the last translation until it is gone.
                 val shown = rememberLastNonNull(state.translation)
                 AnimatedVisibility(
                     visible = state.translation != null,
-                    // Behind the bar it comes out from.
+                    // Behind the player it comes out from.
                     modifier = Modifier.zIndex(-1f),
-                    enter = panelEnter(fromTop = true),
-                    exit = panelExit(toTop = true),
+                    enter = panelEnter(fromTop = false),
+                    exit = panelExit(toTop = false),
                 ) {
                     shown?.let { TranslationCard(it, proseStyle(state.language.translateTo, translationSize(fontSize)), onModels) }
                 }
+                PlayerBar(
+                    state = state,
+                    sleepLeft = sleepLeft,
+                    onPlayPause = onPlayPause,
+                    onToggleTranslation = onToggleTranslation,
+                    onPlayback = onPlayback,
+                    onModels = onModels,
+                    onScrubStart = { barAwake = true; onTouchDown() },
+                    onScrub = onScrub,
+                    onScrubEnd = onTouchUp,
+                )
             }
-        },
-        bottomBar = {
-            PlayerBar(
-                state = state,
-                sleepLeft = sleepLeft,
-                onPlayPause = onPlayPause,
-                onToggleTranslation = onToggleTranslation,
-                onPlayback = onPlayback,
-                onModels = onModels,
-                onScrubStart = { barAwake = true; onTouchDown() },
-                onScrub = onScrub,
-                onScrubEnd = onTouchUp,
-            )
         },
         overlay = { padding ->
             FeedbackOverlay(state.error?.let { stringResource(it) }, onDismiss = onDismissError, padding = padding)
@@ -306,11 +315,23 @@ fun ReaderContent(
                 }
             }
         }
+        // A touch on the page puts the panel away and does nothing else: a tap that also
+        // started reading from there would be a surprise.
+        if (sizing) {
+            Box(
+                Modifier.fillMaxSize().pointerInput(Unit) {
+                    awaitEachGesture {
+                        awaitFirstDown().consume()
+                        sizing = false
+                    }
+                },
+            )
+        }
     }
 }
 
-/** What the player can open over itself. One at a time, never one over another. */
-private enum class Sheet { FontSize, Playback, Chapters }
+/** What opens over the whole page. One at a time, never one over another. */
+private enum class Sheet { Playback, Chapters }
 
 // ── Player ────────────────────────────────────────────────────────────────────
 
@@ -419,10 +440,14 @@ private fun ModelLink(text: String, action: String?, onClick: () -> Unit, modifi
     }
 }
 
-/** The size of the text, across from the way back: seldom wanted, so not under the thumb. */
+/**
+ * The size of the text, across from the way back: seldom wanted, so not under the thumb.
+ * Amber while its panel is open, as the translate button is while the card is.
+ */
 @Composable
-private fun FontSizeButton(onClick: () -> Unit) {
+private fun FontSizeButton(on: Boolean, onClick: () -> Unit) {
     val name = stringResource(R.string.font_size)
+    val tint by animateColorAsState(if (on) Palette.Accent else Palette.Label, tween(MOTION_MS), label = "tint")
     Box(
         Modifier
             .size(44.dp)
@@ -430,7 +455,32 @@ private fun FontSizeButton(onClick: () -> Unit) {
             .semantics { contentDescription = name },
         contentAlignment = Alignment.Center,
     ) {
-        Text("Aa", style = MaterialTheme.typography.titleMedium, maxLines = 1, softWrap = false)
+        Text("Aa", style = MaterialTheme.typography.titleMedium, color = tint, maxLines = 1, softWrap = false)
+    }
+}
+
+/**
+ * Smaller or larger, and nothing else. Changing it moves nothing: the position is a
+ * sentence, and a sentence does not care how it is laid out.
+ */
+@Composable
+private fun FontSizePanel(fontSize: Int, onFontSize: (Int) -> Unit) {
+    Row(
+        Modifier
+            .padding(end = PanelInset)
+            .panel()
+            .padding(start = 20.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(stringResource(R.string.font_size), style = MaterialTheme.typography.bodyLarge)
+        Text("$fontSize", style = MaterialTheme.typography.bodyLarge, color = Palette.SecondaryLabel)
+        Stepper(
+            onDecrease = { onFontSize(fontSize - 1) },
+            onIncrease = { onFontSize(fontSize + 1) },
+            canDecrease = fontSize > MIN_FONT,
+            canIncrease = fontSize < MAX_FONT,
+        )
     }
 }
 
@@ -627,8 +677,8 @@ private fun rateLabel(rate: Float): String {
 // ── Translation ───────────────────────────────────────────────────────────────
 
 /**
- * The translation of a paragraph, under the top bar while the paragraph itself stays in
- * the middle of the screen. It comes and goes with the translate button, and goes by
+ * The translation of a paragraph, over the player while the paragraph itself stays in
+ * the middle of the screen: the original above, its translation below. It comes and goes with the translate button, and goes by
  * itself when the reader moves elsewhere; it is not itself a button.
  *
  * Glass like the top bar and the player, a little softer ([GlassStyle.Soft]). An amber
@@ -682,34 +732,6 @@ private fun TranslationCard(state: TranslationState, prose: TextStyle, onModels:
 }
 
 // ── Sheets ────────────────────────────────────────────────────────────────────
-
-/**
- * Type is display only. Changing it moves nothing:
- * the position is a sentence, and a sentence does not care how it is laid out.
- */
-@Composable
-private fun FontSizeSheet(
-    fontSize: Int,
-    onFontSize: (Int) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    GlassSheet(onDismiss = onDismiss) {
-        Section(Modifier.padding(bottom = 20.dp)) {
-            ListRow(
-                title = stringResource(R.string.font_size),
-                value = "$fontSize",
-                trailing = {
-                    Stepper(
-                        onDecrease = { onFontSize(fontSize - 1) },
-                        onIncrease = { onFontSize(fontSize + 1) },
-                        canDecrease = fontSize > MIN_FONT,
-                        canIncrease = fontSize < MAX_FONT,
-                    )
-                },
-            )
-        }
-    }
-}
 
 /**
  * Everything about the voice, in one place: how fast, whose, and for how long. The voice

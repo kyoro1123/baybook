@@ -49,7 +49,7 @@ Drop in an EPUB, MOBI, AZW3 or TXT file and hit play. Tables of contents, footno
 
 <img src="docs/images/translate_en.png" alt="Translation card above the text" />
 
-- Learning Chinese or English? Tap the translate button and the paragraph you're on shows up in the other language, right at the top of the page.
+- Learning Chinese or English? Tap the translate button and the paragraph you're on shows up in the other language.
 - Tap again and it gets out of your way, and the reading picks up where it left off.
 - The translator reads the paragraph before too, so names and forms of address stay consistent.
 
