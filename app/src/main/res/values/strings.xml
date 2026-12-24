@@ -77,13 +77,10 @@
     <string name="voice_model_missing">朗读模型未下载</string>
     <string name="voice_model_downloading">正在下载朗读模型 · %1$d%%</string>
     <string name="translation_model_missing">翻译模型未下载</string>
-    <string name="go_settings">去设置</string>
     <string name="go_download">去下载</string>
-    <string name="typography">排版</string>
-    <string name="typography_description">排版：字号</string>
     <string name="listen">朗读</string>
     <string name="listen_description">朗读设置：语速、音色、定时</string>
-    <string name="translation">翻译</string>
+    <string name="translation">译文</string>
     <string name="show_translation">打开翻译</string>
     <string name="hide_translation">关闭翻译</string>
     <string name="translation_shown">已打开</string>

@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -32,7 +31,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Pause
@@ -53,6 +51,8 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.CornerRadius
@@ -123,7 +123,7 @@ fun ReaderScreen(
     if (state.reader.playing && !state.reader.lastParagraph && sleep == SleepOption.OFF) KeepScreenOn()
 
     when (sheet) {
-        Sheet.Typography -> TypographySheet(
+        Sheet.FontSize -> FontSizeSheet(
             fontSize = fontSize,
             onFontSize = viewModel::setFontSize,
             onDismiss = { sheet = null },
@@ -155,7 +155,7 @@ fun ReaderScreen(
         },
         onBack = onBack,
         onChapters = { viewModel.refreshChapters(); sheet = Sheet.Chapters },
-        onTypography = { sheet = Sheet.Typography },
+        onFontSize = { sheet = Sheet.FontSize },
         onPlayback = { sheet = Sheet.Playback },
         onModels = onModels,
         onPlayPause = viewModel::onPlayPause,
@@ -187,7 +187,7 @@ fun ReaderContent(
     sleepLeft: String? = null,
     onBack: () -> Unit,
     onChapters: () -> Unit,
-    onTypography: () -> Unit,
+    onFontSize: () -> Unit,
     onPlayback: () -> Unit,
     onModels: () -> Unit,
     onPlayPause: () -> Unit,
@@ -223,6 +223,7 @@ fun ReaderContent(
                     subtitle = state.chapter?.let { chapterTitle(it.title, it.index) },
                     subtitleEnd = state.positionLabel,
                     navigation = { BackButton(onBack) },
+                    action = { FontSizeButton(onFontSize) },
                     onTitleClick = onChapters,
                     titleClickLabel = stringResource(R.string.chapters),
                     quiet = !barAwake,
@@ -249,7 +250,6 @@ fun ReaderContent(
             PlayerBar(
                 state = state,
                 sleepLeft = sleepLeft,
-                onTypography = onTypography,
                 onPlayPause = onPlayPause,
                 onToggleTranslation = onToggleTranslation,
                 onPlayback = onPlayback,
@@ -310,14 +310,14 @@ fun ReaderContent(
 }
 
 /** What the player can open over itself. One at a time, never one over another. */
-private enum class Sheet { Typography, Playback, Chapters }
+private enum class Sheet { FontSize, Playback, Chapters }
 
 // ── Player ────────────────────────────────────────────────────────────────────
 
 /**
  * The player: a floating [panel] of glass, with the chapter's progress across its
- * top. In the middle the two things done while listening — play, and translation on or
- * off; at the sides the two sheets, each with a word under it saying what is inside.
+ * top. Play is in the very middle, where the thumb finds it without looking; the
+ * translation is on one side and the voice on the other, far enough not to be hit for it.
  *
  * The play button keeps its shape in every state — before the voice is downloaded it
  * is simply disabled, and the line above it says what to do instead. A control that
@@ -327,7 +327,6 @@ private enum class Sheet { Typography, Playback, Chapters }
 private fun PlayerBar(
     state: ReaderUiState,
     sleepLeft: String?,
-    onTypography: () -> Unit,
     onPlayPause: () -> Unit,
     onToggleTranslation: () -> Unit,
     onPlayback: () -> Unit,
@@ -353,7 +352,7 @@ private fun PlayerBar(
                 .fillMaxWidth()
                 .panel()
                 .padding(horizontal = 12.dp)
-                .padding(top = 6.dp, bottom = 10.dp),
+                .padding(bottom = 10.dp),
         ) {
             ScrubBar(
                 progress = state.progress,
@@ -362,7 +361,6 @@ private fun PlayerBar(
                 onScrub = onScrub,
                 onEnd = onScrubEnd,
             )
-            Spacer(Modifier.height(2.dp))
             AnimatedVisibility(
                 visible = state.needsVoice,
                 enter = fadeIn(tween(PANEL_MOTION_MS)) + expandVertically(tween(PANEL_MOTION_MS)),
@@ -376,37 +374,29 @@ private fun PlayerBar(
                     // On its way there is nothing to do about it, only somewhere to look.
                     action = if (downloaded == null) stringResource(R.string.go_download) else null,
                     onClick = onModels,
-                    modifier = Modifier.padding(bottom = 6.dp),
+                    modifier = Modifier.padding(horizontal = 10.dp),
                 )
             }
-            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                SheetButton(
-                    caption = stringResource(R.string.typography),
-                    description = stringResource(R.string.typography_description),
-                    onClick = onTypography,
-                    modifier = Modifier.align(Alignment.CenterStart),
-                ) {
-                    Text("Aa", style = MaterialTheme.typography.titleMedium)
-                }
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    PlayButton(
-                        playing = state.reader.playing,
-                        busy = state.waiting,
-                        enabled = !state.needsVoice,
-                        onClick = onPlayPause,
-                    )
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                     TranslateToggle(on = state.reader.translating, onClick = onToggleTranslation)
                 }
-                SheetButton(
-                    // The word, or what is left of a sleep timer: set and out of sight, it
-                    // had to be looked up to be trusted. Not the speed: "1×" here made the
-                    // button look like a speed control, one of several things inside.
-                    caption = sleepLeft ?: stringResource(R.string.listen),
-                    description = listOfNotNull(stringResource(R.string.listen_description), sleepLeft).joinToString(" · "),
-                    onClick = onPlayback,
-                    modifier = Modifier.align(Alignment.CenterEnd),
-                ) {
-                    Icon(Icons.Rounded.RecordVoiceOver, null, modifier = Modifier.size(22.dp))
+                PlayButton(
+                    playing = state.reader.playing,
+                    busy = state.waiting,
+                    enabled = !state.needsVoice,
+                    onClick = onPlayPause,
+                )
+                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                    PlayerButton(
+                        // The word, or what is left of a sleep timer: set and out of sight, it
+                        // had to be looked up to be trusted. Not the speed: "1×" here made the
+                        // button look like a speed control, one of several things inside.
+                        icon = Icons.Rounded.RecordVoiceOver,
+                        caption = sleepLeft ?: stringResource(R.string.listen),
+                        description = listOfNotNull(stringResource(R.string.listen_description), sleepLeft).joinToString(" · "),
+                        onClick = onPlayback,
+                    )
                 }
             }
         }
@@ -418,9 +408,8 @@ private fun PlayerBar(
 private fun ModelLink(text: String, action: String?, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Row(
         modifier
-            .clip(RoundedCornerShape(12.dp))
-            .pressable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 4.dp),
+            .heightIn(min = 44.dp)
+            .pressable(onClick = onClick),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -430,68 +419,73 @@ private fun ModelLink(text: String, action: String?, onClick: () -> Unit, modifi
     }
 }
 
-/**
- * A button that opens a sheet: a mark, and a word under it naming what is inside. A bare
- * "1×" read as a speed readout, not as the way to voices and the timer.
- */
+/** The size of the text, across from the way back: seldom wanted, so not under the thumb. */
 @Composable
-private fun SheetButton(
+private fun FontSizeButton(onClick: () -> Unit) {
+    val name = stringResource(R.string.font_size)
+    Box(
+        Modifier
+            .size(44.dp)
+            .pressable(label = name, onClick = onClick)
+            .semantics { contentDescription = name },
+        contentAlignment = Alignment.Center,
+    ) {
+        Text("Aa", style = MaterialTheme.typography.titleMedium, maxLines = 1, softWrap = false)
+    }
+}
+
+/** A button beside play: a glyph and the word for it. A bare glyph has to be learnt. */
+@Composable
+private fun PlayerButton(
+    icon: ImageVector,
     caption: String,
     description: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    mark: @Composable () -> Unit,
+    label: String = description,
+    tint: Color = Palette.Label,
+    captionTint: Color = Palette.SecondaryLabel,
 ) {
     Column(
         modifier
-            .widthIn(min = 64.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .pressable(label = description, onClick = onClick)
+            .widthIn(min = 72.dp)
+            .pressable(label = label, onClick = onClick)
             .semantics { contentDescription = description }
             .padding(horizontal = 8.dp, vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Box(Modifier.height(26.dp), contentAlignment = Alignment.Center) { mark() }
+        Box(Modifier.height(26.dp), contentAlignment = Alignment.Center) {
+            Icon(icon, null, tint = tint, modifier = Modifier.size(22.dp))
+        }
         Crossfade(caption, animationSpec = tween(MOTION_MS), label = "caption") {
-            Text(it, style = MaterialTheme.typography.labelSmall, color = Palette.SecondaryLabel, maxLines = 1)
+            Text(it, style = MaterialTheme.typography.labelSmall, color = captionTint, maxLines = 1)
         }
     }
 }
 
 /**
- * The translation shown or put away: a bare glyph, or a solid amber disc. The difference
- * is in brightness as well as hue, and the card itself is on the page or not.
+ * The translation shown or put away. Glyph and word turn amber while it is: the colour of
+ * what is chosen everywhere, and of the rule beside the card, which is itself on the page.
  */
 @Composable
 private fun TranslateToggle(on: Boolean, onClick: () -> Unit) {
     val haptic = rememberHaptics()
-    val name = stringResource(R.string.translation)
     val status = stringResource(if (on) R.string.translation_shown else R.string.translation_hidden)
-    // Fades rather than switching in a frame; the shape never changes, only its colour.
-    val fill by animateColorAsState(if (on) Palette.Accent else Palette.Accent.copy(alpha = 0f), tween(MOTION_MS), label = "fill")
-    val tint by animateColorAsState(if (on) Palette.OnAccent else Palette.Label, tween(MOTION_MS), label = "tint")
-    Box(
-        Modifier
-            .size(44.dp)
-            .clip(CircleShape)
-            .background(fill)
-            .pressable(label = stringResource(if (on) R.string.hide_translation else R.string.show_translation)) {
-                haptic(if (on) Haptic.ToggleOff else Haptic.ToggleOn)
-                onClick()
-            }
-            .semantics {
-                contentDescription = name
-                stateDescription = status
-            },
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            Icons.Rounded.Translate,
-            contentDescription = null,
-            tint = tint,
-            modifier = Modifier.size(22.dp),
-        )
-    }
+    val tint by animateColorAsState(if (on) Palette.Accent else Palette.Label, tween(MOTION_MS), label = "tint")
+    val captionTint by animateColorAsState(if (on) Palette.Accent else Palette.SecondaryLabel, tween(MOTION_MS), label = "caption")
+    PlayerButton(
+        icon = Icons.Rounded.Translate,
+        caption = stringResource(R.string.translation),
+        description = stringResource(R.string.translation),
+        onClick = {
+            haptic(if (on) Haptic.ToggleOff else Haptic.ToggleOn)
+            onClick()
+        },
+        modifier = Modifier.semantics { stateDescription = status },
+        label = stringResource(if (on) R.string.hide_translation else R.string.show_translation),
+        tint = tint,
+        captionTint = captionTint,
+    )
 }
 
 private enum class PlayGlyph { Play, Pause, Busy }
@@ -574,7 +568,8 @@ private fun ScrubBar(
     BoxWithConstraints(
         Modifier
             .fillMaxWidth()
-            .height(28.dp)
+            // Taller than the line in it: play is just below, and a thumb is not exact.
+            .height(40.dp)
             .semantics { contentDescription = description }
             .pointerInput(enabled) {
                 if (!enabled) return@pointerInput
@@ -675,7 +670,7 @@ private fun TranslationCard(state: TranslationState, prose: TextStyle, onModels:
                 when {
                     shown.loading -> Text(stringResource(R.string.translating), style = style, color = Palette.SecondaryLabel)
                     shown.needsModel -> ModelLink(
-                        stringResource(R.string.translation_model_missing), stringResource(R.string.go_settings), onModels,
+                        stringResource(R.string.translation_model_missing), stringResource(R.string.go_download), onModels,
                     )
                     shown.failure != null -> Text(stringResource(shown.failure), style = style, color = Palette.Destructive)
                     // The translation is prose; the messages around it are not.
@@ -693,13 +688,13 @@ private fun TranslationCard(state: TranslationState, prose: TextStyle, onModels:
  * the position is a sentence, and a sentence does not care how it is laid out.
  */
 @Composable
-private fun TypographySheet(
+private fun FontSizeSheet(
     fontSize: Int,
     onFontSize: (Int) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    GlassSheet(onDismiss = onDismiss, title = stringResource(R.string.typography)) {
-        Section(Modifier.padding(bottom = 28.dp)) {
+    GlassSheet(onDismiss = onDismiss) {
+        Section(Modifier.padding(bottom = 20.dp)) {
             ListRow(
                 title = stringResource(R.string.font_size),
                 value = "$fontSize",

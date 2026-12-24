@@ -105,6 +105,8 @@ fun GlassTopBar(
     /** Said after [subtitle] and never cut short, however long the subtitle: a position. */
     subtitleEnd: String? = null,
     navigation: @Composable () -> Unit,
+    /** One button at the other end, the size of the back button. */
+    action: @Composable () -> Unit = {},
     onTitleClick: (() -> Unit)? = null,
     /** What tapping the title does, for TalkBack: "Chapters". */
     titleClickLabel: String? = null,
@@ -131,7 +133,7 @@ fun GlassTopBar(
             .matchParentSize()
             .padding(horizontal = inset, vertical = PillShrink * (1f - presence))
         Box(glass.panel())
-        BarContent(title, subtitle, subtitleEnd, navigation, onTitleClick, titleClickLabel, presence, quiet) { titleWidth = it }
+        BarContent(title, subtitle, subtitleEnd, navigation, action, onTitleClick, titleClickLabel, presence, quiet) { titleWidth = it }
         // While the bar is quiet a touch only wakes it: its buttons are not there to press.
         if (quiet) {
             Box(
@@ -267,6 +269,7 @@ private fun BarContent(
     subtitle: String?,
     subtitleEnd: String?,
     navigation: @Composable () -> Unit,
+    action: @Composable () -> Unit,
     onTitleClick: (() -> Unit)?,
     titleClickLabel: String?,
     presence: Float,
@@ -275,10 +278,11 @@ private fun BarContent(
 ) {
     Box(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 4.dp)) {
         Box(Modifier.align(Alignment.CenterStart).graphicsLayer { alpha = presence }) { navigation() }
+        Box(Modifier.align(Alignment.CenterEnd).graphicsLayer { alpha = presence }) { action() }
         Column(
             modifier = Modifier
                 .align(Alignment.Center)
-                // Clear of the back button, and as much on the other side to stay centred.
+                // Clear of the buttons at either end, whether or not there are two.
                 .padding(horizontal = 46.dp)
                 .then(
                     if (onTitleClick != null) Modifier.pressable(label = titleClickLabel, onClick = onTitleClick)

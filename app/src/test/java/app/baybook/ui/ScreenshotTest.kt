@@ -391,7 +391,7 @@ class ScreenshotTest {
     private fun Reader(state: ReaderUiState, sleepLeft: String? = null) {
         ReaderContent(
             state = state, fontSize = 17, sleepLeft = sleepLeft,
-            onBack = {}, onChapters = {}, onTypography = {}, onPlayback = {}, onModels = {},
+            onBack = {}, onChapters = {}, onFontSize = {}, onPlayback = {}, onModels = {},
             onPlayPause = {}, onToggleTranslation = {}, onTapChunk = {},
             onTouchDown = {}, onScrolledToChunk = {}, onScrub = {}, onTouchUp = {},
             onDismissError = {},
