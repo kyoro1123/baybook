@@ -11,6 +11,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 
 /**
  * The app's colours, in the dark and in the light: one set of roles, two sets of values.
@@ -44,26 +45,17 @@ class Colours(
     val Destructive: Color,
     /** Over the page while a sheet or an alert is up. */
     val Scrim: Color,
-    /** Bars and the player: light enough that the text beneath shows as soft shapes. */
-    val Glass: Pane,
-    /** Sheets and alerts, which hold lists: the page is light and shade behind them, never words. */
-    val ThickGlass: Pane,
+    /** The translation and nothing else: glass with some of the accent in it, set apart by hue. */
+    val AmberGlass: Color,
+) {
     /**
-     * The translation and nothing else: the same glass with some of the accent mixed in.
-     * Set apart by hue rather than brightness, as Material marks a raised surface.
+     * What the glass is over an empty page: the page's own colour, a shade nearer the light.
+     * It has no colour of its own; the rest comes from what is behind it, see `panel`.
      */
-    val AmberGlass: Pane,
-)
-
-/** [tint] lies over the softened page; [edge] is the panel's outline and [glint] the light on it. */
-@Immutable
-class Pane(val tint: Color, val edge: Color, val glint: Color = edge) {
-    /** Where there is no lens (Android 12): the same pane, near opaque. */
-    val fallback: Color = tint.copy(alpha = 0.96f)
+    val Glass: Color = lerp(Background, Color.White, 0.05f)
 }
 
 val DarkColours = Color(0xFFDDD8CF).let { label ->
-    val light = Color(0xFFF4EFE6)
     val amber = Color(0xFFE5A55D)
     Colours(
         isDark = true,
@@ -78,16 +70,12 @@ val DarkColours = Color(0xFFDDD8CF).let { label ->
         OnAccent = Color(0xFF1A1206),
         Destructive = Color(0xFFF0857B),
         Scrim = Color.Black.copy(alpha = 0.45f),
-        Glass = Pane(Color(0xFF2B2926).copy(alpha = 0.62f), light.copy(alpha = 0.10f), light.copy(alpha = 0.42f)),
-        ThickGlass = Pane(Color(0xFF262422).copy(alpha = 0.88f), light.copy(alpha = 0.10f), light.copy(alpha = 0.42f)),
-        AmberGlass = Pane(Color(0xFF41321F).copy(alpha = 0.86f), amber.copy(alpha = 0.10f), amber.copy(alpha = 0.42f)),
+        AmberGlass = Color(0xFF3B2E1E),
     )
 }
 
 val LightColours = Color(0xFF2C2925).let { label ->
     val amber = Color(0xFF8A5510)
-    // Clear glass: a white pane on paper is only a white card. The page shows through a thin
-    // tint, and the glass is told by its rim and the shade under it, see `panel`.
     Colours(
         isDark = false,
         Background = Color(0xFFF5F1E9),
@@ -101,9 +89,7 @@ val LightColours = Color(0xFF2C2925).let { label ->
         OnAccent = Color(0xFFFFF9EF),
         Destructive = Color(0xFFB0382E),
         Scrim = Color.Black.copy(alpha = 0.28f),
-        Glass = Pane(Color(0xFFFFFDF9).copy(alpha = 0.30f), label.copy(alpha = 0.07f), Color.White),
-        ThickGlass = Pane(Color(0xFFFDFAF4).copy(alpha = 0.72f), label.copy(alpha = 0.10f), Color.White),
-        AmberGlass = Pane(Color(0xFFF6DFB4).copy(alpha = 0.78f), amber.copy(alpha = 0.18f), Color.White),
+        AmberGlass = Color(0xFFF5E2BF),
     )
 }
 

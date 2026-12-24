@@ -1,6 +1,5 @@
 package app.baybook.ui.design
 
-import android.graphics.BlurMaskFilter
 import android.graphics.RenderEffect
 import android.graphics.RuntimeShader
 import android.graphics.Shader
@@ -21,17 +20,10 @@ import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.RoundRect
-import androidx.compose.ui.geometry.toRect
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Paint
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asComposeRenderEffect
-import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
@@ -39,12 +31,15 @@ import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionOnScreen
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import app.baybook.ui.theme.Palette
-import app.baybook.ui.theme.Pane
+import kotlin.math.ceil
 
 /*
- * Frosted glass, smoked by night and clear by day, that bends the page at its rim.
+ * Glass with no colour of its own: it softens the page behind it, draws its light and dark
+ * together so that words on top can be read, and bends it at the rim. Both themes are the
+ * same glass; only the page behind differs.
  *
  * Only for what floats over the page, and never glass on glass: what sits on a panel is
  * flat, a thin overlay that belongs to it (Apple's own rule for Liquid Glass). The light
@@ -76,29 +71,20 @@ internal fun Modifier.backdropSource(backdrop: Backdrop?): Modifier =
             drawLayer(backdrop.layer)
         }
 
-/** Which glass: how soft the page is behind it. Its colours are the theme's, see [Pane]. */
-enum class GlassStyle(val blur: Dp, private val clearBlur: Dp = blur) {
-    /**
-     * Bars and the player: a few words, with the page showing through. Sharper by day, when
-     * dark type softened as far as by night is only a grey smudge.
-     */
-    Regular(8.dp, clearBlur = 4.dp),
+/** Which glass: how soft the page is behind it, and how much of it comes through. */
+enum class GlassStyle(internal val blur: Dp, internal val clarity: Float) {
+    /** Bars and the player: a few words, with the page showing through. */
+    Regular(6.dp, 1f),
 
     /** Sheets and alerts: lists to read, so the page is only light and shade behind them. */
-    Thick(24.dp),
+    Thick(24.dp, 0.4f),
 
     /** The translation, and nothing else. */
-    Amber(12.dp),
+    Amber(12.dp, 0.4f),
     ;
 
-    internal fun softness(dark: Boolean): Dp = if (dark) blur else clearBlur
-
-    internal val pane: Pane
-        @Composable get() = when (this) {
-            Regular -> Palette.Glass
-            Thick -> Palette.ThickGlass
-            Amber -> Palette.AmberGlass
-        }
+    internal val face: Color
+        @Composable get() = if (this == Amber) Palette.AmberGlass else Palette.Glass
 }
 
 val PanelShape = RoundedCornerShape(28.dp)
@@ -109,124 +95,130 @@ val PanelInset = 12.dp
 /** The one shape of anything that floats: top bar, player, translation, notice, sheet, alert. */
 fun Modifier.panel(shape: RoundedCornerShape = PanelShape, style: GlassStyle = GlassStyle.Regular): Modifier = composed {
     val backdrop = LocalBackdrop.current
-    val pane = style.pane
     val glass = if (backdrop != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        Modifier.lens(backdrop, shape, style.softness(Palette.isDark), pane.tint, Palette.isDark)
+        Modifier.lens(backdrop, shape, style, style.face, Palette.Background).clip(shape)
     } else {
-        Modifier.clip(shape).background(pane.fallback)
+        Modifier.clip(shape).background(style.face)
     }
-    val lifted = if (Palette.isDark) Modifier else Modifier.shade(shape)
-    lifted.then(glass).border(1.dp, rim(pane, Palette.isDark), shape)
+    glass.border(1.dp, rim(Palette.Label.copy(alpha = 0.10f)), shape)
 }
 
-/**
- * The soft shade clear glass throws on paper. Only outside the panel: an ordinary shadow
- * also lies under it, and would show through as a grey smudge.
- */
-private fun Modifier.shade(shape: RoundedCornerShape): Modifier = drawWithCache {
-    val radius = shape.topStart.toPx(size, this).coerceAtMost(size.minDimension / 2)
-    val panel = Path().apply { addRoundRect(RoundRect(size.toRect(), CornerRadius(radius))) }
-    val paint = Paint().apply {
-        color = Color(0xFF2C2925).copy(alpha = 0.16f)
-        asFrameworkPaint().maskFilter = BlurMaskFilter(ShadeBlur.toPx(), BlurMaskFilter.Blur.NORMAL)
-    }
-    onDrawBehind {
-        clipPath(panel, ClipOp.Difference) {
-            translate(0f, ShadeDrop.toPx()) {
-                drawContext.canvas.drawRoundRect(0f, 0f, size.width, size.height, radius, radius, paint)
-            }
-        }
-    }
-}
-
-private val ShadeBlur = 10.dp
-private val ShadeDrop = 3.dp
-
-/**
- * An even hairline, with a short stretch of light where it falls, at the top left. Clear
- * glass catches it again as it leaves, at the bottom right.
- */
-private fun rim(pane: Pane, dark: Boolean): Brush = Brush.linearGradient(
-    0f to pane.glint,
-    0.22f to pane.edge,
-    0.78f to pane.edge,
-    1f to if (dark) pane.edge else pane.glint,
+/** An even hairline, lit where the light falls, at the top left, and faintly where it leaves. */
+private fun rim(edge: Color): Brush = Brush.linearGradient(
+    0f to Color.White.copy(alpha = 0.42f),
+    0.22f to edge,
+    0.78f to edge,
+    1f to Color.White.copy(alpha = 0.22f),
 )
 
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
-private fun Modifier.lens(backdrop: Backdrop, shape: RoundedCornerShape, softness: Dp, tint: Color, dark: Boolean): Modifier = composed {
+private fun Modifier.lens(backdrop: Backdrop, shape: RoundedCornerShape, style: GlassStyle, face: Color, ground: Color): Modifier = composed {
     var origin by remember { mutableStateOf(Offset.Zero) }
     onGloballyPositioned { origin = it.positionOnScreen() }
-        .clip(shape)
         .drawWithCache {
+            // Room around the panel for the shade it throws.
+            val margin = ShadeReach.toPx()
             val shader = RuntimeShader(LENS).apply {
                 setFloatUniform("size", size.width, size.height)
+                setFloatUniform("margin", margin)
                 setFloatUniform("radius", shape.topStart.toPx(size, this@drawWithCache).coerceAtMost(size.minDimension / 2))
-                setFloatUniform("depth", (if (dark) LensDepth else ClearDepth).toPx())
-                setFloatUniform("bend", (if (dark) LensBend else ClearBend).toPx())
-                setFloatUniform("dark", if (dark) 1f else 0f)
+                setFloatUniform("depth", LensDepth.toPx().coerceAtMost(size.minDimension / 2))
+                setFloatUniform("bend", LensBend.toPx())
+                setFloatUniform("drop", ShadeDrop.toPx())
+                setFloatUniform("clarity", style.clarity)
+                setFloatUniform("face", face.red, face.green, face.blue)
+                setFloatUniform("ground", ground.red, ground.green, ground.blue)
             }
-            val blur = softness.toPx()
+            val blur = style.blur.toPx()
             val page = obtainGraphicsLayer().apply {
                 renderEffect = RenderEffect.createChainEffect(
                     RenderEffect.createRuntimeShaderEffect(shader, "page"),
                     RenderEffect.createBlurEffect(blur, blur, Shader.TileMode.CLAMP),
                 ).asComposeRenderEffect()
             }
+            val area = IntSize(ceil(size.width + 2 * margin).toInt(), ceil(size.height + 2 * margin).toInt())
             onDrawBehind {
                 val offset = backdrop.origin - origin
-                page.record { translate(offset.x, offset.y) { drawLayer(backdrop.layer) } }
-                drawLayer(page)
-                drawRect(tint)
+                page.record(size = area) {
+                    translate(offset.x + margin, offset.y + margin) { drawLayer(backdrop.layer) }
+                }
+                translate(-margin, -margin) { drawLayer(page) }
             }
         }
 }
 
 /** How far in from the edge the glass is curved, and how far the page is pulled there. */
-private val LensDepth = 18.dp
-private val LensBend = 30.dp
+private val LensDepth = 22.dp
+private val LensBend = 40.dp
 
-/** By day the glass is clear, and has to be told by its rim: a wider curve that bends more. */
-private val ClearDepth = 24.dp
-private val ClearBend = 48.dp
+private val ShadeReach = 16.dp
+private val ShadeDrop = 3.dp
 
 /**
  * The curved rim of a slab of glass: flat in the middle, and toward the edge the page is
  * drawn from further and further inside.
- * What would drown the words on the glass is calmed: something bright behind dark glass, a
- * white cover say, is turned down, and something dark behind light glass is turned up.
+ *
+ * `through` is the material. It measures how far what is behind differs from the empty page,
+ * and lets that much through: brightness squeezed, the more the further off it is, so a white
+ * cover behind dark glass or a black one behind light glass cannot drown the words; colour
+ * kept nearly whole. Laying a tint over the page instead would only fog it.
+ *
+ * The shade is drawn here too, since it depends on the page: faint over empty paper, deeper
+ * where something is behind. It lies only outside the panel, or it would show through.
+ *
  * The rounded-rectangle distance and the circular profile follow Kyant's
  * AndroidLiquidGlass (Apache 2.0, see assets/licenses).
  */
 private const val LENS = """
 uniform shader page;
 uniform float2 size;
+uniform float margin;
 uniform float radius;
 uniform float depth;
 uniform float bend;
-uniform float dark;
+uniform float drop;
+uniform float clarity;
+uniform float3 face;
+uniform float3 ground;
 
-half4 calm(half4 c) {
-    float luma = dot(c.rgb, half3(0.299, 0.587, 0.114));
-    half3 lowered = c.rgb * mix(1.0, 0.45, smoothstep(0.25, 0.9, luma));
-    half3 raised = mix(c.rgb, half3(1.0), 0.7 * (1.0 - smoothstep(0.1, 0.6, luma)));
-    return half4(mix(raised, lowered, dark), c.a);
+float luma(float3 c) { return dot(c, float3(0.299, 0.587, 0.114)); }
+
+float3 through(float3 c) {
+    float light = luma(c) - luma(ground);
+    float3 colour = c - ground - light;
+    return clamp(face + clarity * (0.5 * light / (1.0 + 2.3 * abs(light)) + 0.6 * colour), 0.0, 1.0);
+}
+
+float within(float2 c) {
+    float2 q = abs(c) - (size * 0.5 - radius);
+    return radius - length(max(q, 0.0)) - min(max(q.x, q.y), 0.0);
+}
+
+float shade(float2 at, float2 c) {
+    float away = clamp(1.0 + within(c - float2(0.0, drop)) / (margin - drop), 0.0, 1.0);
+    // Looked for within the panel's own width: past the edge of the screen all is black.
+    float busy = 0.0;
+    for (int i = -2; i <= 2; i++) {
+        float x = clamp(at.x + float(i) * margin, margin, margin + size.x);
+        busy += abs(luma(page.eval(float2(x, at.y)).rgb) - luma(ground));
+    }
+    return away * away * mix(0.10, 0.20, smoothstep(0.0, 1.0, busy));
 }
 
 half4 main(float2 at) {
-    float2 c = at - size * 0.5;
+    float2 c = at - margin - size * 0.5;
+    float inside = within(c);
+    if (inside <= -0.5) return half4(0.0, 0.0, 0.0, shade(at, c));
+    float x = 1.0 - clamp(inside / depth, 0.0, 1.0);
+    float2 corner = max(abs(c) - (size * 0.5 - radius), 0.0);
     float2 q = abs(c) - (size * 0.5 - radius);
-    float inside = radius - length(max(q, 0.0)) - min(max(q.x, q.y), 0.0);
-    if (inside >= depth) return calm(page.eval(at));
-    float x = 1.0 - max(inside, 0.0) / depth;
-    float2 corner = max(q, 0.0);
-    float2 out_ = dot(corner, corner) > 0.0 ? normalize(corner) : (q.x > q.y ? float2(1.0, 0.0) : float2(0.0, 1.0));
-    float2 pull = -sign(c) * out_ * (1.0 - sqrt(1.0 - x * x)) * bend;
-    half4 seen = calm(page.eval(at + pull));
-    // Clear glass is modelled at the rim: lit where it faces the light, shaded where it turns away.
-    float facing = dot(sign(c) * out_, normalize(float2(-0.6, -0.8)));
-    half3 lit = mix(seen.rgb, half3(1.0), 0.8 * x * x * max(facing, 0.0));
-    lit *= 1.0 - 0.07 * x * x * x * max(-facing, 0.0) - 0.03 * x * x * x;
-    return half4(mix(lit, seen.rgb, dark), seen.a);
+    float2 out_ = sign(c) * (dot(corner, corner) > 0.0 ? normalize(corner) : (q.x > q.y ? float2(1.0, 0.0) : float2(0.0, 1.0)));
+    float3 seen = through(page.eval(at - out_ * (1.0 - sqrt(1.0 - x * x)) * bend).rgb);
+    // Lit where the rim faces the light, a little darker where it turns away.
+    float facing = dot(out_, normalize(float2(-0.6, -0.8)));
+    seen = mix(seen, float3(1.0), 0.06 * x * x * max(facing, 0.0));
+    seen *= 1.0 - 0.07 * x * x * x * max(-facing, 0.0);
+    float cover = clamp(inside + 0.5, 0.0, 1.0);
+    return half4(half3(seen * cover), cover + (1.0 - cover) * shade(at, c));
 }
 """

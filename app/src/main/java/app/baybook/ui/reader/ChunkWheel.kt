@@ -331,14 +331,14 @@ private const val GLIDE_MS = 1200
 private const val EMPHASIS_MS = 600
 
 /**
- * Opaque almost to the edges, so the text runs on under both bars and the glass has
- * something to frost. Fading it out before the bars left them over plain black, where
- * glass cannot look like anything but a grey slab. Only the last sliver dissolves.
+ * The text runs on under both bars, so that the glass has something to show, and dissolves
+ * on the way, so that it does not crowd the words on them. Any earlier and the bars would
+ * lie over an empty page.
  */
 private val EdgeMask = Brush.verticalGradient(
     0.00f to Color.Transparent,
-    0.05f to Color.Black,
-    0.95f to Color.Black,
+    0.10f to Color.Black,
+    0.90f to Color.Black,
     1.00f to Color.Transparent,
 )
 
