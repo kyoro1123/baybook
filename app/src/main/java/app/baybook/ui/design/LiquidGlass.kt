@@ -73,10 +73,10 @@ internal fun Modifier.backdropSource(backdrop: Backdrop?): Modifier =
 
 /** Which glass: how soft the page is behind it, and how much of it comes through. */
 enum class GlassStyle(internal val blur: Dp, internal val clarity: Float) {
-    /** Bars and the player: a few words, with the page showing through. */
+    /** Bars, the player, the translation: the page shows through. */
     Regular(6.dp, 1f),
 
-    /** Sheets, alerts, the translation: much to read, so the page is only light and shade behind it. */
+    /** Sheets and alerts: lists to read, so the page is only light and shade behind them. */
     Thick(24.dp, 0.4f),
 }
 
