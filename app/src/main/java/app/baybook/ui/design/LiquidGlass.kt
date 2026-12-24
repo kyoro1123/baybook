@@ -1,5 +1,8 @@
 package app.baybook.ui.design
 
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateDpAsState
 import android.graphics.RenderEffect
 import android.graphics.RuntimeShader
 import android.graphics.Shader
@@ -77,12 +80,12 @@ enum class GlassStyle(internal val blur: Dp, internal val clarity: Float) {
     Regular(6.dp, 1f),
 
     /**
-     * The translation: it often lies over the very paragraph being read, the darkest text on
+     * The player with a translation in it: it often lies over the very paragraph being read, the darkest text on
      * the page, whose letters must not show between its own. Still glass, not a plain card.
      */
     Soft(14.dp, 0.7f),
 
-    /** Sheets and alerts: lists to read, so the page is only light and shade behind them. */
+    /** Sheets, alerts and the chapter list: lists to read, so the page is only light and shade behind them. */
     Thick(24.dp, 0.4f),
 }
 
@@ -95,7 +98,10 @@ val PanelInset = 12.dp
 fun Modifier.panel(shape: RoundedCornerShape = PanelShape, style: GlassStyle = GlassStyle.Regular): Modifier = composed {
     val backdrop = LocalBackdrop.current
     val glass = if (backdrop != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        Modifier.lens(backdrop, shape, style, Palette.Glass, Palette.Background).clip(shape)
+        // A panel that opens onto more words softens as it grows, not in one frame.
+        val blur by animateDpAsState(style.blur, tween(PANEL_MOTION_MS), label = "blur")
+        val clarity by animateFloatAsState(style.clarity, tween(PANEL_MOTION_MS), label = "clarity")
+        Modifier.lens(backdrop, shape, blur, clarity, Palette.Glass, Palette.Background).clip(shape)
     } else {
         Modifier.clip(shape).background(Palette.Glass)
     }
@@ -111,7 +117,7 @@ private fun rim(edge: Color): Brush = Brush.linearGradient(
 )
 
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
-private fun Modifier.lens(backdrop: Backdrop, shape: RoundedCornerShape, style: GlassStyle, face: Color, ground: Color): Modifier = composed {
+private fun Modifier.lens(backdrop: Backdrop, shape: RoundedCornerShape, blurred: Dp, clarity: Float, face: Color, ground: Color): Modifier = composed {
     var origin by remember { mutableStateOf(Offset.Zero) }
     // Compiled once: a panel changing size comes back through the cache below every frame.
     val shader = remember { RuntimeShader(LENS) }
@@ -126,11 +132,11 @@ private fun Modifier.lens(backdrop: Backdrop, shape: RoundedCornerShape, style: 
                 setFloatUniform("depth", LensDepth.toPx().coerceAtMost(size.minDimension / 2))
                 setFloatUniform("bend", LensBend.toPx())
                 setFloatUniform("drop", ShadeDrop.toPx())
-                setFloatUniform("clarity", style.clarity)
+                setFloatUniform("clarity", clarity)
                 setFloatUniform("face", face.red, face.green, face.blue)
                 setFloatUniform("ground", ground.red, ground.green, ground.blue)
             }
-            val blur = style.blur.toPx()
+            val blur = blurred.toPx()
             val page = obtainGraphicsLayer().apply {
                 renderEffect = RenderEffect.createChainEffect(
                     RenderEffect.createRuntimeShaderEffect(shader, "page"),

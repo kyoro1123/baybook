@@ -1,5 +1,10 @@
 package app.baybook.ui.design
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.layout.layout
@@ -125,6 +130,16 @@ internal fun Modifier.shadeRoom(): Modifier = layout { measurable, constraints -
         placed.place(-edge, -edge)
     }
 }
+
+/**
+ * How a panel makes room inside itself, growing [from] the edge that stays where it is. The
+ * words stand still while the glass opens over them. [drawerExit] is this played backwards.
+ */
+fun drawerEnter(from: Alignment.Vertical): EnterTransition =
+    fadeIn(tween(PANEL_MOTION_MS)) + expandVertically(tween(PANEL_MOTION_MS, easing = LinearOutSlowInEasing), expandFrom = from)
+
+fun drawerExit(from: Alignment.Vertical): ExitTransition =
+    fadeOut(tween(PANEL_EXIT_MS)) + shrinkVertically(tween(PANEL_EXIT_MS, easing = FastOutSlowInEasing), shrinkTowards = from)
 
 @Composable
 private fun panelTravel(top: Boolean): Int =

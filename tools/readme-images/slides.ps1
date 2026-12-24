@@ -7,7 +7,7 @@ Screenshots (1200x2608 here), eight of them, named <lang>_<screen>.png in -Src:
   library      the shelf searched for one book, so a single public-domain cover shows
   playing      the reader while the voice reads (top bar folded to its pill)
   translation  the translation card open
-  voices       the Listen sheet
+  voices       the reading settings sheet
 Take them on the phone in each UI language (Settings > language) with
   adb exec-out screencap -p > en_playing.png
 Only public-domain books may appear (Alice's Adventures in Wonderland was used in

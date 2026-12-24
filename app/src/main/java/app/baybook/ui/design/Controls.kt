@@ -105,13 +105,14 @@ fun GlassTopBar(
     /** Said after [subtitle] and never cut short, however long the subtitle: a position. */
     subtitleEnd: String? = null,
     navigation: @Composable () -> Unit,
-    /** One button at the other end, the size of the back button. */
-    action: @Composable () -> Unit = {},
     onTitleClick: (() -> Unit)? = null,
     /** What tapping the title does, for TalkBack: "Chapters". */
     titleClickLabel: String? = null,
     quiet: Boolean = false,
     onWake: () -> Unit = {},
+    /** Whether the bar has grown downward to hold [drawer]: what tapping the title opens. */
+    open: Boolean = false,
+    drawer: @Composable () -> Unit = {},
 ) {
     val presence by animateFloatAsState(
         targetValue = if (quiet) 0f else 1f,
@@ -132,8 +133,14 @@ fun GlassTopBar(
         val glass = Modifier
             .matchParentSize()
             .padding(horizontal = inset, vertical = PillShrink * (1f - presence))
-        Box(glass.panel())
-        BarContent(title, subtitle, subtitleEnd, navigation, action, onTitleClick, titleClickLabel, presence, quiet) { titleWidth = it }
+        Box(glass.panel(style = if (open) GlassStyle.Thick else GlassStyle.Regular))
+        Column {
+            BarContent(title, subtitle, subtitleEnd, navigation, onTitleClick, titleClickLabel, presence, quiet, open) { titleWidth = it }
+            AnimatedVisibility(open, enter = drawerEnter(Alignment.Top), exit = drawerExit(Alignment.Top)) {
+                // Kept inside the panel's lower corners.
+                Box(Modifier.clip(PanelShape)) { drawer() }
+            }
+        }
         // While the bar is quiet a touch only wakes it: its buttons are not there to press.
         if (quiet) {
             Box(
@@ -269,20 +276,19 @@ private fun BarContent(
     subtitle: String?,
     subtitleEnd: String?,
     navigation: @Composable () -> Unit,
-    action: @Composable () -> Unit,
     onTitleClick: (() -> Unit)?,
     titleClickLabel: String?,
     presence: Float,
     quiet: Boolean,
+    open: Boolean,
     onTitleWidth: (Int) -> Unit,
 ) {
     Box(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 4.dp)) {
         Box(Modifier.align(Alignment.CenterStart).graphicsLayer { alpha = presence }) { navigation() }
-        Box(Modifier.align(Alignment.CenterEnd).graphicsLayer { alpha = presence }) { action() }
         Column(
             modifier = Modifier
                 .align(Alignment.Center)
-                // Clear of the buttons at either end, whether or not there are two.
+                // Clear of the back button, and as much on the other side to stay centred.
                 .padding(horizontal = 46.dp)
                 .then(
                     if (onTitleClick != null) Modifier.pressable(label = titleClickLabel, onClick = onTitleClick)
@@ -329,10 +335,11 @@ private fun BarContent(
                         )
                     }
                     if (onTitleClick != null) {
+                        val turn by animateFloatAsState(if (open) 180f else 0f, tween(PANEL_MOTION_MS), label = "chevron")
                         Icon(
                             Icons.Rounded.KeyboardArrowDown, null,
                             tint = Palette.SecondaryLabel,
-                            modifier = Modifier.padding(start = 2.dp).size(16.dp),
+                            modifier = Modifier.padding(start = 2.dp).size(16.dp).graphicsLayer { rotationZ = turn },
                         )
                     }
                 }

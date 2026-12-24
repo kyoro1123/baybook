@@ -8,7 +8,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
@@ -230,6 +229,8 @@ class ScreenshotTest {
         Reader(TranslationFixture.copy(translation = TranslationState(source = "…", loading = false, failure = R.string.error_model_missing, needsModel = true)))
     }
 
+    private val Chapters400 = List(400) { ChapterRow("c$it", "第${it + 1}章 夜行", it, 40, if (it < 119) 40 else if (it == 119) 12 else 0) }
+
     @Test
     fun chapters() = shoot("chapters") { Chapters("") }
 
@@ -241,16 +242,15 @@ class ScreenshotTest {
 
     @Composable
     private fun Chapters(query: String) {
-        val rows = List(400) { ChapterRow("c$it", "第${it + 1}章 夜行", it, 40, if (it < 119) 40 else if (it == 119) 12 else 0) }
         Box(Modifier.fillMaxSize().background(Palette.Background), contentAlignment = Alignment.BottomCenter) {
             Box(Modifier.padding(8.dp).panel(style = GlassStyle.Thick)) {
-                ChapterList(rows, "c119", onOpen = {}, Modifier.fillMaxHeight(0.78f), initialQuery = query)
+                ChapterList(Chapters400, "c119", onOpen = {}, initialQuery = query)
             }
         }
     }
 
     @Test
-    fun reader_font_size() = shoot("reader_font_size") { Reader(ReaderFixture, sizing = true) }
+    fun reader_chapters() = shoot("reader_chapters") { Reader(ReaderFixture, choosing = true) }
 
     @Test
     fun reader_error() = shoot("reader_error") {
@@ -391,13 +391,13 @@ class ScreenshotTest {
     }
 
     @Composable
-    private fun Reader(state: ReaderUiState, sleepLeft: String? = null, sizing: Boolean = false) {
+    private fun Reader(state: ReaderUiState, sleepLeft: String? = null, choosing: Boolean = false) {
         ReaderContent(
             state = state, fontSize = 17, sleepLeft = sleepLeft,
-            onBack = {}, onChapters = {}, onFontSize = {}, onPlayback = {}, onModels = {},
+            onBack = {}, chapters = Chapters400, onChapters = {}, onChapterOpen = {}, onSettings = {}, onModels = {},
             onPlayPause = {}, onToggleTranslation = {}, onTapChunk = {},
             onTouchDown = {}, onScrolledToChunk = {}, onScrub = {}, onTouchUp = {},
-            onDismissError = {}, initialSizing = sizing,
+            onDismissError = {}, initialChoosing = choosing,
         )
     }
 

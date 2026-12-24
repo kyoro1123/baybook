@@ -1,14 +1,19 @@
 package app.baybook.ui.reader
 
+import app.baybook.ui.design.PanelInset
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -43,14 +48,13 @@ import androidx.compose.ui.unit.dp
 import app.baybook.R
 import app.baybook.domain.book.finding
 import app.baybook.ui.chapterTitle
-import app.baybook.ui.design.GlassSheet
 import app.baybook.ui.design.RowDivider
 import app.baybook.ui.design.SearchField
 import app.baybook.ui.design.pressable
 import app.baybook.ui.theme.Palette
 import kotlin.math.roundToInt
 
-/** One chapter as the sheet shows it: a name and how far into it the reader got. */
+/** One chapter as the list shows it: a name and how far into it the reader got. */
 data class ChapterRow(
     val id: String,
     val title: String,
@@ -68,25 +72,10 @@ data class ChapterRow(
 }
 
 /**
- * Chapters, over the player rather than away from it.
- *
- * Jumping chapters is something readers do *while listening*, and leaving this screen
- * ends the session — so the list comes to the player instead of the player going to
- * the list. Every chapter can be listened to at once: the voice is made as it plays.
+ * The chapters, in the top bar grown to hold them. Going to another is something done while
+ * listening, and leaving the page would end that, so the list comes to the page. Too many to
+ * scroll through can also be searched.
  */
-@Composable
-fun ChapterSheet(
-    chapters: List<ChapterRow>,
-    currentId: String?,
-    onOpen: (String) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    GlassSheet(onDismiss = onDismiss, title = stringResource(R.string.chapters)) {
-        ChapterList(chapters, currentId, onOpen = { onOpen(it); close() }, Modifier.fillMaxHeight(SHEET_HEIGHT))
-    }
-}
-
-/** The sheet's contents. Too many chapters to scroll through can also be searched. */
 @Composable
 fun ChapterList(
     chapters: List<ChapterRow>,
@@ -98,17 +87,18 @@ fun ChapterList(
     val context = LocalContext.current
     var query by rememberSaveable { mutableStateOf(initialQuery) }
     val shown = remember(chapters, query) { chapters.finding(query) { context.chapterTitle(it.title, it.index) } }
-    val listState = rememberLazyListState()
+    // Opening onto chapter one of forty-eight when you are on twelve is not a list.
+    val here = (chapters.indexOfFirst { it.id == currentId } - 2).coerceAtLeast(0)
+    val listState = rememberLazyListState(if (query.isBlank()) here else 0)
 
-    // Opening onto chapter one of forty-eight when you are on twelve is not a list; what was
-    // looked for is read from the top.
-    LaunchedEffect(chapters.isNotEmpty(), query) {
-        val index = if (query.isBlank()) chapters.indexOfFirst { it.id == currentId } else 0
-        listState.scrollToItem((index - 2).coerceAtLeast(0))
-    }
+    // What was looked for is read from the top.
+    LaunchedEffect(chapters.isNotEmpty(), query) { listState.scrollToItem(if (query.isBlank()) here else 0) }
 
-    Column(modifier.fillMaxWidth().imePadding()) {
-        if (chapters.size >= SEARCHABLE) {
+    val searchable = chapters.size >= SEARCHABLE
+    val tallest = roomForList()
+    // A long list keeps its height while a search narrows it: the field must not move.
+    Column(modifier.fillMaxWidth().then(if (searchable) Modifier.height(tallest) else Modifier.heightIn(max = tallest))) {
+        if (searchable) {
             Row(Modifier.padding(start = 20.dp, end = 8.dp, top = 6.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Rounded.Search, null, tint = Palette.SecondaryLabel, modifier = Modifier.size(20.dp))
                 SearchField(query, { query = it }, stringResource(R.string.search_chapters_hint), Modifier.padding(start = 10.dp))
@@ -124,7 +114,7 @@ fun ChapterList(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 48.dp),
             )
         }
-        LazyColumn(state = listState, modifier = Modifier.weight(1f).fillMaxWidth()) {
+        LazyColumn(state = listState, modifier = Modifier.weight(1f, fill = searchable).fillMaxWidth()) {
             itemsIndexed(shown, key = { _, row -> row.id }) { index, row ->
                 if (index > 0) RowDivider(inset = 20.dp)
                 ChapterRowItem(row = row, current = row.id == currentId, onClick = { onOpen(row.id) })
@@ -133,11 +123,23 @@ fun ChapterList(
     }
 }
 
+/** Down to just above the player, or to the keyboard while there is one. */
+@Composable
+private fun roomForList(): Dp {
+    val density = LocalDensity.current
+    val window = LocalWindowInfo.current.containerSize.height
+    val status = WindowInsets.statusBars.getTop(density)
+    val keyboard = WindowInsets.ime.getBottom(density)
+    return with(density) {
+        minOf(window * 0.6f, window - keyboard - status - (BarHeight + PanelInset * 2).toPx()).coerceAtLeast(0f).toDp()
+    }
+}
+
+/** The bar the list hangs from. */
+private val BarHeight = 60.dp
+
 /** From here on scrolling to a chapter takes more than a few flicks. */
 private const val SEARCHABLE = 50
-
-/** Tall enough for a dozen chapters; short enough that the page still shows above it. */
-private const val SHEET_HEIGHT = 0.78f
 
 @Composable
 private fun ChapterRowItem(
