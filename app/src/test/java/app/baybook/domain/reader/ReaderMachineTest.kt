@@ -9,6 +9,7 @@ class ReaderMachineTest {
 
     private val playing = ReaderState(sentence = 10, playing = true)
     private val paused = ReaderState(sentence = 10, playing = false)
+    private val translate = ReaderEvent.Toggle(Drawer.Translation)
 
     // ── Ownership of position ─────────────────────────────────────────────────
 
@@ -217,12 +218,12 @@ class ReaderMachineTest {
 
     @Test
     fun `translating while listening stops the voice, putting it away starts it again`() {
-        val (looking, open) = playing.on(ReaderEvent.ToggleTranslation)
+        val (looking, open) = playing.on(translate)
         assertTrue(looking.translating)
         assertFalse(looking.playing)
         assertEquals(listOf(ReaderCommand.Pause, ReaderCommand.ShowTranslation), open)
 
-        val (back, close) = looking.on(ReaderEvent.ToggleTranslation)
+        val (back, close) = looking.on(translate)
         assertFalse(back.translating)
         assertTrue(back.playing)
         assertEquals(listOf(ReaderCommand.HideTranslation, ReaderCommand.SeekTo(10), ReaderCommand.Play), close)
@@ -230,8 +231,8 @@ class ReaderMachineTest {
 
     @Test
     fun `translating while paused stays paused both ways`() {
-        val looking = paused.on(ReaderEvent.ToggleTranslation).state
-        val (back, close) = looking.on(ReaderEvent.ToggleTranslation)
+        val looking = paused.on(translate).state
+        val (back, close) = looking.on(translate)
         assertFalse(back.playing)
         assertEquals(listOf(ReaderCommand.HideTranslation), close)
     }
@@ -239,7 +240,7 @@ class ReaderMachineTest {
     @Test
     fun `pressing play while a translation shows puts it away`() {
         // The bug: play pressed by hand, the voice read on, the card stayed behind.
-        val looking = playing.on(ReaderEvent.ToggleTranslation).state
+        val looking = playing.on(translate).state
         val (state, commands) = looking.on(ReaderEvent.PlayPause)
         assertTrue(state.playing)
         assertFalse(state.translating)
@@ -248,7 +249,7 @@ class ReaderMachineTest {
 
     @Test
     fun `moving the position in any way puts the translation away`() {
-        val looking = paused.on(ReaderEvent.ToggleTranslation).state
+        val looking = paused.on(translate).state
         listOf(
             ReaderEvent.TouchDown,
             ReaderEvent.Tap(3),
@@ -270,8 +271,8 @@ class ReaderMachineTest {
         assertFalse(lifted.playing)
         assertFalse(ReaderCommand.Play in commands)
 
-        val looking = playing.on(ReaderEvent.ToggleTranslation).state.on(ReaderEvent.SleepReached).state
-        assertFalse(looking.on(ReaderEvent.ToggleTranslation).state.playing)
+        val looking = playing.on(translate).state.on(ReaderEvent.SleepReached).state
+        assertFalse(looking.on(translate).state.playing)
     }
 
     @Test
@@ -299,8 +300,8 @@ class ReaderMachineTest {
     fun `after the timer any stop is the last, and any fresh start is a fresh start`() {
         val last = playing.on(ReaderEvent.SleepReached).state
         assertFalse(last.on(ReaderEvent.TouchDown).state.on(ReaderEvent.TouchUp).state.playing)
-        val looking = last.on(ReaderEvent.ToggleTranslation).state
-        assertFalse(looking.on(ReaderEvent.ToggleTranslation).state.playing)
+        val looking = last.on(translate).state
+        assertFalse(looking.on(translate).state.playing)
 
         for (awake in listOf(ReaderEvent.Tap(3), ReaderEvent.SleepChanged)) {
             assertTrue("$awake", last.on(awake).state.on(ReaderEvent.PlaybackAdvanced(99)).state.playing)
@@ -320,8 +321,47 @@ class ReaderMachineTest {
 
     @Test
     fun `playing over a translation leaves nothing behind to resume`() {
-        val paused = playing.on(ReaderEvent.ToggleTranslation).state.on(ReaderEvent.PlayPause).state.on(ReaderEvent.PlayPause).state
+        val paused = playing.on(translate).state.on(ReaderEvent.PlayPause).state.on(ReaderEvent.PlayPause).state
         assertFalse(paused.listening)
+    }
+
+    // ── One thing open ────────────────────────────────────────────────────────
+
+    @Test
+    fun `another button takes the place of what is open`() {
+        val settings = playing.on(ReaderEvent.Toggle(Drawer.Settings)).state
+        assertTrue("a voice is tried while listening", settings.playing)
+        val chapters = settings.on(ReaderEvent.Toggle(Drawer.Chapters)).state
+        assertEquals(Drawer.Chapters, chapters.open)
+        val (looking, commands) = chapters.on(translate)
+        assertEquals(Drawer.Translation, looking.open)
+        assertEquals(listOf(ReaderCommand.Pause, ReaderCommand.ShowTranslation), commands)
+        val (back, given) = looking.on(ReaderEvent.Toggle(Drawer.Settings))
+        assertEquals(Drawer.Settings, back.open)
+        assertEquals(listOf(ReaderCommand.HideTranslation, ReaderCommand.SeekTo(10), ReaderCommand.Play), given)
+    }
+
+    @Test
+    fun `choosing a voice loads the chapter anew and leaves the settings open`() {
+        val settings = playing.on(ReaderEvent.Toggle(Drawer.Settings)).state
+        assertEquals(Drawer.Settings, settings.on(ReaderEvent.ChapterLoaded(10, autoPlay = true)).state.open)
+    }
+
+    @Test
+    fun `translate pressed while the page still moves opens where it comes to rest`() {
+        val coasting = playing.on(ReaderEvent.TouchDown).state.on(translate).state
+        assertEquals(null, coasting.open)
+        val (rested, commands) = coasting.on(ReaderEvent.Scrolled(30)).state.on(ReaderEvent.TouchUp)
+        assertEquals(Drawer.Translation, rested.open)
+        assertEquals(30, rested.sentence)
+        assertEquals(listOf(ReaderCommand.SeekTo(30), ReaderCommand.SaveProgress(30), ReaderCommand.ShowTranslation), commands)
+        assertTrue(rested.on(ReaderEvent.Close).state.playing)
+        // Play pressed after it is what is wanted now.
+        val (read, spoken) = coasting.on(ReaderEvent.PlayPause).state.on(ReaderEvent.TouchUp)
+        assertTrue(read.playing)
+        assertFalse(ReaderCommand.ShowTranslation in spoken)
+        // Pressed twice, it was not wanted after all.
+        assertTrue(coasting.on(translate).state.on(ReaderEvent.TouchUp).state.playing)
     }
 
     // ── Every state, every event ──────────────────────────────────────────────
@@ -330,14 +370,16 @@ class ReaderMachineTest {
     fun `the rules hold for every event from every state`() {
         val states = buildList {
             for (playing in listOf(false, true)) for (scrubbing in listOf(false, true))
-                for (resume in listOf(false, true)) for (translating in listOf(false, true))
-                for (lastParagraph in listOf(false, true)) {
+                for (resume in listOf(false, true)) for (open in listOf(null) + Drawer.entries)
+                for (lastParagraph in listOf(false, true)) for (asked in listOf(false, true)) {
+                    val translating = open == Drawer.Translation
                     // Only the states the rules themselves allow.
                     if (scrubbing && playing) continue
                     if (translating && (playing || scrubbing)) continue
                     if (resume && !translating && !scrubbing) continue
                     if (lastParagraph && !playing) continue
-                    add(ReaderState(10, playing, scrubbing, resume, translating, lastParagraph))
+                    if (asked && !scrubbing) continue
+                    add(ReaderState(10, playing, scrubbing, resume, open, asked, lastParagraph))
                 }
         }
         val events = listOf(
@@ -345,7 +387,8 @@ class ReaderMachineTest {
             ReaderEvent.PlaybackAdvanced(11, skipped = true), ReaderEvent.SleepChanged,
             ReaderEvent.TouchDown, ReaderEvent.Scrolled(20), ReaderEvent.TouchUp,
             ReaderEvent.Jump(5), ReaderEvent.Tap(5), ReaderEvent.PlayPause,
-            ReaderEvent.ToggleTranslation, ReaderEvent.ChapterEnded,
+            translate, ReaderEvent.Toggle(Drawer.Chapters), ReaderEvent.Toggle(Drawer.Settings), ReaderEvent.Close,
+            ReaderEvent.ChapterEnded,
             ReaderEvent.PlayerToggled(true), ReaderEvent.PlayerToggled(false),
             ReaderEvent.SleepReached, ReaderEvent.ChapterLoaded(0, false), ReaderEvent.ChapterLoaded(0, true),
         )
@@ -365,6 +408,23 @@ class ReaderMachineTest {
             if (ReaderCommand.ShowTranslation in commands) assertTrue("shown but not translating: $case", after.translating)
             if (before.translating && !after.translating) {
                 assertEquals("card left behind: $case", 1, commands.count { it == ReaderCommand.HideTranslation })
+            }
+            assertFalse("asked for with the page at rest: $case", after.asked && !after.scrubbing)
+            // One thing open: its button closes it, any other takes its place.
+            if (event is ReaderEvent.Toggle) {
+                val waits = event.drawer == Drawer.Translation && before.scrubbing
+                assertEquals("its button: $case", event.drawer.takeIf { it != before.open && !waits }, after.open)
+            }
+            val hand = event is ReaderEvent.Close || event is ReaderEvent.Tap || event is ReaderEvent.Jump ||
+                event == ReaderEvent.TouchDown
+            if (hand && !before.scrubbing) assertEquals("left open: $case", null, after.open)
+            // Nothing else touches the chapters or the settings, the voice least of all.
+            if (!hand && event !is ReaderEvent.Toggle && before.open != Drawer.Translation && !before.asked) {
+                assertEquals("closed unasked: $case", before.open, after.open)
+            }
+            // However the translation goes, a voice it stopped comes back, unless a finger or a chapter took over.
+            if (before.translating && before.resume && (event is ReaderEvent.Close || event is ReaderEvent.Toggle)) {
+                assertTrue("voice not given back: $case", after.playing)
             }
             if (!before.translating) assertFalse("hide with nothing shown: $case", ReaderCommand.HideTranslation in commands)
         }
@@ -388,7 +448,7 @@ class ReaderMachineTest {
             ReaderEvent.ChapterEnded,
             ReaderEvent.PlayerToggled(true),
             ReaderEvent.SleepReached,
-            ReaderEvent.ToggleTranslation,
+            translate,
         ).forEach {
             assertEquals("$it must not move the position", 10, paused.on(it).state.sentence)
         }

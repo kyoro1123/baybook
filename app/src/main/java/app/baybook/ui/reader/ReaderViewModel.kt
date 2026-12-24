@@ -1,5 +1,6 @@
 package app.baybook.ui.reader
 
+import app.baybook.domain.reader.Drawer
 import android.content.Context
 import androidx.annotation.StringRes
 import androidx.core.net.toUri
@@ -206,9 +207,9 @@ class ReaderViewModel @Inject constructor(
 
     /**
      * The chapter list, with how far into each one the reader got. Fresh figures each
-     * time the sheet opens: progress moves as the reader listens.
+     * time the list opens: progress moves as the reader listens.
      */
-    fun refreshChapters() {
+    private fun refreshChapters() {
         val chapters = book?.chapters ?: return
         viewModelScope.launch {
             val read = progress.sentencesReadPerChapter(bookId)
@@ -228,8 +229,16 @@ class ReaderViewModel @Inject constructor(
     fun onTouchUp() = send(ReaderEvent.TouchUp)
     fun onPlayPause() = send(ReaderEvent.PlayPause)
 
-    /** The rules for what it does to the voice live in the state machine (rule 2). */
-    fun toggleTranslation() = send(ReaderEvent.ToggleTranslation)
+    /** What opens and what gives way is the state machine's to say (rule 2). */
+    fun toggle(drawer: Drawer) {
+        // A page without words has nothing to translate.
+        if (drawer == Drawer.Translation && _uiState.value.chapter?.grouping?.isEmpty != false) return
+        // How far into each chapter moves as the reader listens.
+        if (drawer == Drawer.Chapters) refreshChapters()
+        send(ReaderEvent.Toggle(drawer))
+    }
+
+    fun close() = send(ReaderEvent.Close)
 
     fun onScrolledToChunk(chunk: Int) {
         val grouping = _uiState.value.chapter?.grouping ?: return
@@ -285,7 +294,10 @@ class ReaderViewModel @Inject constructor(
      * back to where that chapter was left — every chapter keeps its own place, so
      * glancing at an earlier one and coming back loses nothing.
      */
-    fun openChapter(chapterId: String) = loadChapter(chapterId, autoPlay = _uiState.value.reader.listening)
+    fun openChapter(chapterId: String) {
+        close()
+        loadChapter(chapterId, autoPlay = _uiState.value.reader.listening)
+    }
 
     // ── Preferences reachable from the player ─────────────────────────────────
 

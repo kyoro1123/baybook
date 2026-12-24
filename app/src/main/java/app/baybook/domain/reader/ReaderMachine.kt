@@ -8,16 +8,19 @@ package app.baybook.domain.reader
  *  1. One position, two handles. The text and the progress bar both move it. While a
  *     finger is down the voice holds its breath; when it lifts, the voice carries on
  *     from the new place if it was speaking before. A tap on a paragraph reads it.
- *  2. Translation and voice are never on together. The translate button stops the
- *     voice and shows the paragraph's translation; pressed again it puts the card away
- *     and puts things back as they were — speaking again if it was speaking.
- *  3. The moment the voice starts or the position moves, by any control at all, the
- *     translation goes. Enforced once, in [on], after every transition — not by each
- *     control remembering to do it.
+ *  2. One thing open at a time: the chapters, the translation or the settings. Its own
+ *     button opens and closes it, another button puts its own in its place, and back, a
+ *     touch on the page or a hand on the position only closes it. The voice moving on
+ *     by itself closes nothing: a voice is chosen and a chapter looked up while listening.
+ *  3. Translation and voice are never on together. Opened, the translation stops the
+ *     voice; closed, in whatever way, it puts things back as they were — speaking again if
+ *     it was speaking. The moment the voice starts or the position moves, it goes.
  *
- * So "a card for one paragraph while the voice reads the next" cannot be reached, and
- * pressing translate twice always shows the same paragraph: nothing can move while
- * the card is up.
+ * The last is enforced once, in [on], after every transition — not by each control
+ * remembering to do it. So "a card for one paragraph while the voice reads the next" cannot
+ * be reached, and pressing translate twice always shows the same paragraph.
+ *
+ * A press is never lost to a page still coming to rest: play and translate answer when it has.
  *
  * Position has exactly one writer at any instant — the finger while it is down, the
  * player the rest of the time — and ownership changes on a physical event (touch
@@ -27,6 +30,9 @@ package app.baybook.domain.reader
  * Being a plain function, every transition is testable on the JVM, including the ones
  * that are awkward to reach by hand on a device.
  */
+/** What the bars can open to hold: the top one the chapters, the player the other two. */
+enum class Drawer { Chapters, Translation, Settings }
+
 data class ReaderState(
     /**
      * Sentence index, the only notion of position in the system. The screen and the
@@ -41,13 +47,17 @@ data class ReaderState(
      * and so goes on when the finger lifts or the card is put away.
      */
     val resume: Boolean = false,
-    /** A translation of the paragraph at [sentence] is on screen. */
-    val translating: Boolean = false,
+    val open: Drawer? = null,
+    /** Translate was pressed while the page was still moving: it opens when that stops. */
+    val asked: Boolean = false,
     /** The sleep timer has run out: the voice finishes the paragraph it is in, then stops. */
     val lastParagraph: Boolean = false,
 ) {
     /** Reading aloud, or only holding its breath for a finger or a translation. */
     val listening: Boolean get() = playing || resume
+
+    /** A translation of the paragraph at [sentence] is on screen. */
+    val translating: Boolean get() = open == Drawer.Translation
 }
 
 sealed interface ReaderEvent {
@@ -65,7 +75,13 @@ sealed interface ReaderEvent {
     data class Tap(val sentence: Int) : ReaderEvent
 
     data object PlayPause : ReaderEvent
-    data object ToggleTranslation : ReaderEvent
+
+    /** The button of one of the drawers. */
+    data class Toggle(val drawer: Drawer) : ReaderEvent
+
+    /** Back, a touch on the page, a choice made: whatever is open is done with. */
+    data object Close : ReaderEvent
+
     data object ChapterEnded : ReaderEvent
 
     /**
@@ -105,10 +121,11 @@ fun ReaderState.on(event: ReaderEvent): Transition {
     // Rule 3, for every event at once.
     val shows = stepped.translating && !stepped.playing && !stepped.scrubbing && stepped.sentence == sentence
     val next = stepped.copy(
-        translating = shows,
+        open = if (stepped.translating && !shows) null else stepped.open,
         // Each means something only while what it waits for lasts; left over, it would act
         // on some later, unrelated event.
         resume = stepped.resume && (shows || stepped.scrubbing),
+        asked = stepped.asked && stepped.scrubbing,
         lastParagraph = stepped.lastParagraph && stepped.playing,
     )
     val hide = translating && !shows && ReaderCommand.HideTranslation !in commands
@@ -137,13 +154,17 @@ private fun ReaderState.step(event: ReaderEvent): Transition = when (event) {
     // once that has run out, any stop is the last.
     ReaderEvent.TouchDown ->
         if (scrubbing) Transition(this)
-        else Transition(copy(scrubbing = true, playing = false, resume = playing && !lastParagraph), listOf(ReaderCommand.Pause))
+        else Transition(copy(scrubbing = true, open = null, playing = false, resume = playing && !lastParagraph), listOf(ReaderCommand.Pause))
 
     is ReaderEvent.Scrolled ->
         if (scrubbing) Transition(copy(sentence = event.sentence)) else Transition(this)
 
     ReaderEvent.TouchUp ->
         if (!scrubbing) Transition(this)
+        else if (asked) Transition(
+            copy(scrubbing = false, open = Drawer.Translation),
+            listOf(ReaderCommand.SeekTo(sentence), ReaderCommand.SaveProgress(sentence), ReaderCommand.ShowTranslation),
+        )
         else Transition(
             copy(scrubbing = false, playing = resume, resume = false),
             listOf(ReaderCommand.SeekTo(sentence), ReaderCommand.SaveProgress(sentence)) +
@@ -155,7 +176,7 @@ private fun ReaderState.step(event: ReaderEvent): Transition = when (event) {
     is ReaderEvent.Jump ->
         if (scrubbing) Transition(this)
         else Transition(
-            copy(sentence = event.sentence),
+            copy(sentence = event.sentence, open = null),
             listOf(ReaderCommand.SeekTo(event.sentence), ReaderCommand.SaveProgress(event.sentence)),
         )
 
@@ -164,7 +185,7 @@ private fun ReaderState.step(event: ReaderEvent): Transition = when (event) {
     is ReaderEvent.Tap ->
         if (scrubbing) Transition(this)
         else Transition(
-            copy(sentence = event.sentence, playing = true, lastParagraph = false),
+            copy(sentence = event.sentence, open = null, playing = true, lastParagraph = false),
             listOf(
                 ReaderCommand.SeekTo(event.sentence),
                 ReaderCommand.SaveProgress(event.sentence),
@@ -175,7 +196,8 @@ private fun ReaderState.step(event: ReaderEvent): Transition = when (event) {
     ReaderEvent.PlayPause -> when {
         // Under a finger the button answers for the moment it lifts (rule 1): the voice
         // never runs beneath a drag, but the press is not lost either.
-        scrubbing -> Transition(copy(resume = !resume))
+        // Of translate and play both pressed, the last one counts.
+        scrubbing -> Transition(copy(resume = asked || !resume, asked = false))
         playing ->
             Transition(copy(playing = false), listOf(ReaderCommand.Pause))
         // No seek: whatever moved the position has already moved the player, and a pause on
@@ -183,20 +205,18 @@ private fun ReaderState.step(event: ReaderEvent): Transition = when (event) {
         else -> Transition(copy(playing = true), listOf(ReaderCommand.Play))
     }
 
-    // Rule 2. Put away, the card restores what showing it took away; a finger cannot be
-    // reading a translation and scrubbing at once.
-    ReaderEvent.ToggleTranslation -> when {
-        scrubbing -> Transition(this)
-        translating -> Transition(
-            copy(translating = false, playing = resume, resume = false),
-            listOf(ReaderCommand.HideTranslation) +
-                if (resume) listOf(ReaderCommand.SeekTo(sentence), ReaderCommand.Play) else emptyList(),
-        )
-        else -> Transition(
-            copy(translating = true, playing = false, resume = playing && !lastParagraph),
+    is ReaderEvent.Toggle -> when {
+        event.drawer == open -> closed()
+        // Nothing to translate until the page has settled on a paragraph.
+        event.drawer == Drawer.Translation && scrubbing -> Transition(copy(open = null, asked = !asked))
+        event.drawer == Drawer.Translation -> Transition(
+            copy(open = Drawer.Translation, playing = false, resume = playing && !lastParagraph),
             (if (playing) listOf(ReaderCommand.Pause) else emptyList()) + ReaderCommand.ShowTranslation,
         )
+        else -> closed().let { it.copy(state = it.state.copy(open = event.drawer, asked = false)) }
     }
+
+    ReaderEvent.Close -> closed()
 
     // Stopped in the very moment the chapter ran out, it stays where it was stopped: a
     // finger must not find the page changed under it.
@@ -216,8 +236,18 @@ private fun ReaderState.step(event: ReaderEvent): Transition = when (event) {
     ReaderEvent.SleepReached -> Transition(copy(lastParagraph = playing, resume = false))
     ReaderEvent.SleepChanged -> Transition(copy(lastParagraph = false))
 
-    // A fresh chapter is a fresh state; loading is what issues the audio, so there is
+    // A fresh chapter is a fresh state, but for what is open: choosing a voice loads the
+    // chapter anew, and the settings must not vanish for it. Loading is what issues the audio, so there is
     // no Play command to give — `playing` is the instruction the loader reads.
     is ReaderEvent.ChapterLoaded ->
-        Transition(ReaderState(sentence = event.sentence, playing = event.autoPlay))
+        Transition(ReaderState(sentence = event.sentence, playing = event.autoPlay, open = open))
 }
+
+/** Rule 3: the translation gives back the voice it took. The others took nothing. */
+private fun ReaderState.closed(): Transition =
+    if (!translating) Transition(copy(open = null))
+    else Transition(
+        copy(open = null, playing = resume, resume = false),
+        listOf(ReaderCommand.HideTranslation) +
+            if (resume) listOf(ReaderCommand.SeekTo(sentence), ReaderCommand.Play) else emptyList(),
+    )

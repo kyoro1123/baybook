@@ -4,7 +4,7 @@ import app.baybook.ui.reader.SleepOption
 import app.baybook.ui.voice.VoiceUiState
 import app.baybook.ui.voice.VoiceSection
 import app.baybook.ui.reader.ReadingSettings
-import app.baybook.ui.reader.Drawer
+import app.baybook.domain.reader.Drawer
 import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -208,7 +208,7 @@ class ScreenshotTest {
     fun reader_translation_en() = shoot("reader_translation_en") { Reader(TranslationFixture) }
 
     private val TranslationFixture get() = ReaderFixture.copy(
-        reader = ReaderState(sentence = 4, translating = true),
+        reader = ReaderState(sentence = 4, open = Drawer.Translation),
         translation = TranslationState(
             source = "…",
             translated = "It was the best of times, it was the worst of times; it was the age of wisdom, it was the age of foolishness; it was the epoch of belief, it was the epoch of incredulity; it was the season of Light, it was the season of Darkness; it was the spring of hope, it was the winter of despair.",
@@ -409,15 +409,15 @@ class ScreenshotTest {
     @Composable
     private fun Reader(state: ReaderUiState, sleepLeft: String? = null, drawer: Drawer? = null) {
         ReaderContent(
-            state = state, fontSize = 17, sleepLeft = sleepLeft,
-            onBack = {}, chapters = Chapters400, onChapters = {}, onChapterOpen = {},
+            state = if (drawer == null) state else state.copy(reader = state.reader.copy(open = drawer)), fontSize = 17, sleepLeft = sleepLeft,
+            onBack = {}, chapters = Chapters400, onChapterOpen = {},
             settings = {
                 ReadingSettings(17, {}, 1f, {}, SleepOption.OFF, {}) { VoiceSection(VoiceUiState(), {}, {}) }
             },
             onModels = {},
-            onPlayPause = {}, onToggleTranslation = {}, onTapChunk = {},
+            onPlayPause = {}, onToggle = {}, onClose = {}, onTapChunk = {},
             onTouchDown = {}, onScrolledToChunk = {}, onScrub = {}, onTouchUp = {},
-            onDismissError = {}, initialDrawer = drawer,
+            onDismissError = {},
         )
     }
 

@@ -1,5 +1,6 @@
 package app.baybook.ui.reader
 
+import app.baybook.domain.reader.Drawer
 import app.baybook.ui.design.PanelShape
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
@@ -132,7 +133,6 @@ fun ReaderScreen(
         },
         onBack = onBack,
         chapters = chapters,
-        onChapters = viewModel::refreshChapters,
         onChapterOpen = viewModel::openChapter,
         settings = {
             val rate by viewModel.speechRate.collectAsStateWithLifecycle()
@@ -147,7 +147,8 @@ fun ReaderScreen(
         },
         onModels = onModels,
         onPlayPause = viewModel::onPlayPause,
-        onToggleTranslation = viewModel::toggleTranslation,
+        onToggle = viewModel::toggle,
+        onClose = viewModel::close,
         onTouchDown = viewModel::onTouchDown,
         onTapChunk = viewModel::onTapChunk,
         onScrolledToChunk = viewModel::onScrolledToChunk,
@@ -175,14 +176,14 @@ fun ReaderContent(
     sleepLeft: String? = null,
     onBack: () -> Unit,
     chapters: List<ChapterRow> = emptyList(),
-    /** The chapter list is being opened. */
-    onChapters: () -> Unit,
     onChapterOpen: (String) -> Unit,
     /** What the player holds when it is opened for them: [ReadingSettings]. */
     settings: @Composable () -> Unit = {},
     onModels: () -> Unit,
     onPlayPause: () -> Unit,
-    onToggleTranslation: () -> Unit,
+    /** The button of a drawer. */
+    onToggle: (Drawer) -> Unit,
+    onClose: () -> Unit,
     onTouchDown: () -> Unit,
     onTapChunk: (chunk: Int) -> Unit,
     onScrolledToChunk: (Int) -> Unit,
@@ -190,18 +191,16 @@ fun ReaderContent(
     onScrub: (Float) -> Unit,
     onTouchUp: () -> Unit,
     onDismissError: () -> Unit,
-    /** What is open to begin with. */
-    initialDrawer: Drawer? = null,
 ) {
-    var drawer by remember { mutableStateOf(initialDrawer) }
-    BackHandler(drawer != null) { drawer = null }
+    val open = state.reader.open
+    BackHandler(open != null) { onClose() }
     // While the voice is reading and nobody is touching anything, the top bar steps back
     // and leaves the page to the text. Any touch on the page or the bar brings it back;
     // pausing keeps it up, since pausing is when you go looking for something.
     var barAwake by remember { mutableStateOf(true) }
     val playing = state.reader.playing
-    LaunchedEffect(barAwake, playing, drawer) {
-        if (!playing || drawer != null) barAwake = true
+    LaunchedEffect(barAwake, playing, open) {
+        if (!playing || open != null) barAwake = true
         else if (barAwake) {
             delay(BAR_IDLE_MS)
             barAwake = false
@@ -216,39 +215,26 @@ fun ReaderContent(
                 // chapter name is cut short, the position never.
                 subtitle = state.chapter?.let { chapterTitle(it.title, it.index) },
                 subtitleEnd = state.positionLabel,
-                navigation = { BackButton(onBack) },
-                onTitleClick = {
-                    if (drawer != Drawer.Chapters) onChapters()
-                    drawer = Drawer.Chapters.takeIf { drawer != it }
-                },
+                // As the back gesture does: out of what is open first, then out of the book.
+                navigation = { BackButton(if (open != null) onClose else onBack) },
+                onTitleClick = { onToggle(Drawer.Chapters) },
                 titleClickLabel = stringResource(R.string.chapters),
                 quiet = !barAwake,
                 onWake = { barAwake = true },
-                open = drawer == Drawer.Chapters,
-                drawer = {
-                    ChapterList(chapters, state.chapter?.id, onOpen = { drawer = null; onChapterOpen(it) })
-                },
+                open = open == Drawer.Chapters,
+                drawer = { ChapterList(chapters, state.chapter?.id, onOpen = onChapterOpen) },
             )
         },
         bottomBar = {
             PlayerBar(
                 state = state,
-                // One thing open at a time: a drawer sets the translation aside.
-                translation = state.translation.takeIf { drawer == null },
                 prose = proseStyle(state.language.translateTo, translationSize(fontSize)),
                 sleepLeft = sleepLeft,
                 onPlayPause = onPlayPause,
-                onToggleTranslation = {
-                    // Set aside, it is not to be seen: the button brings it back before it puts it away.
-                    val aside = drawer != null && state.reader.translating
-                    drawer = null
-                    if (!aside) onToggleTranslation()
-                },
-                settingsOpen = drawer == Drawer.Settings,
-                onSettings = { drawer = Drawer.Settings.takeIf { drawer != it } },
+                onToggle = onToggle,
                 settings = settings,
                 onModels = onModels,
-                onScrubStart = { barAwake = true; drawer = null; onTouchDown() },
+                onScrubStart = { barAwake = true; onTouchDown() },
                 onScrub = onScrub,
                 onScrubEnd = onTouchUp,
             )
@@ -302,21 +288,18 @@ fun ReaderContent(
         }
         // A touch on the page puts away what is open and does nothing else: a tap that also
         // started reading from there would be a surprise.
-        if (drawer != null) {
+        if (open != null) {
             Box(
-                Modifier.fillMaxSize().pointerInput(Unit) {
+                Modifier.fillMaxSize().pointerInput(onClose) {
                     awaitEachGesture {
                         awaitFirstDown().consume()
-                        drawer = null
+                        onClose()
                     }
                 },
             )
         }
     }
 }
-
-/** What the bars can open to hold: the top one the chapters, the player the settings. */
-enum class Drawer { Chapters, Settings }
 
 // ── Player ────────────────────────────────────────────────────────────────────
 
@@ -335,19 +318,17 @@ enum class Drawer { Chapters, Settings }
 @Composable
 private fun PlayerBar(
     state: ReaderUiState,
-    translation: TranslationState?,
     prose: TextStyle,
     sleepLeft: String?,
     onPlayPause: () -> Unit,
-    onToggleTranslation: () -> Unit,
-    settingsOpen: Boolean,
-    onSettings: () -> Unit,
+    onToggle: (Drawer) -> Unit,
     settings: @Composable () -> Unit,
     onModels: () -> Unit,
     onScrubStart: () -> Unit,
     onScrub: (Float) -> Unit,
     onScrubEnd: () -> Unit,
 ) {
+    val settingsOpen = state.reader.open == Drawer.Settings
     val view = LocalView.current
     // A detent for each paragraph the bar passes, the same click the wheel makes.
     LaunchedEffect(state.chunk) {
@@ -362,7 +343,7 @@ private fun PlayerBar(
     ) {
         val glass = when {
             settingsOpen -> GlassStyle.Thick
-            translation != null -> GlassStyle.Soft
+            state.translation != null -> GlassStyle.Soft
             else -> GlassStyle.Regular
         }
         Column(Modifier.fillMaxWidth().panel(style = glass)) {
@@ -370,9 +351,9 @@ private fun PlayerBar(
             // as tall as the taller of the two and never as tall as both.
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
                 // Cleared the moment it is put away, but there must be something to fade.
-                val shown = rememberLastNonNull(translation)
+                val shown = rememberLastNonNull(state.translation)
                 this@Column.AnimatedVisibility(
-                    visible = translation != null,
+                    visible = state.translation != null,
                     enter = drawerEnter(Alignment.Bottom),
                     exit = drawerExit(Alignment.Bottom),
                 ) { shown?.let { Translation(it, prose, onModels) } }
@@ -408,7 +389,7 @@ private fun PlayerBar(
                 }
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                        TranslateToggle(on = state.reader.translating, onClick = onToggleTranslation)
+                        TranslateToggle(on = state.reader.translating || state.reader.asked, onClick = { onToggle(Drawer.Translation) })
                     }
                     PlayButton(
                         playing = state.reader.playing,
@@ -424,7 +405,7 @@ private fun PlayerBar(
                             icon = Icons.Rounded.Tune,
                             caption = sleepLeft ?: stringResource(R.string.settings),
                             description = listOfNotNull(stringResource(R.string.reading_settings_description), sleepLeft).joinToString(" · "),
-                            onClick = onSettings,
+                            onClick = { onToggle(Drawer.Settings) },
                             on = settingsOpen,
                         )
                     }
