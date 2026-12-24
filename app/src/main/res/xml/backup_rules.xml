@@ -1,8 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- Android 11 and older ignore data_extraction_rules; minSdk is 31, so this is a fallback only. -->
-<full-backup-content>
-    <exclude domain="file" path="speech/" />
-    <exclude domain="file" path="translations/" />
-    <exclude domain="sharedpref" path="downloads.xml" />
-    <exclude domain="sharedpref" path="update.xml" />
-</full-backup-content>

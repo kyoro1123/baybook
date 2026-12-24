@@ -54,6 +54,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -84,96 +85,90 @@ import app.baybook.ui.theme.Palette
 // ── Bars ──────────────────────────────────────────────────────────────────────
 
 /**
- * The top bar: a floating capsule of glass under the status bar — a [panel], the
- * same as the reader's player, so a screen has one kind of floating thing rather than a band
- * at the top and an island at the bottom. Without a title there is nothing for a long
- * capsule to hold, so the back button and the actions each float as a small panel.
+ * The top bar of a screen with a title: a floating capsule of glass under the status bar,
+ * a [panel] like the reader's player, so a screen has one kind of floating thing rather
+ * than a band at the top and an island at the bottom. Without a title see [CornerButtons].
  *
  * [onTitleClick] makes the title a control — in the reader it is the way to the chapter
  * list, since "where am I" and "go somewhere else" are the same question.
  *
- * [quiet] lets the bar step back while the reader is listening. A titled bar draws in
- * to a short pill around the title alone: fading the glass away left the title bare
- * over the scrolling page, two lines of text printed on top of each other. The buttons
+ * [quiet] lets the bar step back while the reader is listening. It draws in to a short
+ * pill around the title alone: fading the glass away left the title bare over the
+ * scrolling page, two lines of text printed on top of each other. The buttons
  * and the subtitle go; the first touch on what is left ([onWake]) brings them back
  * rather than landing on a button nobody could see.
  */
 @Composable
 fun GlassTopBar(
-    title: String = "",
+    title: String,
     subtitle: String? = null,
     /** Said after [subtitle] and never cut short, however long the subtitle: a position. */
     subtitleEnd: String? = null,
-    navigation: (@Composable () -> Unit)? = null,
+    navigation: @Composable () -> Unit,
     onTitleClick: (() -> Unit)? = null,
     /** What tapping the title does, for TalkBack: "Chapters". */
     titleClickLabel: String? = null,
     quiet: Boolean = false,
     onWake: () -> Unit = {},
-    actions: (@Composable RowScope.() -> Unit)? = null,
 ) {
     val presence by animateFloatAsState(
         targetValue = if (quiet) 0f else 1f,
         animationSpec = tween(AMBIENT_MOTION_MS),
         label = "bar",
     )
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .statusBarsPadding()
-            .padding(horizontal = PanelInset)
-            .padding(top = 4.dp, bottom = 4.dp),
-    ) {
-        if (title.isEmpty()) {
-            // No title, nothing for a long capsule to hold: each control floats as its own
-            // small panel — the back button a circle in one corner, actions a capsule in
-            // the other. A full-width bar around one button looked like a strip of
-            // button that mostly did nothing when pressed.
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                if (navigation != null) {
-                    Box(
-                        Modifier
-                            .size(SmallPanel)
-                            .graphicsLayer { alpha = presence }
-                            .panel(CircleShape),
-                        contentAlignment = Alignment.Center,
-                    ) { navigation() }
-                }
-                Spacer(Modifier.weight(1f))
-                if (actions != null) {
-                    Row(
-                        Modifier
-                            .height(SmallPanel)
-                            .graphicsLayer { alpha = presence }
-                            .panel(CircleShape)
-                            .padding(horizontal = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        content = actions,
-                    )
-                }
-            }
-            if (quiet) WakeArea(Modifier.matchParentSize(), onWake)
-        } else {
-            var barWidth by remember { mutableIntStateOf(0) }
-            var titleWidth by remember { mutableIntStateOf(0) }
-            // How far each side of the glass draws in: all the way to the title's own
-            // width plus a margin when quiet, nothing when awake.
-            val inset = with(LocalDensity.current) {
-                val pill = titleWidth + (PillMargin * 2).roundToPx()
-                (((barWidth - pill) / 2).coerceAtLeast(0) * (1f - presence)).toDp()
-            }
-            // At least 56dp, and taller when a large system font needs it: fixed, the
-            // title and the chapter line under it were clipped at the bottom.
-            Box(Modifier.fillMaxWidth().heightIn(min = 56.dp).onSizeChanged { barWidth = it.width }) {
-                val glass = Modifier
-                    .matchParentSize()
-                    .padding(horizontal = inset, vertical = PillShrink * (1f - presence))
-                Box(glass.panel())
-                BarContent(title, subtitle, subtitleEnd, navigation, onTitleClick, titleClickLabel, presence, quiet, { titleWidth = it }, actions)
-                if (quiet) WakeArea(glass, onWake)
-            }
+    var barWidth by remember { mutableIntStateOf(0) }
+    var titleWidth by remember { mutableIntStateOf(0) }
+    // How far each side of the glass draws in: all the way to the title's own
+    // width plus a margin when quiet, nothing when awake.
+    val inset = with(LocalDensity.current) {
+        val pill = titleWidth + (PillMargin * 2).roundToPx()
+        (((barWidth - pill) / 2).coerceAtLeast(0) * (1f - presence)).toDp()
+    }
+    // At least 56dp, and taller when a large system font needs it: fixed, the
+    // title and the chapter line under it were clipped at the bottom.
+    Box(Modifier.barPlace().heightIn(min = 56.dp).onSizeChanged { barWidth = it.width }) {
+        val glass = Modifier
+            .matchParentSize()
+            .padding(horizontal = inset, vertical = PillShrink * (1f - presence))
+        Box(glass.panel())
+        BarContent(title, subtitle, subtitleEnd, navigation, onTitleClick, titleClickLabel, presence, quiet) { titleWidth = it }
+        // While the bar is quiet a touch only wakes it: its buttons are not there to press.
+        if (quiet) {
+            Box(
+                glass.clickable(
+                    interactionSource = null, indication = null,
+                    onClickLabel = stringResource(R.string.show_controls), onClick = onWake,
+                )
+            )
         }
     }
+}
+
+/**
+ * The top of a screen whose title scrolls with the page: the back button a small round
+ * panel in one corner, [actions] a small capsule in the other. A full-width bar around one
+ * button looked like a strip of button that mostly did nothing when pressed.
+ */
+@Composable
+fun CornerButtons(navigation: (@Composable () -> Unit)? = null, actions: (@Composable RowScope.() -> Unit)? = null) {
+    Row(Modifier.barPlace(), verticalAlignment = Alignment.CenterVertically) {
+        if (navigation != null) {
+            Box(Modifier.size(SmallPanel).panel(CircleShape), contentAlignment = Alignment.Center) { navigation() }
+        }
+        Spacer(Modifier.weight(1f))
+        if (actions != null) {
+            Row(
+                Modifier.height(SmallPanel).panel(CircleShape).padding(horizontal = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                content = actions,
+            )
+        }
+    }
+}
+
+/** Where whatever floats at the top of a screen floats. */
+private fun Modifier.barPlace(): Modifier = composed {
+    fillMaxWidth().statusBarsPadding().padding(horizontal = PanelInset, vertical = 4.dp)
 }
 
 /**
@@ -202,10 +197,7 @@ fun GlassSearchBar(
     }
     Row(
         Modifier
-            .fillMaxWidth()
-            .statusBarsPadding()
-            .padding(horizontal = PanelInset)
-            .padding(top = 4.dp, bottom = 4.dp)
+            .barPlace()
             .height(SmallPanel)
             .panel(CircleShape)
             .padding(horizontal = 4.dp),
@@ -246,12 +238,6 @@ fun GlassSearchBar(
     }
 }
 
-/** While the bar is quiet, a touch on it only wakes it: its buttons are not there to press. */
-@Composable
-private fun WakeArea(modifier: Modifier, onWake: () -> Unit) {
-    Box(modifier.clickable(interactionSource = null, indication = null, onClickLabel = stringResource(R.string.show_controls), onClick = onWake))
-}
-
 /** Room either side of the title in the quiet pill. */
 private val PillMargin = 20.dp
 
@@ -266,18 +252,15 @@ private fun BarContent(
     title: String,
     subtitle: String?,
     subtitleEnd: String?,
-    navigation: (@Composable () -> Unit)?,
+    navigation: @Composable () -> Unit,
     onTitleClick: (() -> Unit)?,
     titleClickLabel: String?,
     presence: Float,
     quiet: Boolean,
     onTitleWidth: (Int) -> Unit,
-    actions: (@Composable RowScope.() -> Unit)?,
 ) {
     Box(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 4.dp)) {
-        Box(Modifier.align(Alignment.CenterStart).graphicsLayer { alpha = presence }) {
-            navigation?.invoke()
-        }
+        Box(Modifier.align(Alignment.CenterStart).graphicsLayer { alpha = presence }) { navigation() }
         Column(
             modifier = Modifier
                 .align(Alignment.Center)
@@ -290,17 +273,15 @@ private fun BarContent(
                 .padding(horizontal = 6.dp, vertical = 4.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            if (title.isNotEmpty()) {
-                Text(
-                    title,
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .onSizeChanged { onTitleWidth(it.width) }
-                        .graphicsLayer { alpha = 0.75f + 0.25f * presence },
-                )
-            }
+            Text(
+                title,
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .onSizeChanged { onTitleWidth(it.width) }
+                    .graphicsLayer { alpha = 0.75f + 0.25f * presence },
+            )
             // Folds away rather than only fading, so the title settles into the middle of
             // the shorter pill.
             AnimatedVisibility(
@@ -339,10 +320,6 @@ private fun BarContent(
                 }
             }
         }
-        Row(
-            modifier = Modifier.align(Alignment.CenterEnd).graphicsLayer { alpha = presence },
-            verticalAlignment = Alignment.CenterVertically,
-        ) { actions?.invoke(this) }
     }
 }
 

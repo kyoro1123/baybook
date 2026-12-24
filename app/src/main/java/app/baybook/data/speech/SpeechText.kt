@@ -1,11 +1,11 @@
 package app.baybook.data.speech
 
 import app.baybook.domain.book.Block
+import app.baybook.data.sha1
 import app.baybook.domain.model.Language
 import app.baybook.domain.model.Speaker
 import java.net.URLDecoder
 import java.net.URLEncoder
-import java.security.MessageDigest
 
 /**
  * One chunk to be spoken, and everything needed to speak it.
@@ -24,9 +24,7 @@ data class SpeechRequest(
 ) {
     /** SHA-1 of everything that decides the audio, including the engine version. */
     val key: String by lazy {
-        val digest = MessageDigest.getInstance("SHA-1")
-            .digest("$ENGINE_VERSION|${speaker.id}|${language.code}|${if (opensParagraph) "p" else ""}|$text".toByteArray())
-        digest.joinToString("") { "%02x".format(it) }
+        sha1("$ENGINE_VERSION|${speaker.id}|${language.code}|${if (opensParagraph) "p" else ""}|$text")
     }
 
     /**
@@ -64,18 +62,10 @@ data class SpeechRequest(
     }
 }
 
-/**
- * The text as the voice gets it: the book's own words and punctuation, untouched where
- * the model can make sense of them. Dashes, ellipses, quotation marks and brackets are
- * how a book marks a pause, a trailing-off or a voice changing, and the model was
- * trained on text that has them; deleting them ran "他说——我不去" together as
- * "他说我不去". So the pauses are the model's to judge, and only three things change:
- * a link and our own scene-break mark go (they are not words), a paragraph that ends
- * without punctuation gets a full stop, and layout spaces between Chinese characters go.
- */
 private val URL_RE = Regex("""https?://[\w\-._~:/?#\[\]@!${'$'}&'*+,;=%]+""")
 private val SPACES_RE = Regex("""\s+""")
 private val BARE_BREAK_RE = Regex("""([^\s\p{P}])[ \t]*\n""")
+
 /**
  * A layout space with Chinese on at least one side and Chinese or a dash, ellipsis or
  * curly quote (U+2010–U+206F) on the other: "押花。 ——大概". Between two Latin words, or
@@ -86,6 +76,15 @@ private val CJK_GAP_RE = Regex(
         """|(?<=[\u2010-\u206F])\s+(?=[一-鿿぀-ヿ　-〿＀-￯])"""
 )
 
+/**
+ * The text as the voice gets it: the book's own words and punctuation, untouched where
+ * the model can make sense of them. Dashes, ellipses, quotation marks and brackets are
+ * how a book marks a pause, a trailing-off or a voice changing, and the model was
+ * trained on text that has them; deleting them ran "他说——我不去" together as
+ * "他说我不去". So the pauses are the model's to judge, and only three things change:
+ * a link and our own scene-break mark go (they are not words), a paragraph that ends
+ * without punctuation gets a full stop, and layout spaces between Chinese characters go.
+ */
 fun cleanForTts(text: String): String = text
     .replace(URL_RE, "")
     .replace(Block.SCENE_BREAK, "")

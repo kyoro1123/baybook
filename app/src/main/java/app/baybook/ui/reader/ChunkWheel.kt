@@ -1,6 +1,5 @@
 package app.baybook.ui.reader
 
-import android.os.Build
 import androidx.compose.animation.core.EaseInOutCubic
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -232,11 +231,7 @@ fun ChunkWheel(
 
                     Box(
                         modifier = Modifier
-                            // Sized by its text, not by a third of the screen. A fixed
-                            // box had to be wrong for every paragraph that was not
-                            // exactly that long: the default settings put nine lines in
-                            // room for eight and ellipsised the paragraph being read,
-                            // while a short paragraph floated in two thirds of nothing.
+                            // Sized by its text: any fixed height is wrong for most paragraphs.
                             .fillMaxWidth()
                             .padding(vertical = GAP)
                             .graphicsLayer {
@@ -256,15 +251,12 @@ fun ChunkWheel(
                                         (info.viewportStartOffset + info.viewportEndOffset) / 2f
                                     abs(item.offset + item.size / 2f - middle) / (viewport / 3f)
                                 }
-                                // Eased, not linear. A straight ramp spends its whole
-                                // range in the middle ground, so the centre paragraph
-                                // never looks decisively brighter than the ones either
-                                // side of it. Squaring holds full emphasis around the
-                                // centre and drops it away quickly past that, which is
-                                // what makes one paragraph read as *the* paragraph.
+                                // Squared, not linear: full emphasis holds around the
+                                // centre and drops away quickly past it, which is what
+                                // makes one paragraph read as *the* paragraph.
                                 val fade = (distance * distance).coerceAtMost(1f)
-                                // A trace of scale, not a swell: a paragraph that grows as it nears the middle
-                                // makes the page breathe under the eye. Brightness does the emphasis.
+                                // A trace of scale, not a swell, which makes the page
+                                // breathe under the eye. Brightness does the emphasis.
                                 val scale = 1f - fade * 0.04f
                                 scaleX = scale
                                 scaleY = scale
@@ -279,23 +271,15 @@ fun ChunkWheel(
                         Text(
                             text = chunkText(index),
                             // One size for every paragraph. Setting the centre one
-                            // larger would change how tall it measures, so a paragraph
-                            // would grow and shrink as it passed through the middle and
-                            // shove everything below it about. The emphasis comes from
-                            // the scale in the draw layer, which changes nothing about
-                            // layout.
+                            // larger would change how tall it measures, and shove
+                            // everything below it about as it passed the middle.
                             style = textStyle,
                             color = paragraph,
                             // One alignment for every line in the column. Centring
                             // reads well for a lyric, which is one line long; a
                             // paragraph centred gives the eye a different starting
-                            // point on every return sweep and nothing to aim at. The
-                            // focal paragraph stands out by being larger and brighter,
-                            // which is where that feeling comes from anyway.
+                            // point on every return sweep and nothing to aim at.
                             textAlign = TextAlign.Start,
-                            // No cap. A reader is entitled to the whole paragraph, and
-                            // a different cap either side of the middle would resize the
-                            // paragraph the moment it became the one being read.
                             modifier = Modifier
                                 .padding(horizontal = 32.dp)
                                 // The voice speaks a paragraph at a time, so a tap anywhere in

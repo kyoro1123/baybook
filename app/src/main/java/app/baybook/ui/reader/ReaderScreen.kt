@@ -217,7 +217,7 @@ fun ReaderContent(
         topBar = {
             Column(Modifier.fillMaxWidth()) {
                 GlassTopBar(
-                    title = bookTitle(state.bookTitle),
+                    title = state.bookTitle?.let { bookTitle(it) }.orEmpty(),
                     // "Chapter 3 · 120/480": which chapter, and how far into it. A long
                     // chapter name is cut short, the position never.
                     subtitle = state.chapter?.let { chapterTitle(it.title, it.index) },
@@ -636,9 +636,10 @@ private fun rateLabel(rate: Float): String {
  * the middle of the screen. It comes and goes with the translate button, and goes by
  * itself when the reader moves elsewhere; it is not itself a button.
  *
- * Glass like the top bar and the player, a little softer ([GlassStyle.Soft]). An amber rule down its side, as beside a quotation, says that these words belong
- * to the paragraph below, and answers the lit translate button. As tall as the translation needs, up to most of the screen — a fixed
- * short card cut long paragraphs off mid-sentence.
+ * Glass like the top bar and the player, a little softer ([GlassStyle.Soft]). An amber
+ * rule down its side, as beside a quotation, says that these words belong to the paragraph
+ * below, and answers the lit translate button. As tall as the translation needs, up to
+ * most of the screen, and scrolling past that.
  */
 @Composable
 private fun TranslationCard(state: TranslationState, prose: TextStyle, onModels: () -> Unit) {
@@ -758,9 +759,12 @@ private fun PlaybackSheet(
 
 /** Slower for a foreign language, and the two faster steps a story can still be followed at. */
 private val RATES = listOf(0.75f, 1f, 1.25f, 1.5f)
+
 /** Long enough that a glance at the chapter name is never cut short. */
 private const val BAR_IDLE_MS = 4_000L
+
 /** The amber rule beside a translation, as wide as the bar beside the current chapter. */
 private val RuleWidth = 3.dp
+
 private const val MIN_FONT = 13
 private const val MAX_FONT = 28

@@ -68,12 +68,12 @@ import app.baybook.R
 import app.baybook.domain.book.matching
 import app.baybook.domain.model.Book
 import app.baybook.ui.bookTitle
+import app.baybook.ui.design.CornerButtons
 import app.baybook.ui.design.CoverArt
 import app.baybook.ui.design.FeedbackOverlay
 import app.baybook.ui.design.GlassIconButton
 import app.baybook.ui.design.GlassScaffold
 import app.baybook.ui.design.GlassSearchBar
-import app.baybook.ui.design.GlassTopBar
 import app.baybook.ui.design.LargeTitle
 import app.baybook.ui.design.MOTION_MS
 import app.baybook.ui.design.PillButton
@@ -85,7 +85,7 @@ import app.baybook.ui.theme.Palette
  *
  * A cover is the fastest way to find a book — faster than reading titles down a list —
  * so covers are large and everything else is small. The card itself opens the book; its
- * details (language, voice, deletion) are one tap away behind ⋯ or a long press.
+ * details (language, deletion) are one tap away behind ⋯ or a long press.
  */
 @Composable
 fun LibraryScreen(
@@ -99,8 +99,8 @@ fun LibraryScreen(
     val error by viewModel.error.collectAsStateWithLifecycle()
     val needsVoice by viewModel.needsVoice.collectAsStateWithLifecycle()
     val voiceDownload by viewModel.voiceDownload.collectAsStateWithLifecycle()
-
     val update by viewModel.update.collectAsStateWithLifecycle()
+
     // Every time the shelf comes into view: opening the app, or back from a book.
     LifecycleStartEffect(Unit) {
         viewModel.checkForUpdate()
@@ -186,7 +186,7 @@ fun LibraryContent(
                         onClose = { onQuery(null) },
                     )
                 } else {
-                    GlassTopBar(
+                    CornerButtons(
                         actions = {
                             // Only once there is a shelf to search: on an empty one it is a
                             // button that can find nothing.

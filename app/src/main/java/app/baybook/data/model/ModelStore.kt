@@ -9,6 +9,7 @@ import androidx.core.content.edit
 import androidx.core.net.toUri
 import app.baybook.R
 import app.baybook.data.find
+import app.baybook.data.hex
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -74,18 +75,17 @@ private const val ZONOS3_REVISION = "8843977b1f3340c2bd8d7082692809ad5189e33c"
 /** How a download stands: a model, or a new version of the app. */
 sealed interface DownloadState {
     data object Missing : DownloadState
-    data class Downloading(val fraction: Float) : DownloadState
-    data object Verifying : DownloadState
+    data class Downloading(val fraction: Float) : DownloadState {
+        override val percent: Int get() = (fraction * 100).toInt()
+    }
+    data object Verifying : DownloadState {
+        override val percent: Int get() = 100
+    }
     data object Ready : DownloadState
     data object Failed : DownloadState
 
     /** How far a download under way has come, or null when there is none. */
-    val percent: Int?
-        get() = when (this) {
-            is Downloading -> (fraction * 100).toInt()
-            Verifying -> 100
-            else -> null
-        }
+    val percent: Int? get() = null
 }
 
 /**
@@ -210,8 +210,7 @@ class ModelStore @Inject constructor(
                 digest.update(buffer, 0, n)
             }
         }
-        val hex = digest.digest().joinToString("") { "%02x".format(it) }
-        if (hex != file.sha256) {
+        if (digest.digest().hex() != file.sha256) {
             Log.w(TAG, "${file.fileName}: checksum mismatch")
             part.delete()
             return false

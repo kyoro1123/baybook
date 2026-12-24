@@ -13,7 +13,6 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -21,8 +20,6 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
-import androidx.media3.common.AudioAttributes
-import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -32,7 +29,7 @@ import app.baybook.R
 import app.baybook.data.repository.BookRepository
 import app.baybook.data.speech.SpeechRequest
 import app.baybook.data.speech.SpeechSynthesizer
-import app.baybook.data.speech.speechMediaSourceFactory
+import app.baybook.data.speech.speechPlayer
 import app.baybook.domain.model.Language
 import app.baybook.domain.model.Speaker
 import app.baybook.ui.design.ChosenTick
@@ -104,18 +101,7 @@ class VoicePickerViewModel @Inject constructor(
         if (_state.value.previewing == speaker) return stopPreview()
         val language = _state.value.language
         val request = SpeechRequest(SAMPLE.getValue(language), speaker, language)
-        val p = player ?: ExoPlayer.Builder(context)
-            .setMediaSourceFactory(speechMediaSourceFactory(synthesizer))
-            // One voice at a time, by the system's own rule: taking audio focus pauses
-            // the book if it is being read, exactly as another app's sound would.
-            .setAudioAttributes(
-                AudioAttributes.Builder()
-                    .setUsage(C.USAGE_MEDIA)
-                    .setContentType(C.AUDIO_CONTENT_TYPE_SPEECH)
-                    .build(),
-                /* handleAudioFocus = */ true,
-            )
-            .build()
+        val p = player ?: speechPlayer(context, synthesizer).build()
             .also { created ->
                 created.addListener(object : Player.Listener {
                     override fun onPlaybackStateChanged(state: Int) {

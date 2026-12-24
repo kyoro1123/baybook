@@ -1,14 +1,16 @@
 package app.baybook.data.speech
 
+import android.content.Context
 import android.net.Uri
 import androidx.annotation.OptIn
+import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.BaseDataSource
 import androidx.media3.datasource.DataSpec
-import androidx.media3.exoplayer.source.MediaSource
+import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.extractor.Extractor
 import androidx.media3.extractor.ExtractorInput
@@ -21,16 +23,28 @@ import java.io.IOException
 import java.io.RandomAccessFile
 
 /**
- * How a `speech://` media item becomes sound in ExoPlayer: a data source that asks the
- * synthesizer, and an extractor for the raw PCM it returns. Used by the playback
- * service and by voice previews alike.
+ * A player for the voice, the book's and a voice sample's alike: a `speech://` item becomes
+ * sound through a data source that asks the synthesizer and an extractor for the raw PCM.
+ *
+ * It takes audio focus, so the system keeps to one sound at a time: a phone call or another
+ * app starting to play pauses it, and a voice sample pauses the book.
  */
 @OptIn(UnstableApi::class)
-fun speechMediaSourceFactory(synthesizer: SpeechSynthesizer): MediaSource.Factory =
-    ProgressiveMediaSource.Factory(
-        { SpeechDataSource(synthesizer) },
-        ExtractorsFactory { arrayOf(SpeechExtractor()) },
-    )
+fun speechPlayer(context: Context, synthesizer: SpeechSynthesizer): ExoPlayer.Builder =
+    ExoPlayer.Builder(context)
+        .setMediaSourceFactory(
+            ProgressiveMediaSource.Factory(
+                { SpeechDataSource(synthesizer) },
+                ExtractorsFactory { arrayOf(SpeechExtractor()) },
+            )
+        )
+        .setAudioAttributes(
+            AudioAttributes.Builder()
+                .setUsage(C.USAGE_MEDIA)
+                .setContentType(C.AUDIO_CONTENT_TYPE_SPEECH)
+                .build(),
+            /* handleAudioFocus = */ true,
+        )
 
 /**
  * A chunk's bytes: the cached file when it exists, otherwise the live stream, which

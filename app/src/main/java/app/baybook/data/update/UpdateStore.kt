@@ -78,7 +78,8 @@ class UpdateStore @Inject constructor(
 
     /** Off the shelf until the next release worth announcing. */
     fun dismiss() {
-        prefs.edit { putString(DISMISSED, _state.value?.release?.announced.toString()) }
+        val release = _state.value?.release ?: return
+        prefs.edit { putString(DISMISSED, release.announced.toString()) }
         refresh()
     }
 

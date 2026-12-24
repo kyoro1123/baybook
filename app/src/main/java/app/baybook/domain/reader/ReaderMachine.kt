@@ -19,17 +19,10 @@ package app.baybook.domain.reader
  * pressing translate twice always shows the same paragraph: nothing can move while
  * the card is up.
  *
- * The facts: where the reader is, whether audio is meant to be running, and whether a
- * translation is showing.
  * Position has exactly one writer at any instant — the finger while it is down, the
  * player the rest of the time — and ownership changes on a physical event (touch
  * begins, touch ends) rather than on an inferred mode. That is what keeps the wheel
  * and the player from pushing each other around.
- *
- * There are two places a finger can move the position — the text itself and the
- * progress bar under it — and one rule for both: while the finger is down the voice
- * holds its breath, and when it lifts the voice carries on from wherever the finger
- * left the page, if it was speaking before. Moving is never also a request to stop.
  *
  * Being a plain function, every transition is testable on the JVM, including the ones
  * that are awkward to reach by hand on a device.
@@ -128,8 +121,7 @@ private fun ReaderState.step(event: ReaderEvent): Transition = when (event) {
     // single branch is the whole of "ownership transfers on touch".
     is ReaderEvent.PlaybackAdvanced -> when {
         scrubbing -> Transition(this)
-        // A single-file chapter is polled several times a second; only a real change
-        // is worth a write.
+        // The player answering a seek of ours: already there, nothing to write.
         event.sentence == sentence -> Transition(this)
         // The paragraph the timer let it finish is finished. The next one opens with a
         // moment of silence, so stopping here lets nothing of it out.

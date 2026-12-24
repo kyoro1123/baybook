@@ -37,9 +37,9 @@ import app.baybook.data.update.AppUpdate
 import app.baybook.domain.model.Language
 import app.baybook.domain.model.megabytes
 import app.baybook.ui.design.BackButton
+import app.baybook.ui.design.CornerButtons
 import app.baybook.ui.design.GlassAlert
 import app.baybook.ui.design.GlassScaffold
-import app.baybook.ui.design.GlassTopBar
 import app.baybook.ui.design.LargeTitle
 import app.baybook.ui.design.ListRow
 import app.baybook.ui.design.MOTION_MS
@@ -48,7 +48,6 @@ import app.baybook.ui.design.Section
 import app.baybook.ui.design.SegmentedControl
 import app.baybook.ui.design.TextAction
 import app.baybook.ui.theme.Palette
-import kotlin.math.roundToInt
 
 @Composable
 fun SettingsScreen(
@@ -125,7 +124,7 @@ fun SettingsContent(
     }
 
     GlassScaffold(
-        topBar = { GlassTopBar(navigation = { BackButton(onBack) }) },
+        topBar = { CornerButtons(navigation = { BackButton(onBack) }) },
     ) { padding ->
         LazyColumn(
             contentPadding = PaddingValues(
@@ -166,9 +165,8 @@ fun SettingsContent(
                     footer = if (supported) null else stringResource(R.string.error_engine_unsupported),
                 ) {
                     AppRow(version, update, onDownload = onUpdate, onOpenFolder = onOpenFolder)
-                    RowDivider()
-                    ModelPack.entries.forEachIndexed { index, pack ->
-                        if (index > 0) RowDivider()
+                    ModelPack.entries.forEach { pack ->
+                        RowDivider()
                         ModelRow(
                             pack = pack,
                             state = packs[pack] ?: DownloadState.Missing,
@@ -221,7 +219,7 @@ private fun ModelRow(
     val ready = stringResource(R.string.model_ready)
     val subtitle = when (state) {
         DownloadState.Missing -> "$purpose · $size"
-        is DownloadState.Downloading -> stringResource(R.string.model_downloading, (state.fraction * 100).roundToInt(), size)
+        is DownloadState.Downloading -> stringResource(R.string.model_downloading, state.percent, size)
         DownloadState.Verifying -> stringResource(R.string.model_verifying)
         DownloadState.Ready -> "$ready · $size"
         DownloadState.Failed -> stringResource(R.string.model_failed)
@@ -243,8 +241,7 @@ private fun AppRow(version: String, update: AppUpdate?, onDownload: () -> Unit, 
         subtitle = when {
             update == null -> stringResource(R.string.update_installed, version)
             fetched -> folderLink(update.release.toString())
-            state is DownloadState.Downloading ->
-                stringResource(R.string.model_downloading, (state.fraction * 100).roundToInt(), update.release.toString())
+            state is DownloadState.Downloading -> stringResource(R.string.model_downloading, state.percent, update.release.toString())
             state == DownloadState.Failed -> stringResource(R.string.update_failed)
             else -> stringResource(R.string.update_missing, update.release.toString())
         },

@@ -6,6 +6,7 @@ import android.util.Log
 import app.baybook.data.device.DeviceProfile
 import app.baybook.data.model.ModelFile
 import app.baybook.data.model.ModelStore
+import app.baybook.data.sha1
 import app.baybook.data.speech.InferenceGate
 import app.baybook.domain.error.AppException
 import app.baybook.domain.error.ErrorCode
@@ -23,7 +24,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.security.MessageDigest
 import java.util.concurrent.Executors
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -183,10 +183,7 @@ class Translator @Inject constructor(
         }
     }
 
-    private fun cacheFile(message: String): File {
-        val digest = MessageDigest.getInstance("SHA-1").digest("$MODEL_VERSION|$message".toByteArray())
-        return File(cacheDir, digest.joinToString("") { "%02x".format(it) } + ".txt")
-    }
+    private fun cacheFile(message: String) = File(cacheDir, sha1("$MODEL_VERSION|$message") + ".txt")
 
     private companion object {
         const val TAG = "Translator"

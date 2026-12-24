@@ -81,6 +81,8 @@ class SpeechSynthesizer @Inject constructor(
         if (stream === running) engine.cancel() else queue.remove(stream.request.key)
     }
 
+    private fun isWanted(stream: SpeechStream) = lock.withLock { stream.readers > 0 }
+
     private fun loop() {
         while (true) {
             val next = lock.withLock {
@@ -112,28 +114,20 @@ class SpeechSynthesizer @Inject constructor(
             return
         }
         try {
-            var complete = true
-            for ((i, piece) in speechPieces(request.text).withIndex()) {
-                // A cancel only reaches a piece in the engine; between pieces, look.
-                if (lock.withLock { stream.readers == 0 }) {
-                    complete = false
-                    break
+            val complete = speechPieces(request.text).withIndex().all { (i, piece) ->
+                // Only the chunk's first piece opens with a pause; the rest join on.
+                val lead = when {
+                    i > 0 -> Lead.NONE
+                    request.opensParagraph -> Lead.PARAGRAPH
+                    else -> Lead.SENTENCE
                 }
-                val done = gate.speaking {
-                    // Only the chunk's first piece opens with a pause; the rest join on.
-                    val lead = when {
-                        i > 0 -> Lead.NONE
-                        request.opensParagraph -> Lead.PARAGRAPH
-                        else -> Lead.SENTENCE
-                    }
-                    engine.synthesize(piece, request.speaker, request.language, request.seed, lead) { pcm, n ->
+                // A cancel only reaches a piece already in the engine. One that came while
+                // this waited for a translation shows here, or at the first sound.
+                gate.speaking {
+                    isWanted(stream) && engine.synthesize(piece, request.speaker, request.language, request.seed, lead) { pcm, n ->
                         stream.append(pcm, n)
-                        true
+                        isWanted(stream)
                     }
-                }
-                if (!done) {
-                    complete = false
-                    break
                 }
             }
             if (complete) {

@@ -113,11 +113,13 @@ private fun rim(edge: Color): Brush = Brush.linearGradient(
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
 private fun Modifier.lens(backdrop: Backdrop, shape: RoundedCornerShape, style: GlassStyle, face: Color, ground: Color): Modifier = composed {
     var origin by remember { mutableStateOf(Offset.Zero) }
+    // Compiled once: a panel changing size comes back through the cache below every frame.
+    val shader = remember { RuntimeShader(LENS) }
     onGloballyPositioned { origin = it.positionOnScreen() }
         .drawWithCache {
             // Room around the panel for the shade it throws.
             val margin = ShadeReach.toPx()
-            val shader = RuntimeShader(LENS).apply {
+            shader.apply {
                 setFloatUniform("size", size.width, size.height)
                 setFloatUniform("margin", margin)
                 setFloatUniform("radius", shape.topStart.toPx(size, this@drawWithCache).coerceAtMost(size.minDimension / 2))
@@ -209,8 +211,8 @@ half4 main(float2 at) {
     float inside = within(c);
     if (inside <= -0.5) return half4(0.0, 0.0, 0.0, shade(at, c));
     float x = 1.0 - clamp(inside / depth, 0.0, 1.0);
-    float2 corner = max(abs(c) - (size * 0.5 - radius), 0.0);
     float2 q = abs(c) - (size * 0.5 - radius);
+    float2 corner = max(q, 0.0);
     float2 out_ = sign(c) * (dot(corner, corner) > 0.0 ? normalize(corner) : (q.x > q.y ? float2(1.0, 0.0) : float2(0.0, 1.0)));
     float3 seen = through(page.eval(at - out_ * (1.0 - sqrt(1.0 - x * x)) * bend).rgb);
     // Lit where the rim faces the light, a little darker where it turns away.

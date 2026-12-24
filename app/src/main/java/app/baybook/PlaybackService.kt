@@ -6,20 +6,18 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
-import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.ForwardingPlayer
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultLoadControl
-import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.CommandButton
 import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaNotification
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import app.baybook.data.speech.SpeechSynthesizer
-import app.baybook.data.speech.speechMediaSourceFactory
+import app.baybook.data.speech.speechPlayer
 import com.google.common.collect.ImmutableList
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
@@ -39,24 +37,14 @@ class PlaybackService : MediaSessionService() {
 
     override fun onCreate() {
         super.onCreate()
-        // Speech, under the system's audio focus: a phone call or another app starting
-        // to play pauses the reading, and pulling the headphones out stops it rather
-        // than carrying on out of the speaker.
-        val player = ExoPlayer.Builder(this)
-            .setAudioAttributes(
-                AudioAttributes.Builder()
-                    .setUsage(C.USAGE_MEDIA)
-                    .setContentType(C.AUDIO_CONTENT_TYPE_SPEECH)
-                    .build(),
-                /* handleAudioFocus = */ true,
-            )
+        // Each chunk is a playlist item whose audio is made when the player opens it.
+        // Reading ahead is therefore what drives synthesis ahead.
+        val player = speechPlayer(this, synthesizer)
+            // Headphones pulled out stop it, rather than carrying on out of the speaker.
             .setHandleAudioBecomingNoisy(true)
             // With the screen off the phone may doze whenever no sound is coming out, and
             // between chapters none is until the model has made some.
             .setWakeMode(C.WAKE_MODE_LOCAL)
-            // Each chunk is a playlist item whose audio is made when the player
-            // opens it. Reading ahead is therefore what drives synthesis ahead.
-            .setMediaSourceFactory(speechMediaSourceFactory(synthesizer))
             .setLoadControl(
                 DefaultLoadControl.Builder()
                     // Up to a minute ahead, two or three chunks. Starting needs only a
@@ -66,14 +54,8 @@ class PlaybackService : MediaSessionService() {
                     .build()
             )
             .build()
-        // Come back to the app that is already open, rather than starting a second
-        // copy of it. Without this the notification launched a fresh MainActivity: the
-        // new one began at the shelf while the old one stayed alive underneath, still
-        // holding the reader and still driving the audio. Opening the book from the new
-        // copy then built a second reader with its own controller, which had never been
-        // told anything was playing — hence a play button over audio that would not
-        // stop. Returning through the task switcher was fine precisely because it
-        // resumed the existing task instead of delivering an intent.
+        // Come back to the app that is already open: a second copy of it, over the first
+        // one's reader, would show a play button above audio it cannot stop.
         val activityIntent = PendingIntent.getActivity(
             this, 0,
             Intent(this, MainActivity::class.java)

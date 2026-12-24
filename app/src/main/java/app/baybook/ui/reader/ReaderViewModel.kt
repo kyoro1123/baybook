@@ -51,7 +51,7 @@ import kotlinx.coroutines.launch
 import java.io.File
 import javax.inject.Inject
 
-/** What "读到这里就别念了" can mean: a span of minutes, or the end of what you are on. */
+/** When to stop reading: after a span of minutes, or at the end of the chapter. */
 enum class SleepOption(val minutes: Int?) {
     OFF(null),
     M15(15),
@@ -71,7 +71,8 @@ data class TranslationState(
 )
 
 data class ReaderUiState(
-    val bookTitle: String = "",
+    /** Null until the book is read; empty when it has no name. */
+    val bookTitle: String? = null,
     /** The book's language, which picks the face its text is set in. */
     val language: Language = Language.ZH,
     val chapter: Chapter? = null,
@@ -151,12 +152,11 @@ class ReaderViewModel @Inject constructor(
     init {
         // Live, so that finishing the download in settings and coming back just works.
         models.state
-            .map { DeviceProfile.supportsLocalModels && it[ModelPack.SPEECH] == DownloadState.Ready }
-            .distinctUntilChanged()
-            .onEach { ready -> _uiState.update { it.copy(needsVoice = !ready) } }
-            .launchIn(viewModelScope)
-        models.state
-            .onEach { packs -> _uiState.update { it.copy(voiceDownload = packs[ModelPack.SPEECH]?.percent) } }
+            .map { it[ModelPack.SPEECH] }
+            .onEach { voice ->
+                val ready = DeviceProfile.supportsLocalModels && voice == DownloadState.Ready
+                _uiState.update { it.copy(needsVoice = !ready, voiceDownload = voice?.percent) }
+            }
             .launchIn(viewModelScope)
         viewModelScope.launch {
             val connected = ChapterPlayback.connect(context, ::onPlayback)
@@ -438,7 +438,7 @@ class ReaderViewModel @Inject constructor(
             play = play,
             metadata = MediaMetadata.Builder()
                 .setTitle(context.chapterTitle(chapter.title, chapter.index))
-                .setArtist(context.bookTitle(_uiState.value.bookTitle))
+                .setArtist(context.bookTitle(book?.title.orEmpty()))
                 .setArtworkUri(artwork().toUri())
                 .build(),
         )
@@ -446,7 +446,7 @@ class ReaderViewModel @Inject constructor(
 
     private fun artwork(): File =
         book?.coverImagePath?.let(::File)?.takeIf { it.exists() }
-            ?: generatedCoverFile(context.bookTitle(_uiState.value.bookTitle), File(context.cacheDir, "covers"))
+            ?: generatedCoverFile(context.bookTitle(book?.title.orEmpty()), File(context.cacheDir, "covers"))
 
     // ── Translation ───────────────────────────────────────────────────────────
 

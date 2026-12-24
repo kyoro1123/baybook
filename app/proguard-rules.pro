@@ -6,6 +6,6 @@
 # R8 cannot see. Renamed, every sentence would fail at its first chunk of audio.
 -keep interface app.baybook.data.speech.PcmSink { *; }
 
-# Enum names are persisted: Room stores Language by name, and the model downloads are
-# tracked in preferences under ModelFile names. Renamed, an update would read nothing back.
+# Enum names are persisted: model downloads are tracked in preferences under ModelFile
+# names. Renamed, an update would read nothing back.
 -keepclassmembers enum app.baybook.** { *; }
