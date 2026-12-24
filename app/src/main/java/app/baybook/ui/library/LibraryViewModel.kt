@@ -72,10 +72,12 @@ class LibraryViewModel @Inject constructor(
         viewModelScope.launch { runCatching { bookRepository.refreshLibrary() } }
     }
 
-    /** A release that is out and not installed; the shelf says so until it is. */
+    /** A release that is out and not installed. */
     val update = updates.state
 
     fun checkForUpdate() = updates.check()
+
+    fun dismissUpdate() = updates.dismiss()
 
     fun setLanguage(bookId: String, language: Language) {
         viewModelScope.launch { bookRepository.setLanguage(bookId, language) }

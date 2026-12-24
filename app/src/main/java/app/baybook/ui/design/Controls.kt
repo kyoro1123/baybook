@@ -70,6 +70,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -620,7 +621,8 @@ fun RowDivider(inset: Dp = 16.dp) {
 fun ListRow(
     title: String,
     modifier: Modifier = Modifier,
-    subtitle: String? = null,
+    /** Plain, or an [AnnotatedString] with a word in it styled as a link. */
+    subtitle: CharSequence? = null,
     leading: (@Composable () -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
     value: String? = null,
@@ -645,7 +647,7 @@ fun ListRow(
             )
             if (!subtitle.isNullOrEmpty()) {
                 Text(
-                    subtitle,
+                    subtitle as? AnnotatedString ?: AnnotatedString(subtitle.toString()),
                     style = MaterialTheme.typography.bodySmall,
                     color = Palette.SecondaryLabel,
                     maxLines = 2,

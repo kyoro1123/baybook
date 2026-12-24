@@ -27,8 +27,12 @@ import java.net.URL
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/** A newer release than the one installed; [download] is Ready while its package is in the Download folder. */
-data class AppUpdate(val release: Release, val download: DownloadState)
+/**
+ * The newest release, when it is newer than the one installed. [onShelf] while the library
+ * should say so: not for small fixes, nor once waved away; settings shows every one.
+ * [download] is Ready while its package is in the Download folder.
+ */
+data class AppUpdate(val release: Release, val onShelf: Boolean, val download: DownloadState)
 
 /**
  * Tells an installed app that a new [Release] is out, and fetches it. No server and no
@@ -63,17 +67,24 @@ class UpdateStore @Inject constructor(
             if (System.currentTimeMillis() - prefs.getLong(CHECKED_AT, 0) < DAY_MS) return@launch
             val tag = latestTag() ?: return@launch
             val known = prefs.getString(TAG, null)
+            // A package fetched earlier is of an older release.
+            if (tag != known) discardPackage()
             prefs.edit {
                 putLong(CHECKED_AT, System.currentTimeMillis())
                 putString(TAG, tag)
-                // A package fetched earlier is of the older release.
-                if (tag != known) remove(DOWNLOAD)
             }
         }
     }
 
+    /** Off the shelf until the next release worth announcing. */
+    fun dismiss() {
+        prefs.edit { putString(DISMISSED, _state.value?.release?.announced.toString()) }
+        refresh()
+    }
+
     fun download() {
         val tag = prefs.getString(TAG, null) ?: return
+        discardPackage()
         val request = DownloadManager.Request("$RELEASES/download/$tag/$ASSET".toUri())
             .setTitle("Baybook ${tag.removePrefix("v")}")
             .setMimeType(APK_TYPE)
@@ -86,6 +97,13 @@ class UpdateStore @Inject constructor(
     fun openFolder() {
         val folder = Intent(DownloadManager.ACTION_VIEW_DOWNLOADS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         runCatching { context.startActivity(folder) }.onFailure { Log.w("UpdateStore", "no app shows downloads", it) }
+    }
+
+    /** Takes the package we fetched out of the Download folder, and stops it if still coming. */
+    private fun discardPackage() {
+        if (!prefs.contains(DOWNLOAD)) return
+        downloads.remove(prefs.getLong(DOWNLOAD, 0))
+        prefs.edit { remove(DOWNLOAD) }
     }
 
     /** Follows a download under way; the download manager has no callback for progress. */
@@ -103,9 +121,19 @@ class UpdateStore @Inject constructor(
     private fun refresh() {
         val latest = prefs.getString(TAG, null)?.let(Release::of)
         val installed = Release.of(BuildConfig.VERSION_NAME)
-        _state.value = if (latest == null || installed == null || latest <= installed) null else {
-            AppUpdate(latest, downloadState())
+        if (latest == null || installed == null) return
+        if (latest <= installed) {
+            // Installed: its package has done its work, and opened again it would only fail.
+            discardPackage()
+            _state.value = null
+            return
         }
+        _state.value = AppUpdate(
+            release = latest,
+            onShelf = latest.announced > installed.announced &&
+                prefs.getString(DISMISSED, null) != latest.announced.toString(),
+            download = downloadState(),
+        )
     }
 
     private fun downloadState(): DownloadState {
@@ -156,6 +184,7 @@ class UpdateStore @Inject constructor(
 
         const val TAG = "tag"
         const val CHECKED_AT = "checked_at"
+        const val DISMISSED = "dismissed"
         const val DOWNLOAD = "download"
     }
 }

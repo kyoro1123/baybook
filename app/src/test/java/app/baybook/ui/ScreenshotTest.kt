@@ -291,6 +291,9 @@ class ScreenshotTest {
     fun settings_update_ready_en() = shoot("settings_update_ready_en") { Settings(Language.EN, DownloadState.Ready) }
 
     @Test
+    fun settings_update() = shoot("settings_update") { Settings(Language.ZH, DownloadState.Missing) }
+
+    @Test
     fun settings_update_failed() = shoot("settings_update_failed") { Settings(Language.ZH, DownloadState.Failed) }
 
     @Test
@@ -305,7 +308,7 @@ class ScreenshotTest {
     fun reader_en() = shoot("reader_en") { Reader(ReaderFixture) }
 
     @Composable
-    private fun Settings(language: Language, update: DownloadState = DownloadState.Missing) {
+    private fun Settings(language: Language, update: DownloadState? = null) {
         SettingsContent(
             appLanguage = language,
             onAppLanguage = {},
@@ -316,7 +319,7 @@ class ScreenshotTest {
             supported = true,
             cacheBytes = 312L * 1024 * 1024,
             version = "1.0 (abc1234)",
-            update = AppUpdate(Release(3, 3), update),
+            update = update?.let { AppUpdate(Release(3, 3), onShelf = true, download = it) },
             onBack = {}, onDownload = {}, onClearCache = {},
         )
     }

@@ -134,15 +134,14 @@
     <string name="speech_cache">Speech cache</string>
     <string name="clear_cache_title">Clear the speech cache?</string>
     <string name="clear_cache_message">Audio is made again when you listen. Reading progress stays.</string>
-    <string name="about">About</string>
-    <string name="version">Version</string>
 
-    <!-- A new version -->
+    <!-- The app itself -->
     <string name="update_title">Version %1$s</string>
-    <string name="update_hint">Update in Settings. Books and progress stay.</string>
-    <string name="update_missing">Needs access to GitHub</string>
-    <string name="update_downloading">Downloading %1$d%%</string>
-    <string name="update_ready">Open it in your Download folder and install over this version. Don\'t uninstall first.</string>
+    <string name="update_hint">Get it in Settings. Books and progress stay.</string>
+    <string name="update_dismiss">Ignore this version</string>
+    <string name="update_installed">Installed · %1$s</string>
+    <string name="update_missing">Version %1$s · Needs access to GitHub</string>
+    <string name="update_ready">%1$s is here. Install it from your %2$s folder, over this version.</string>
+    <string name="update_folder">Download</string>
     <string name="update_failed">Download failed. Check that you can reach GitHub.</string>
-    <string name="open_folder">Open folder</string>
 </resources>

@@ -82,7 +82,7 @@
 
 有大版本更新时，书库顶部会提示，在设置里下载，再到手机的「下载」文件夹里点开安装。直接覆盖安装，不要先卸载，书和进度都会保留。
 
-> 小修小补的版本不会提示。想每个版本都收到，把这个仓库的地址添加到 [Obtainium](https://github.com/ImranR98/Obtainium)。
+> 小修小补的版本不会在书库提示，但在设置里能下载。想每个版本都收到，把这个仓库的地址添加到 [Obtainium](https://github.com/ImranR98/Obtainium)。
 
 <details>
 <summary><b>从源码构建</b></summary>

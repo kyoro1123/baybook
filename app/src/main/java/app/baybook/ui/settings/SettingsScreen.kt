@@ -24,6 +24,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -101,7 +104,7 @@ fun SettingsContent(
     supported: Boolean,
     cacheBytes: Long?,
     version: String,
-    /** The release that is out and not installed, if there is one. */
+    /** The newest release, when it is not the one installed. */
     update: AppUpdate? = null,
     onBack: () -> Unit,
     onDownload: (ModelPack) -> Unit,
@@ -162,10 +165,8 @@ fun SettingsContent(
                     header = stringResource(R.string.downloads),
                     footer = if (supported) null else stringResource(R.string.error_engine_unsupported),
                 ) {
-                    if (update != null) {
-                        UpdateRow(update, onDownload = onUpdate, onOpenFolder = onOpenFolder)
-                        RowDivider()
-                    }
+                    AppRow(version, update, onDownload = onUpdate, onOpenFolder = onOpenFolder)
+                    RowDivider()
                     ModelPack.entries.forEachIndexed { index, pack ->
                         if (index > 0) RowDivider()
                         ModelRow(
@@ -191,12 +192,6 @@ fun SettingsContent(
                             )
                         },
                     )
-                }
-            }
-
-            item {
-                Section(header = stringResource(R.string.about)) {
-                    ListRow(title = stringResource(R.string.version), value = version)
                 }
             }
         }
@@ -235,43 +230,62 @@ private fun ModelRow(
 }
 
 /**
- * The new version, first among the downloads. It ends at the package in the Download
- * folder: the reader installs it from there, when they like.
+ * The app itself, first among the downloads and told the same way: the version here, or a
+ * newer one to get. Fetched is not installed, so the tick waits for that. Until then the row
+ * leads to the Download folder: one word looks like the link, the whole row answers.
  */
 @Composable
-private fun UpdateRow(update: AppUpdate, onDownload: () -> Unit, onOpenFolder: () -> Unit) {
+private fun AppRow(version: String, update: AppUpdate?, onDownload: () -> Unit, onOpenFolder: () -> Unit) {
+    val state = update?.download ?: DownloadState.Ready
+    val fetched = update != null && state == DownloadState.Ready
     DownloadRow(
-        title = stringResource(R.string.update_title, update.release.toString()),
-        subtitle = when (val state = update.download) {
-            is DownloadState.Downloading -> stringResource(R.string.update_downloading, (state.fraction * 100).roundToInt())
-            DownloadState.Ready -> stringResource(R.string.update_ready)
-            DownloadState.Failed -> stringResource(R.string.update_failed)
-            else -> stringResource(R.string.update_missing)
+        title = stringResource(R.string.app_name),
+        subtitle = when {
+            update == null -> stringResource(R.string.update_installed, version)
+            fetched -> folderLink(update.release.toString())
+            state is DownloadState.Downloading ->
+                stringResource(R.string.model_downloading, (state.fraction * 100).roundToInt(), update.release.toString())
+            state == DownloadState.Failed -> stringResource(R.string.update_failed)
+            else -> stringResource(R.string.update_missing, update.release.toString())
         },
-        state = update.download,
+        state = state,
         onDownload = onDownload,
-        ready = { TextAction(stringResource(R.string.open_folder), onOpenFolder) },
+        onClick = onOpenFolder.takeIf { fetched },
+        ticked = !fetched,
+    )
+}
+
+@Composable
+private fun folderLink(release: String): AnnotatedString {
+    val folder = stringResource(R.string.update_folder)
+    val text = stringResource(R.string.update_ready, release, folder)
+    // The last one: the sentence may say "downloaded" before it names the folder.
+    val at = text.lastIndexOf(folder)
+    return AnnotatedString(
+        text,
+        listOf(
+            AnnotatedString.Range(
+                SpanStyle(color = Palette.Accent, textDecoration = TextDecoration.Underline), at, at + folder.length,
+            )
+        ),
     )
 }
 
 @Composable
 private fun DownloadRow(
     title: String,
-    subtitle: String,
+    subtitle: CharSequence,
     state: DownloadState,
     enabled: Boolean = true,
     onDownload: () -> Unit,
-    /** What stands at the end of the row once it has arrived. */
-    ready: @Composable () -> Unit = {
-        Icon(
-            Icons.Rounded.Check, stringResource(R.string.model_ready),
-            tint = Palette.SecondaryLabel, modifier = Modifier.size(20.dp),
-        )
-    },
+    onClick: (() -> Unit)? = null,
+    /** Whether having arrived is all there is to it. */
+    ticked: Boolean = true,
 ) {
     ListRow(
         title = title,
         subtitle = subtitle,
+        onClick = onClick,
         trailing = {
             // Button, ring, tick: each gives way to the next by fading, keyed on the kind of
             // state so the ring is not rebuilt on every percent.
@@ -302,7 +316,12 @@ private fun DownloadRow(
                     }
                     DownloadState.Verifying ->
                         CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = Palette.Accent)
-                    DownloadState.Ready -> ready()
+                    DownloadState.Ready -> if (ticked) {
+                        Icon(
+                            Icons.Rounded.Check, stringResource(R.string.model_ready),
+                            tint = Palette.SecondaryLabel, modifier = Modifier.size(20.dp),
+                        )
+                    }
                 }
             }
         },

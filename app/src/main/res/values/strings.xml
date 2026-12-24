@@ -139,15 +139,14 @@
     <string name="speech_cache">朗读缓存</string>
     <string name="clear_cache_title">清除朗读缓存？</string>
     <string name="clear_cache_message">再听时会重新生成，阅读进度不变。</string>
-    <string name="about">关于</string>
-    <string name="version">版本</string>
 
-    <!-- A new version -->
+    <!-- The app itself -->
     <string name="update_title">新版本 %1$s</string>
-    <string name="update_hint">去设置里更新，书和进度都会保留</string>
-    <string name="update_missing">需要能访问 GitHub</string>
-    <string name="update_downloading">下载中 %1$d%%</string>
-    <string name="update_ready">在「下载」文件夹里点开，直接覆盖安装，不要先卸载</string>
+    <string name="update_hint">去设置里下载安装，书和进度都会保留</string>
+    <string name="update_dismiss">忽略这个版本</string>
+    <string name="update_installed">已安装 · %1$s</string>
+    <string name="update_missing">新版本 %1$s · 需要能访问 GitHub</string>
+    <string name="update_ready">%1$s 已下载，去「%2$s」文件夹覆盖安装</string>
+    <string name="update_folder">下载</string>
     <string name="update_failed">下载失败，请确认能访问 GitHub</string>
-    <string name="open_folder">打开文件夹</string>
 </resources>

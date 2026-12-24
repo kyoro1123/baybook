@@ -36,6 +36,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
@@ -132,7 +133,8 @@ fun LibraryScreen(
         error = error,
         needsVoice = needsVoice,
         voiceDownload = voiceDownload,
-        newVersion = update?.release?.toString(),
+        newVersion = update?.takeIf { it.onShelf }?.release?.toString(),
+        onUpdateDismiss = viewModel::dismissUpdate,
         query = query,
         onQuery = { query = it },
         // Importing ends the search: the new book may not match what was typed, and
@@ -156,8 +158,9 @@ fun LibraryContent(
     needsVoice: Boolean = false,
     /** Percent of the voice downloaded, while it is on its way. */
     voiceDownload: Int? = null,
-    /** The release that is out and not installed, if there is one. */
+    /** The release to announce, if there is one. */
     newVersion: String? = null,
+    onUpdateDismiss: () -> Unit = {},
     /** What is typed in the search field; null while the field is closed. */
     query: String? = null,
     onQuery: (String?) -> Unit = {},
@@ -221,6 +224,7 @@ fun LibraryContent(
                 ShelfKind.NoMatch -> NoMatch(shown.query, Modifier.padding(padding))
                 ShelfKind.Empty -> EmptyLibrary(
                     newVersion = newVersion,
+                    onUpdateDismiss = onUpdateDismiss,
                     needsVoice = needsVoice,
                     voiceDownload = voiceDownload,
                     onImport = onImport,
@@ -253,7 +257,7 @@ fun LibraryContent(
                     }
                     if (newVersion != null && query == null) {
                         item(key = "update", span = { GridItemSpan(maxLineSpan) }) {
-                            UpdateRow(newVersion, onSettingsOpen, Modifier.animateItem())
+                            UpdateRow(newVersion, onSettingsOpen, onUpdateDismiss, Modifier.animateItem())
                         }
                     }
                     if (needsVoice && query == null) {
@@ -408,35 +412,48 @@ private fun VoiceSetupRow(downloaded: Int?, onSetup: () -> Unit, modifier: Modif
     )
 }
 
-/** Stays until the new version is installed; everything about it is in settings. */
+/** Where to get the new version, which is settings; the cross means not this one. */
 @Composable
-private fun UpdateRow(version: String, onSetup: () -> Unit, modifier: Modifier = Modifier) {
+private fun UpdateRow(version: String, onSetup: () -> Unit, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
     ShelfNotice(
         title = stringResource(R.string.update_title, version),
         hint = stringResource(R.string.update_hint),
         onClick = onSetup,
         modifier = modifier,
+        onDismiss = onDismiss,
     )
 }
 
-/** Something to do that is not a book, above the covers. */
+/** Something to do that is not a book, above the covers. With [onDismiss] it can be waved away. */
 @Composable
-private fun ShelfNotice(title: String, hint: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    Column(
+private fun ShelfNotice(
+    title: String,
+    hint: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    onDismiss: (() -> Unit)? = null,
+) {
+    Row(
         modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(20.dp))
             .background(Palette.TertiaryFill)
             .pressable(label = title, onClick = onClick)
-            .padding(horizontal = 18.dp, vertical = 14.dp),
+            .padding(start = 18.dp, end = if (onDismiss == null) 18.dp else 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(title, style = MaterialTheme.typography.bodyLarge, color = Palette.Accent)
-        Text(
-            hint,
-            style = MaterialTheme.typography.bodySmall,
-            color = Palette.SecondaryLabel,
-            modifier = Modifier.padding(top = 2.dp),
-        )
+        Column(Modifier.weight(1f).padding(vertical = 14.dp)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge, color = Palette.Accent)
+            Text(
+                hint,
+                style = MaterialTheme.typography.bodySmall,
+                color = Palette.SecondaryLabel,
+                modifier = Modifier.padding(top = 2.dp),
+            )
+        }
+        if (onDismiss != null) {
+            GlassIconButton(Icons.Rounded.Close, stringResource(R.string.update_dismiss), onDismiss)
+        }
     }
 }
 
@@ -456,6 +473,7 @@ private fun NoMatch(query: String, modifier: Modifier = Modifier) {
 @Composable
 private fun EmptyLibrary(
     newVersion: String?,
+    onUpdateDismiss: () -> Unit,
     needsVoice: Boolean,
     voiceDownload: Int?,
     onImport: () -> Unit,
@@ -464,7 +482,9 @@ private fun EmptyLibrary(
 ) {
     Column(modifier.fillMaxSize()) {
         LargeTitle(stringResource(R.string.library))
-        if (newVersion != null) UpdateRow(newVersion, onSetup, Modifier.padding(horizontal = 20.dp).padding(bottom = 12.dp))
+        if (newVersion != null) {
+            UpdateRow(newVersion, onSetup, onUpdateDismiss, Modifier.padding(horizontal = 20.dp).padding(bottom = 12.dp))
+        }
         if (needsVoice) VoiceSetupRow(voiceDownload, onSetup, Modifier.padding(horizontal = 20.dp))
         Column(
             Modifier.fillMaxWidth().weight(1f).padding(horizontal = 40.dp),
