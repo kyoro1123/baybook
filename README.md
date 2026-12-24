@@ -80,7 +80,7 @@ On a phone that can't keep up, Baybook tells you up front instead of crashing, a
 2. Open the app and tap **Download the voice model**. Pick a source from the list; each one shows its speed (in mainland China that is usually ModelScope). It works over mobile data too, so Wi-Fi is kinder to your plan. You can start reading while it downloads.
 3. Tap **＋** to import an EPUB, MOBI, AZW3 or TXT file, then press play.
 
-When a major version comes out, a note at the top of your library lets you download it. Install it over the old one without uninstalling first, and your books and progress stay.
+When a major version comes out, a note at the top of your library takes you to Settings to download it; then open it from your phone's Download folder. Install it over the old one without uninstalling first, and your books and progress stay.
 
 > Small fixes are not announced. To get every version, add this repo to [Obtainium](https://github.com/ImranR98/Obtainium).
 

@@ -18,7 +18,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -30,7 +29,8 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.baybook.R
 import app.baybook.data.model.ModelPack
-import app.baybook.data.model.PackState
+import app.baybook.data.model.DownloadState
+import app.baybook.data.update.AppUpdate
 import app.baybook.domain.model.Language
 import app.baybook.domain.model.megabytes
 import app.baybook.ui.design.BackButton
@@ -57,16 +57,6 @@ fun SettingsScreen(
     val appearance by viewModel.appearance.collectAsStateWithLifecycle()
     val update by viewModel.updates.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    var updating by rememberSaveable { mutableStateOf(false) }
-    update?.takeIf { updating }?.let {
-        UpdateSheet(
-            update = it,
-            onDownload = viewModel.updates::download,
-            onInstall = viewModel.updates::install,
-            onOpenFolder = viewModel.updates::openFolder,
-            onDismiss = { updating = false },
-        )
-    }
     var choosing by remember { mutableStateOf<ModelPack?>(null) }
     choosing?.let { pack ->
         SourceSheet(
@@ -89,11 +79,12 @@ fun SettingsScreen(
         supported = viewModel.supported,
         cacheBytes = cacheBytes,
         version = viewModel.version,
-        newVersion = update?.release?.toString(),
+        update = update,
         onBack = onBack,
         onDownload = { choosing = it },
         onClearCache = viewModel::clearCache,
-        onUpdate = { updating = true },
+        onUpdate = viewModel.updates::download,
+        onOpenFolder = viewModel.updates::openFolder,
     )
 }
 
@@ -105,17 +96,18 @@ fun SettingsContent(
     onAppLanguage: (Language) -> Unit,
     appearance: Appearance,
     onAppearance: (Appearance) -> Unit,
-    packs: Map<ModelPack, PackState>,
+    packs: Map<ModelPack, DownloadState>,
     packBytes: Map<ModelPack, Long>,
     supported: Boolean,
     cacheBytes: Long?,
     version: String,
     /** The release that is out and not installed, if there is one. */
-    newVersion: String? = null,
+    update: AppUpdate? = null,
     onBack: () -> Unit,
     onDownload: (ModelPack) -> Unit,
     onClearCache: () -> Unit,
     onUpdate: () -> Unit = {},
+    onOpenFolder: () -> Unit = {},
 ) {
     var confirmClear by remember { mutableStateOf(false) }
 
@@ -167,14 +159,18 @@ fun SettingsContent(
 
             item {
                 Section(
-                    header = stringResource(R.string.models),
+                    header = stringResource(R.string.downloads),
                     footer = if (supported) null else stringResource(R.string.error_engine_unsupported),
                 ) {
+                    if (update != null) {
+                        UpdateRow(update, onDownload = onUpdate, onOpenFolder = onOpenFolder)
+                        RowDivider()
+                    }
                     ModelPack.entries.forEachIndexed { index, pack ->
                         if (index > 0) RowDivider()
                         ModelRow(
                             pack = pack,
-                            state = packs[pack] ?: PackState.Missing,
+                            state = packs[pack] ?: DownloadState.Missing,
                             bytes = packBytes[pack] ?: 0,
                             enabled = supported,
                             onDownload = { onDownload(pack) },
@@ -201,13 +197,6 @@ fun SettingsContent(
             item {
                 Section(header = stringResource(R.string.about)) {
                     ListRow(title = stringResource(R.string.version), value = version)
-                    if (newVersion != null) {
-                        RowDivider()
-                        ListRow(
-                            title = stringResource(R.string.update_title, newVersion),
-                            trailing = { TextAction(stringResource(R.string.update), onUpdate) },
-                        )
-                    }
                 }
             }
         }
@@ -222,7 +211,7 @@ fun SettingsContent(
 @Composable
 private fun ModelRow(
     pack: ModelPack,
-    state: PackState,
+    state: DownloadState,
     bytes: Long,
     enabled: Boolean,
     onDownload: () -> Unit,
@@ -236,14 +225,52 @@ private fun ModelRow(
     val size = "${bytes.megabytes} MB"
     val ready = stringResource(R.string.model_ready)
     val subtitle = when (state) {
-        PackState.Missing -> "$purpose · $size"
-        is PackState.Downloading -> stringResource(R.string.model_downloading, (state.fraction * 100).roundToInt(), size)
-        PackState.Verifying -> stringResource(R.string.model_verifying)
-        PackState.Ready -> "$ready · $size"
-        PackState.Failed -> stringResource(R.string.model_failed)
+        DownloadState.Missing -> "$purpose · $size"
+        is DownloadState.Downloading -> stringResource(R.string.model_downloading, (state.fraction * 100).roundToInt(), size)
+        DownloadState.Verifying -> stringResource(R.string.model_verifying)
+        DownloadState.Ready -> "$ready · $size"
+        DownloadState.Failed -> stringResource(R.string.model_failed)
     }
+    DownloadRow(stringResource(pack.label), subtitle, state, enabled, onDownload)
+}
+
+/**
+ * The new version, first among the downloads. It ends at the package in the Download
+ * folder: the reader installs it from there, when they like.
+ */
+@Composable
+private fun UpdateRow(update: AppUpdate, onDownload: () -> Unit, onOpenFolder: () -> Unit) {
+    DownloadRow(
+        title = stringResource(R.string.update_title, update.release.toString()),
+        subtitle = when (val state = update.download) {
+            is DownloadState.Downloading -> stringResource(R.string.update_downloading, (state.fraction * 100).roundToInt())
+            DownloadState.Ready -> stringResource(R.string.update_ready)
+            DownloadState.Failed -> stringResource(R.string.update_failed)
+            else -> stringResource(R.string.update_missing)
+        },
+        state = update.download,
+        onDownload = onDownload,
+        ready = { TextAction(stringResource(R.string.open_folder), onOpenFolder) },
+    )
+}
+
+@Composable
+private fun DownloadRow(
+    title: String,
+    subtitle: String,
+    state: DownloadState,
+    enabled: Boolean = true,
+    onDownload: () -> Unit,
+    /** What stands at the end of the row once it has arrived. */
+    ready: @Composable () -> Unit = {
+        Icon(
+            Icons.Rounded.Check, stringResource(R.string.model_ready),
+            tint = Palette.SecondaryLabel, modifier = Modifier.size(20.dp),
+        )
+    },
+) {
     ListRow(
-        title = stringResource(pack.label),
+        title = title,
         subtitle = subtitle,
         trailing = {
             // Button, ring, tick: each gives way to the next by fading, keyed on the kind of
@@ -256,14 +283,14 @@ private fun ModelRow(
                 label = "pack",
             ) { shown ->
                 when (shown) {
-                    PackState.Missing, PackState.Failed -> TextAction(
-                        stringResource(if (shown == PackState.Failed) R.string.retry else R.string.download),
+                    DownloadState.Missing, DownloadState.Failed -> TextAction(
+                        stringResource(if (shown == DownloadState.Failed) R.string.retry else R.string.download),
                         onDownload,
                         enabled = enabled,
                     )
                     // The ring fills with the download: the system reports how far it is,
                     // so a spinner that says only "busy" was throwing that away.
-                    is PackState.Downloading -> {
+                    is DownloadState.Downloading -> {
                         val fraction by animateFloatAsState(shown.fraction, tween(MOTION_MS * 2), label = "download")
                         CircularProgressIndicator(
                             progress = { fraction },
@@ -273,10 +300,9 @@ private fun ModelRow(
                             trackColor = Palette.SecondaryFill,
                         )
                     }
-                    PackState.Verifying ->
+                    DownloadState.Verifying ->
                         CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = Palette.Accent)
-                    PackState.Ready ->
-                        Icon(Icons.Rounded.Check, ready, tint = Palette.SecondaryLabel, modifier = Modifier.size(20.dp))
+                    DownloadState.Ready -> ready()
                 }
             }
         },

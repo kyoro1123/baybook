@@ -6,7 +6,7 @@ import androidx.lifecycle.viewModelScope
 import app.baybook.data.device.DeviceProfile
 import app.baybook.data.model.ModelPack
 import app.baybook.data.model.ModelStore
-import app.baybook.data.model.PackState
+import app.baybook.data.model.DownloadState
 import app.baybook.data.repository.BookRepository
 import app.baybook.data.repository.ProgressStore
 import app.baybook.data.update.UpdateStore
@@ -31,7 +31,7 @@ class LibraryViewModel @Inject constructor(
     private val bookRepository: BookRepository,
     progressStore: ProgressStore,
     models: ModelStore,
-    val updates: UpdateStore,
+    private val updates: UpdateStore,
 ) : ViewModel() {
 
     /**
@@ -39,7 +39,7 @@ class LibraryViewModel @Inject constructor(
      * first screen of a fresh install, and nothing can be heard until this is done.
      */
     val needsVoice: StateFlow<Boolean> = models.state
-        .map { DeviceProfile.supportsLocalModels && it[ModelPack.SPEECH] != PackState.Ready }
+        .map { DeviceProfile.supportsLocalModels && it[ModelPack.SPEECH] != DownloadState.Ready }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
     /** Percent of the voice that has arrived, while it is on its way. */
@@ -67,11 +67,15 @@ class LibraryViewModel @Inject constructor(
     val error = _error.asStateFlow()
 
     init {
-        updates.check()
         // Books on disk without a row come back, and books cleaned by an older pipeline
         // are cleaned again, before the shelf is trusted.
         viewModelScope.launch { runCatching { bookRepository.refreshLibrary() } }
     }
+
+    /** A release that is out and not installed; the shelf says so until it is. */
+    val update = updates.state
+
+    fun checkForUpdate() = updates.check()
 
     fun setLanguage(bookId: String, language: Language) {
         viewModelScope.launch { bookRepository.setLanguage(bookId, language) }

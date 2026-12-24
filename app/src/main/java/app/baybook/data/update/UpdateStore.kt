@@ -9,6 +9,7 @@ import androidx.core.content.edit
 import androidx.core.net.toUri
 import app.baybook.BuildConfig
 import app.baybook.data.find
+import app.baybook.data.model.DownloadState
 import app.baybook.domain.model.Release
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
@@ -26,15 +27,8 @@ import java.net.URL
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/** A newer release than the one installed. [dismissed] keeps it off the shelf; settings still shows it. */
-data class AppUpdate(val release: Release, val dismissed: Boolean, val download: UpdateDownload)
-
-sealed interface UpdateDownload {
-    data object None : UpdateDownload
-    data class Running(val fraction: Float) : UpdateDownload
-    data object Ready : UpdateDownload
-    data object Failed : UpdateDownload
-}
+/** A newer release than the one installed; [download] is Ready while its package is in the Download folder. */
+data class AppUpdate(val release: Release, val download: DownloadState)
 
 /**
  * Tells an installed app that a new [Release] is out, and fetches it. No server and no
@@ -42,8 +36,9 @@ sealed interface UpdateDownload {
  * the reader, and stays quiet when it cannot be reached.
  *
  * The package goes to the phone's own Download folder, by the system's download manager,
- * so a reader who will not let Baybook install apps can open it from there. The system
- * checks its signature either way, and installing over the old version keeps everything.
+ * and that is where this ends: the reader opens it there when it suits them. Nothing
+ * offers to install by itself, which could come up in the middle of a book. Installing
+ * over the old version keeps everything.
  */
 @Singleton
 class UpdateStore @Inject constructor(
@@ -57,7 +52,11 @@ class UpdateStore @Inject constructor(
     private val _state = MutableStateFlow<AppUpdate?>(null)
     val state: StateFlow<AppUpdate?> = _state.asStateFlow()
 
-    /** Shows what is already known, then asks GitHub if the last answer is a day old. */
+    /**
+     * Shows what is already known, then asks GitHub if the last answer is a day old. A new
+     * answer is only written down, and shown the next time round: a notice turning up under
+     * the reader's finger would push the books they are looking at down the page.
+     */
     fun check() {
         scope.launch {
             track()
@@ -70,14 +69,7 @@ class UpdateStore @Inject constructor(
                 // A package fetched earlier is of the older release.
                 if (tag != known) remove(DOWNLOAD)
             }
-            refresh()
         }
-    }
-
-    /** Off the shelf until the next release. */
-    fun dismiss() {
-        prefs.edit { putString(DISMISSED, _state.value?.release.toString()) }
-        refresh()
     }
 
     fun download() {
@@ -86,22 +78,14 @@ class UpdateStore @Inject constructor(
             .setTitle("Baybook ${tag.removePrefix("v")}")
             .setMimeType(APK_TYPE)
             .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "Baybook-${tag.removePrefix("v")}.apk")
-            .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+            .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE)
         prefs.edit { putLong(DOWNLOAD, downloads.enqueue(request)) }
         track()
     }
 
-    /** Hands the package to the system's installer, which asks for the permission itself. */
-    fun install() {
-        val uri = downloads.getUriForDownloadedFile(prefs.getLong(DOWNLOAD, 0)) ?: return refresh()
-        open(Intent(Intent.ACTION_VIEW).setDataAndType(uri, APK_TYPE).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
-    }
-
-    fun openFolder() = open(Intent(DownloadManager.ACTION_VIEW_DOWNLOADS))
-
-    private fun open(intent: Intent) {
-        runCatching { context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-            .onFailure { Log.w("UpdateStore", "nothing opens ${intent.action}", it) }
+    fun openFolder() {
+        val folder = Intent(DownloadManager.ACTION_VIEW_DOWNLOADS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        runCatching { context.startActivity(folder) }.onFailure { Log.w("UpdateStore", "no app shows downloads", it) }
     }
 
     /** Follows a download under way; the download manager has no callback for progress. */
@@ -109,7 +93,7 @@ class UpdateStore @Inject constructor(
         refresh()
         if (tracker?.isActive == true) return
         tracker = scope.launch {
-            while (_state.value?.download is UpdateDownload.Running) {
+            while (_state.value?.download is DownloadState.Downloading) {
                 delay(1_000)
                 refresh()
             }
@@ -120,22 +104,22 @@ class UpdateStore @Inject constructor(
         val latest = prefs.getString(TAG, null)?.let(Release::of)
         val installed = Release.of(BuildConfig.VERSION_NAME)
         _state.value = if (latest == null || installed == null || latest <= installed) null else {
-            AppUpdate(latest, prefs.getString(DISMISSED, null) == latest.toString(), downloadState())
+            AppUpdate(latest, downloadState())
         }
     }
 
-    private fun downloadState(): UpdateDownload {
-        if (!prefs.contains(DOWNLOAD)) return UpdateDownload.None
+    private fun downloadState(): DownloadState {
+        if (!prefs.contains(DOWNLOAD)) return DownloadState.Missing
         val id = prefs.getLong(DOWNLOAD, 0)
-        val download = downloads.find(id) ?: return UpdateDownload.None
+        val download = downloads.find(id) ?: return DownloadState.Missing
         return when (download.status) {
-            DownloadManager.STATUS_FAILED -> UpdateDownload.Failed
+            DownloadManager.STATUS_FAILED -> DownloadState.Failed
             // The folder is the reader's: the package may have been deleted from it since.
             DownloadManager.STATUS_SUCCESSFUL ->
-                if (runCatching { downloads.openDownloadedFile(id).close() }.isSuccess) UpdateDownload.Ready
-                else UpdateDownload.None
+                if (runCatching { downloads.openDownloadedFile(id).close() }.isSuccess) DownloadState.Ready
+                else DownloadState.Missing
             // The size is -1 until the server has said it.
-            else -> UpdateDownload.Running(
+            else -> DownloadState.Downloading(
                 if (download.total > 0) (download.bytes.toFloat() / download.total).coerceIn(0f, 1f) else 0f
             )
         }
@@ -172,7 +156,6 @@ class UpdateStore @Inject constructor(
 
         const val TAG = "tag"
         const val CHECKED_AT = "checked_at"
-        const val DISMISSED = "dismissed"
         const val DOWNLOAD = "download"
     }
 }

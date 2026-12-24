@@ -11,7 +11,7 @@ import app.baybook.R
 import app.baybook.data.device.DeviceProfile
 import app.baybook.data.model.ModelPack
 import app.baybook.data.model.ModelStore
-import app.baybook.data.model.PackState
+import app.baybook.data.model.DownloadState
 import app.baybook.data.repository.BookRepository
 import app.baybook.data.repository.ProgressStore
 import app.baybook.data.repository.SettingsStore
@@ -151,7 +151,7 @@ class ReaderViewModel @Inject constructor(
     init {
         // Live, so that finishing the download in settings and coming back just works.
         models.state
-            .map { DeviceProfile.supportsLocalModels && it[ModelPack.SPEECH] == PackState.Ready }
+            .map { DeviceProfile.supportsLocalModels && it[ModelPack.SPEECH] == DownloadState.Ready }
             .distinctUntilChanged()
             .onEach { ready -> _uiState.update { it.copy(needsVoice = !ready) } }
             .launchIn(viewModelScope)

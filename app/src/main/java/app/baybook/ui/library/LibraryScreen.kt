@@ -36,7 +36,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
@@ -62,6 +61,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.baybook.R
 import app.baybook.domain.book.matching
@@ -77,7 +77,6 @@ import app.baybook.ui.design.LargeTitle
 import app.baybook.ui.design.MOTION_MS
 import app.baybook.ui.design.PillButton
 import app.baybook.ui.design.pressable
-import app.baybook.ui.settings.UpdateSheet
 import app.baybook.ui.theme.Palette
 
 /**
@@ -100,16 +99,11 @@ fun LibraryScreen(
     val needsVoice by viewModel.needsVoice.collectAsStateWithLifecycle()
     val voiceDownload by viewModel.voiceDownload.collectAsStateWithLifecycle()
 
-    val update by viewModel.updates.state.collectAsStateWithLifecycle()
-    var updating by rememberSaveable { mutableStateOf(false) }
-    update?.takeIf { updating }?.let {
-        UpdateSheet(
-            update = it,
-            onDownload = viewModel.updates::download,
-            onInstall = viewModel.updates::install,
-            onOpenFolder = viewModel.updates::openFolder,
-            onDismiss = { updating = false },
-        )
+    val update by viewModel.update.collectAsStateWithLifecycle()
+    // Every time the shelf comes into view: opening the app, or back from a book.
+    LifecycleStartEffect(Unit) {
+        viewModel.checkForUpdate()
+        onStopOrDispose {}
     }
 
     val launcher = rememberLauncherForActivityResult(OpenDocument()) { uri ->
@@ -138,9 +132,7 @@ fun LibraryScreen(
         error = error,
         needsVoice = needsVoice,
         voiceDownload = voiceDownload,
-        newVersion = update?.takeIf { !it.dismissed }?.release?.toString(),
-        onUpdate = { updating = true },
-        onUpdateDismiss = viewModel.updates::dismiss,
+        newVersion = update?.release?.toString(),
         query = query,
         onQuery = { query = it },
         // Importing ends the search: the new book may not match what was typed, and
@@ -164,10 +156,8 @@ fun LibraryContent(
     needsVoice: Boolean = false,
     /** Percent of the voice downloaded, while it is on its way. */
     voiceDownload: Int? = null,
-    /** The release that is out and not installed, until the reader waves it away. */
+    /** The release that is out and not installed, if there is one. */
     newVersion: String? = null,
-    onUpdate: () -> Unit = {},
-    onUpdateDismiss: () -> Unit = {},
     /** What is typed in the search field; null while the field is closed. */
     query: String? = null,
     onQuery: (String?) -> Unit = {},
@@ -230,6 +220,7 @@ fun LibraryContent(
                 ShelfKind.Loading -> Box(Modifier.fillMaxSize())
                 ShelfKind.NoMatch -> NoMatch(shown.query, Modifier.padding(padding))
                 ShelfKind.Empty -> EmptyLibrary(
+                    newVersion = newVersion,
                     needsVoice = needsVoice,
                     voiceDownload = voiceDownload,
                     onImport = onImport,
@@ -262,13 +253,7 @@ fun LibraryContent(
                     }
                     if (newVersion != null && query == null) {
                         item(key = "update", span = { GridItemSpan(maxLineSpan) }) {
-                            ShelfNotice(
-                                title = stringResource(R.string.update_title, newVersion),
-                                hint = stringResource(R.string.update_hint),
-                                onClick = onUpdate,
-                                onDismiss = onUpdateDismiss,
-                                modifier = Modifier.animateItem(),
-                            )
+                            UpdateRow(newVersion, onSettingsOpen, Modifier.animateItem())
                         }
                     }
                     if (needsVoice && query == null) {
@@ -423,36 +408,35 @@ private fun VoiceSetupRow(downloaded: Int?, onSetup: () -> Unit, modifier: Modif
     )
 }
 
-/** Something to do that is not a book, above the covers. With [onDismiss] it can be waved away. */
+/** Stays until the new version is installed; everything about it is in settings. */
 @Composable
-private fun ShelfNotice(
-    title: String,
-    hint: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    onDismiss: (() -> Unit)? = null,
-) {
-    Row(
+private fun UpdateRow(version: String, onSetup: () -> Unit, modifier: Modifier = Modifier) {
+    ShelfNotice(
+        title = stringResource(R.string.update_title, version),
+        hint = stringResource(R.string.update_hint),
+        onClick = onSetup,
+        modifier = modifier,
+    )
+}
+
+/** Something to do that is not a book, above the covers. */
+@Composable
+private fun ShelfNotice(title: String, hint: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Column(
         modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(20.dp))
             .background(Palette.TertiaryFill)
             .pressable(label = title, onClick = onClick)
-            .padding(start = 18.dp, end = if (onDismiss == null) 18.dp else 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .padding(horizontal = 18.dp, vertical = 14.dp),
     ) {
-        Column(Modifier.weight(1f).padding(vertical = 14.dp)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge, color = Palette.Accent)
-            Text(
-                hint,
-                style = MaterialTheme.typography.bodySmall,
-                color = Palette.SecondaryLabel,
-                modifier = Modifier.padding(top = 2.dp),
-            )
-        }
-        if (onDismiss != null) {
-            GlassIconButton(Icons.Rounded.Close, stringResource(R.string.update_dismiss), onDismiss)
-        }
+        Text(title, style = MaterialTheme.typography.bodyLarge, color = Palette.Accent)
+        Text(
+            hint,
+            style = MaterialTheme.typography.bodySmall,
+            color = Palette.SecondaryLabel,
+            modifier = Modifier.padding(top = 2.dp),
+        )
     }
 }
 
@@ -471,6 +455,7 @@ private fun NoMatch(query: String, modifier: Modifier = Modifier) {
 
 @Composable
 private fun EmptyLibrary(
+    newVersion: String?,
     needsVoice: Boolean,
     voiceDownload: Int?,
     onImport: () -> Unit,
@@ -479,6 +464,7 @@ private fun EmptyLibrary(
 ) {
     Column(modifier.fillMaxSize()) {
         LargeTitle(stringResource(R.string.library))
+        if (newVersion != null) UpdateRow(newVersion, onSetup, Modifier.padding(horizontal = 20.dp).padding(bottom = 12.dp))
         if (needsVoice) VoiceSetupRow(voiceDownload, onSetup, Modifier.padding(horizontal = 20.dp))
         Column(
             Modifier.fillMaxWidth().weight(1f).padding(horizontal = 40.dp),

@@ -71,12 +71,13 @@ enum class ModelFile(
 private const val ZONOS3_REPO = "Zyphra/ZONOS3-Mini"
 private const val ZONOS3_REVISION = "8843977b1f3340c2bd8d7082692809ad5189e33c"
 
-sealed interface PackState {
-    data object Missing : PackState
-    data class Downloading(val fraction: Float) : PackState
-    data object Verifying : PackState
-    data object Ready : PackState
-    data object Failed : PackState
+/** How a download stands: a model, or a new version of the app. */
+sealed interface DownloadState {
+    data object Missing : DownloadState
+    data class Downloading(val fraction: Float) : DownloadState
+    data object Verifying : DownloadState
+    data object Ready : DownloadState
+    data object Failed : DownloadState
 
     /** How far a download under way has come, or null when there is none. */
     val percent: Int?
@@ -121,7 +122,7 @@ class ModelStore @Inject constructor(
     private val failures: MutableSet<ModelPack> = ConcurrentHashMap.newKeySet()
 
     private val _state = MutableStateFlow(ModelPack.entries.associateWith { packState(it) })
-    val state: StateFlow<Map<ModelPack, PackState>> = _state.asStateFlow()
+    val state: StateFlow<Map<ModelPack, DownloadState>> = _state.asStateFlow()
 
     init {
         // A download started before the app was last closed is still running in the system.
@@ -182,7 +183,7 @@ class ModelStore @Inject constructor(
         val download = downloads.find(id)
         val arrived = when (download?.status) {
             DownloadManager.STATUS_SUCCESSFUL -> {
-                _state.value += file.pack to PackState.Verifying
+                _state.value += file.pack to DownloadState.Verifying
                 download.file != null && finish(file, download.file)
             }
             null, DownloadManager.STATUS_FAILED -> false
@@ -228,17 +229,17 @@ class ModelStore @Inject constructor(
             ?.forEach { it.delete() }
     }
 
-    private fun packState(pack: ModelPack): PackState {
+    private fun packState(pack: ModelPack): DownloadState {
         val files = files(pack)
-        if (files.all { path(it) != null }) return PackState.Ready
+        if (files.all { path(it) != null }) return DownloadState.Ready
         if (files.none { inFlight.contains(it.name) }) {
-            return if (pack in failures) PackState.Failed else PackState.Missing
+            return if (pack in failures) DownloadState.Failed else DownloadState.Missing
         }
         // Progress in bytes across the pack, counting finished files as whole.
         val done = files.sumOf { file ->
             if (path(file) != null) file.bytes else downloads.find(inFlight.getLong(file.name, 0))?.bytes ?: 0
         }
-        return PackState.Downloading((done.toFloat() / bytes(pack)).coerceIn(0f, 1f))
+        return DownloadState.Downloading((done.toFloat() / bytes(pack)).coerceIn(0f, 1f))
     }
 
     private companion object {

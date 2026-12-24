@@ -25,13 +25,14 @@ import androidx.compose.ui.unit.dp
 import app.baybook.R
 import app.baybook.data.model.ModelPack
 import app.baybook.data.model.ModelSource
-import app.baybook.data.model.PackState
-import app.baybook.data.update.UpdateDownload
+import app.baybook.data.model.DownloadState
+import app.baybook.data.update.AppUpdate
 import app.baybook.domain.error.ErrorCode
 import app.baybook.domain.model.Book
 import app.baybook.domain.model.Chapter
 import app.baybook.domain.model.ChapterInfo
 import app.baybook.domain.model.Language
+import app.baybook.domain.model.Release
 import app.baybook.domain.reader.ReaderState
 import app.baybook.domain.text.ChapterText
 import app.baybook.ui.design.BackButton
@@ -56,7 +57,6 @@ import app.baybook.ui.reader.TranslationState
 import app.baybook.ui.settings.Appearance
 import app.baybook.ui.settings.SettingsContent
 import app.baybook.ui.settings.SourceList
-import app.baybook.ui.settings.UpdateDetails
 import app.baybook.ui.theme.BaybookTheme
 import app.baybook.ui.theme.Palette
 import kotlinx.coroutines.awaitCancellation
@@ -282,25 +282,16 @@ class ScreenshotTest {
         )
     }
 
-    /** Every state of the update sheet, one above the other. */
+    /** The new version at each stage, in the row it shares with the models. */
     @Test
-    fun update() = shoot("update") { Updates() }
+    fun settings_update_ready() = shoot("settings_update_ready") { Settings(Language.ZH, DownloadState.Ready) }
 
     @Test
     @Config(qualifiers = "+en")
-    fun update_en() = shoot("update_en") { Updates() }
+    fun settings_update_ready_en() = shoot("settings_update_ready_en") { Settings(Language.EN, DownloadState.Ready) }
 
-    @Composable
-    private fun Updates() {
-        Column(
-            Modifier.fillMaxSize().background(Palette.Background).padding(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            listOf(UpdateDownload.Ready, UpdateDownload.Failed, UpdateDownload.Running(0.42f)).forEach {
-                Box(Modifier.panel(style = GlassStyle.Thick)) { UpdateDetails(it, {}, {}, {}) }
-            }
-        }
-    }
+    @Test
+    fun settings_update_failed() = shoot("settings_update_failed") { Settings(Language.ZH, DownloadState.Failed) }
 
     @Test
     fun settings() = shoot("settings") { Settings(Language.ZH) }
@@ -314,18 +305,18 @@ class ScreenshotTest {
     fun reader_en() = shoot("reader_en") { Reader(ReaderFixture) }
 
     @Composable
-    private fun Settings(language: Language) {
+    private fun Settings(language: Language, update: DownloadState = DownloadState.Missing) {
         SettingsContent(
             appLanguage = language,
             onAppLanguage = {},
             appearance = Appearance.SYSTEM,
             onAppearance = {},
-            packs = mapOf(ModelPack.SPEECH to PackState.Missing, ModelPack.TRANSLATION to PackState.Downloading(0.42f)),
+            packs = mapOf(ModelPack.SPEECH to DownloadState.Missing, ModelPack.TRANSLATION to DownloadState.Downloading(0.42f)),
             packBytes = mapOf(ModelPack.SPEECH to 1_115_476_064L, ModelPack.TRANSLATION to 1_348_432_160L),
             supported = true,
             cacheBytes = 312L * 1024 * 1024,
             version = "1.0 (abc1234)",
-            newVersion = "3.3",
+            update = AppUpdate(Release(3, 3), update),
             onBack = {}, onDownload = {}, onClearCache = {},
         )
     }
