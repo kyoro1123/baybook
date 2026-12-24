@@ -80,6 +80,7 @@ import app.baybook.ui.design.BackButton
 import app.baybook.ui.design.FeedbackOverlay
 import app.baybook.ui.design.GlassScaffold
 import app.baybook.ui.design.GlassSheet
+import app.baybook.ui.design.GlassStyle
 import app.baybook.ui.design.GlassTopBar
 import app.baybook.ui.design.ListRow
 import app.baybook.ui.design.MOTION_MS
@@ -635,7 +636,7 @@ private fun rateLabel(rate: Float): String {
  * the middle of the screen. It comes and goes with the translate button, and goes by
  * itself when the reader moves elsewhere; it is not itself a button.
  *
- * The same clear glass as the top bar and the player. An amber rule down its side, as beside a quotation, says that these words belong
+ * Glass like the top bar and the player, a little softer ([GlassStyle.Soft]). An amber rule down its side, as beside a quotation, says that these words belong
  * to the paragraph below, and answers the lit translate button. As tall as the translation needs, up to most of the screen — a fixed
  * short card cut long paragraphs off mid-sentence.
  */
@@ -649,7 +650,7 @@ private fun TranslationCard(state: TranslationState, prose: TextStyle, onModels:
             .padding(horizontal = PanelInset)
             .padding(bottom = 4.dp)
             .fillMaxWidth()
-            .panel()
+            .panel(style = GlassStyle.Soft)
             .padding(start = 18.dp, end = 20.dp, top = 16.dp, bottom = 16.dp)
             .drawBehind {
                 drawRoundRect(rule, size = Size(RuleWidth.toPx(), size.height), cornerRadius = CornerRadius(RuleWidth.toPx() / 2))
