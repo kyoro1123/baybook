@@ -1,7 +1,9 @@
 package app.baybook.ui.design
 
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.offset
 import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -75,7 +77,7 @@ private const val PRESS_FADE_MS = 180
 /**
  * How long things take, easing out, no springs. Within the 100-500 ms that NN/g gives for
  * interface motion, shorter for small things and longer for things that travel. What
- * changes in place takes the same time both ways; what floats in leaves by [panelExit].
+ * changes in place takes the same time both ways; what floats in leaves quicker, see [FloatingPanel].
  *
  * MOTION_MS: what changes in place — a fade, a glyph swapping, a tick, a colour.
  */
@@ -94,21 +96,34 @@ private const val PANEL_EXIT_MS = 250
 private val PanelTravel = 24.dp
 
 /**
- * How a floating panel arrives: whole, from the edge it belongs to, slowing as it lands.
- * [fromTop] for one hanging under the top bar. [panelExit] is this played backwards.
+ * A panel that comes and goes: whole, from the edge it belongs to, slowing as it lands, and
+ * back the same way. [fromTop] for one hanging under the top bar.
  */
 @Composable
-fun panelEnter(fromTop: Boolean): EnterTransition {
+fun FloatingPanel(visible: Boolean, fromTop: Boolean, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     val travel = panelTravel(fromTop)
-    return fadeIn(tween(PANEL_MOTION_MS, easing = LinearOutSlowInEasing)) +
-        slideInVertically(tween(PANEL_MOTION_MS, easing = LinearOutSlowInEasing)) { travel }
+    AnimatedVisibility(
+        visible = visible,
+        modifier = modifier.shadeRoom(),
+        enter = fadeIn(tween(PANEL_MOTION_MS, easing = LinearOutSlowInEasing)) +
+            slideInVertically(tween(PANEL_MOTION_MS, easing = LinearOutSlowInEasing)) { travel },
+        exit = fadeOut(tween(PANEL_EXIT_MS, easing = FastOutLinearInEasing)) +
+            slideOutVertically(tween(PANEL_EXIT_MS, easing = FastOutLinearInEasing)) { travel },
+    ) { Box(Modifier.padding(ShadeReach)) { content() } }
 }
 
-@Composable
-fun panelExit(toTop: Boolean): ExitTransition {
-    val travel = panelTravel(toTop)
-    return fadeOut(tween(PANEL_EXIT_MS, easing = FastOutLinearInEasing)) +
-        slideOutVertically(tween(PANEL_EXIT_MS, easing = FastOutLinearInEasing)) { travel }
+/**
+ * Around anything that fades glass in or out, with [ShadeReach] of padding inside it. What
+ * is half transparent is drawn into a rectangle its own size first, which cut the panel's
+ * shade square until the fade was over. This makes the rectangle larger and nothing else:
+ * everything stays where it was.
+ */
+internal fun Modifier.shadeRoom(): Modifier = layout { measurable, constraints ->
+    val edge = ShadeReach.roundToPx()
+    val placed = measurable.measure(constraints.offset(2 * edge, 2 * edge))
+    layout((placed.width - 2 * edge).coerceAtLeast(0), (placed.height - 2 * edge).coerceAtLeast(0)) {
+        placed.place(-edge, -edge)
+    }
 }
 
 @Composable

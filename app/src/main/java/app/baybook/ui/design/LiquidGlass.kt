@@ -152,7 +152,8 @@ private fun Modifier.lens(backdrop: Backdrop, shape: RoundedCornerShape, style: 
 private val LensDepth = 22.dp
 private val LensBend = 40.dp
 
-private val ShadeReach = 16.dp
+/** How far a panel's shade falls outside it; see [shadeRoom]. */
+internal val ShadeReach = 16.dp
 private val ShadeDrop = 3.dp
 
 /**

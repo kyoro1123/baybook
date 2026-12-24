@@ -87,8 +87,7 @@ import app.baybook.ui.design.GlassStyle
 import app.baybook.ui.design.GlassTopBar
 import app.baybook.ui.design.MOTION_MS
 import app.baybook.ui.design.PANEL_MOTION_MS
-import app.baybook.ui.design.panelEnter
-import app.baybook.ui.design.panelExit
+import app.baybook.ui.design.FloatingPanel
 import app.baybook.ui.design.PanelInset
 import app.baybook.ui.design.Section
 import app.baybook.ui.design.SegmentedControl
@@ -232,11 +231,10 @@ fun ReaderContent(
                 )
                 // Out from under the button that asked for it, with the page lit behind it: the
                 // text changes size as it is pressed, which is the only way to judge one.
-                AnimatedVisibility(
+                FloatingPanel(
                     visible = sizing,
+                    fromTop = true,
                     modifier = Modifier.align(Alignment.End).zIndex(-1f),
-                    enter = panelEnter(fromTop = true),
-                    exit = panelExit(toTop = true),
                 ) { FontSizePanel(fontSize, onFontSize) }
             }
         },
@@ -246,12 +244,11 @@ fun ReaderContent(
                 // The card is cleared the moment it is put away, but the fade-out still
                 // needs something to fade: keep drawing the last translation until it is gone.
                 val shown = rememberLastNonNull(state.translation)
-                AnimatedVisibility(
+                FloatingPanel(
                     visible = state.translation != null,
+                    fromTop = false,
                     // Behind the player it comes out from.
                     modifier = Modifier.zIndex(-1f),
-                    enter = panelEnter(fromTop = false),
-                    exit = panelExit(toTop = false),
                 ) {
                     shown?.let { TranslationCard(it, proseStyle(state.language.translateTo, translationSize(fontSize)), onModels) }
                 }

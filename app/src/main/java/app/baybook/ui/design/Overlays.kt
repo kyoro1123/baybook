@@ -1,6 +1,5 @@
 package app.baybook.ui.design
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -221,10 +220,9 @@ fun BoxScope.FeedbackOverlay(
         }
     }
 
-    AnimatedVisibility(
+    FloatingPanel(
         visible = message != null,
-        enter = panelEnter(fromTop = false),
-        exit = panelExit(toTop = false),
+        fromTop = false,
         modifier = Modifier
             .align(Alignment.BottomCenter)
             .then(if (bottomBar > 0.dp) Modifier.padding(bottom = bottomBar) else Modifier.navigationBarsPadding())

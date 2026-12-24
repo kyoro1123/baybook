@@ -82,7 +82,9 @@ import app.baybook.ui.design.GlassSearchBar
 import app.baybook.ui.design.LargeTitle
 import app.baybook.ui.design.MOTION_MS
 import app.baybook.ui.design.PillButton
+import app.baybook.ui.design.ShadeReach
 import app.baybook.ui.design.StarRow
+import app.baybook.ui.design.shadeRoom
 import app.baybook.ui.design.pressable
 import app.baybook.ui.theme.Palette
 
@@ -189,28 +191,31 @@ fun LibraryContent(
             // The bar and the search field fade into each other rather than swapping.
             AnimatedContent(
                 targetState = query != null,
+                modifier = Modifier.shadeRoom(),
                 transitionSpec = { fadeIn(tween(MOTION_MS)) togetherWith fadeOut(tween(MOTION_MS)) },
                 label = "search",
             ) { searching ->
-                if (searching) {
-                    GlassSearchBar(
-                        query = query.orEmpty(),
-                        onQuery = onQuery,
-                        placeholder = stringResource(R.string.search_books_hint),
-                        onClose = { onQuery(null) },
-                    )
-                } else {
-                    CornerButtons(
-                        actions = {
-                            // Only once there is a shelf to search: on an empty one it is a
-                            // button that can find nothing.
-                            if (!books.isNullOrEmpty()) {
-                                GlassIconButton(Icons.Rounded.Search, stringResource(R.string.search_books), { onQuery("") })
-                            }
-                            ImportButton(importing, onClick = onImport)
-                            GlassIconButton(Icons.Rounded.Settings, stringResource(R.string.settings), onSettingsOpen)
-                        },
-                    )
+                Box(Modifier.padding(ShadeReach)) {
+                    if (searching) {
+                        GlassSearchBar(
+                            query = query.orEmpty(),
+                            onQuery = onQuery,
+                            placeholder = stringResource(R.string.search_books_hint),
+                            onClose = { onQuery(null) },
+                        )
+                    } else {
+                        CornerButtons(
+                            actions = {
+                                // Only once there is a shelf to search: on an empty one it is a
+                                // button that can find nothing.
+                                if (!books.isNullOrEmpty()) {
+                                    GlassIconButton(Icons.Rounded.Search, stringResource(R.string.search_books), { onQuery("") })
+                                }
+                                ImportButton(importing, onClick = onImport)
+                                GlassIconButton(Icons.Rounded.Settings, stringResource(R.string.settings), onSettingsOpen)
+                            },
+                        )
+                    }
                 }
             }
         },
