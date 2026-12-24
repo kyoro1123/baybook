@@ -108,7 +108,7 @@ foreach ($lang in 'en', 'zh') {
 
     $slides = if ($lang -eq 'en') { @(
         @('listen', $play, 'The page follows the voice', "The paragraph being read lights up and the page`nmoves along with it. Touch the text and the voice`nwaits; let go and it carries on."),
-        @('translate', $tr, 'Stuck on a paragraph?', "Tap translate. The paragraph you're on shows up`nin the other language, translated on your phone.`nTap again and reading picks up where it left off."),
+        @('translate', $tr, 'Stuck on a paragraph?', "Tap Translation. The paragraph you're on shows up`nin the other language, translated on your phone.`nTap again and reading picks up where it left off."),
         @('voices', $voice, 'A narrator for every book', "Four Mandarin voices and four English ones.`nPreview before you pick, speed up to 1.5x without`nthe chipmunk effect, or set a sleep timer."),
         @('cards', $cards, 'Every cover is a foil card', "Slide a finger across a cover and it tilts and`ncatches the light. Seven stars, each with a foil`nof its own, sort your library too.")
     ) } else { @(
