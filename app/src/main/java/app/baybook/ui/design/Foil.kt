@@ -24,7 +24,7 @@ import kotlinx.coroutines.launch
 
 /*
  * A cover as a card in the hand: a finger on it tips the card and moves the light over it.
- * Still until touched. A plain card is glossy; a starred one is foil, each star its own
+ * Still until touched. Every card is foil, and each star has one of its own
  * (FoilShaders.kt).
  */
 
@@ -86,19 +86,17 @@ fun Modifier.tilt(state: FoilState, grab: Boolean): Modifier = pointerInput(stat
 }
 
 /**
- * [star]'s foil over whatever this draws, faint until touched; without a star, a shine that
- * is there only while touched. Needs Android 13; below it the card only tips.
+ * [star]'s foil, or the plain one without a star, over whatever this draws, and only while
+ * touched: a cover lying still is its own picture. Needs Android 13; below it the card only tips.
  */
 fun Modifier.foil(state: FoilState, star: Star?): Modifier = composed {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return@composed this
     val shader = remember(star) { RuntimeShader(foilShader(star)) }
     graphicsLayer {
-        val rest = if (star == null) 0f else RESTING_STRENGTH
-        val strength = rest + (1f - rest) * state.held
-        if (strength == 0f) return@graphicsLayer
+        if (state.held == 0f) return@graphicsLayer
         shader.setFloatUniform("size", size.width, size.height)
         shader.setFloatUniform("light", state.light.x, state.light.y)
-        shader.setFloatUniform("strength", strength)
+        shader.setFloatUniform("strength", state.held)
         renderEffect = RenderEffect.createRuntimeShaderEffect(shader, "card").asComposeRenderEffect()
     }
 }
@@ -109,5 +107,4 @@ private const val MAX_TILT = 14.3f
 /** Behind the finger by this much, which takes the jitter out of it. */
 private const val FOLLOW_MS = 90
 
-private const val RESTING_STRENGTH = 0.4f
 private val RestingLight = Offset(0.3f, 0.2f)

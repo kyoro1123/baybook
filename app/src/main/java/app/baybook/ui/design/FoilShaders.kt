@@ -8,19 +8,22 @@ import app.baybook.domain.model.Star
  * card there look like one is not its pattern but the stack: several layers that move at
  * different rates, each blended and graded in its own way. So the numbers here are that
  * project's, in CSS's own terms, and the blends below are CSS's blends. Its textures are
- * not used; glitter, stars and engraving are worked out here.
+ * not used; glitter and engraving are worked out here.
  */
 
-/** The shader for a cover: [star]'s foil, or only the light on a glossy card without one. */
+/**
+ * The shader for a cover. Most books carry no star, so theirs is the quietest foil, a soft
+ * lustre without a pattern; the loud ones are for the books a reader has picked out.
+ */
 internal fun foilShader(star: Star?): String = CSS + when (star) {
-    null -> GLOSS
-    Star.RED -> FULL_ART
+    null -> VEIL + TRAINER_GALLERY
+    Star.RED -> SLASHES + FULL_ART
     Star.GOLD -> SECRET_RARE
     Star.GREEN -> AMAZING_RARE
-    Star.BLUE -> COSMOS
-    Star.PURPLE -> RADIANT
-    Star.PINK -> TRAINER_GALLERY
-    Star.RAINBOW -> REGULAR_HOLO
+    Star.BLUE -> HOLO_RARE
+    Star.PURPLE -> SPECTRUM + VEIL + RAINBOW_ALT
+    Star.PINK -> SLASHES + TRAINER_HOLO
+    Star.RAINBOW -> SPECTRUM + RAINBOW_RARE
 } + MAIN
 
 /** What the foils are written in. `at` counts as if every card were 300 wide, like the original's. */
@@ -101,6 +104,13 @@ float glitter(float2 at) {
     return max(0.8 * fine, big);
 }
 
+// Fine contours, as pressed into a full-art card.
+float engraving(float2 at) {
+    float2 q = at / 40.0;
+    float f = length(q + float2(1.7 * sin(0.55 * q.y), 1.4 * sin(0.45 * q.x + 1.0)) - float2(3.0, 5.0));
+    return smoothstep(0.35, 0.65, abs(2.0 * fract(9.0 * f) - 1.0));
+}
+
 // A foil on a cover: it burns in, so darks stay dark and the picture still reads. A pale
 // cover has no room to get brighter; there it is dyed instead, or its title goes white.
 float3 burnIn(float3 c, float3 shine) {
@@ -116,7 +126,7 @@ float3 glossy(float3 c, float2 at, float amount) {
 }
 """
 
-/** The light goes where the finger is; how much of it there is at rest, [strength] says. */
+/** [strength] is how far the card is picked up: none of this shows on one lying still. */
 private const val MAIN = """
 half4 main(float2 at) {
     half4 cover = card.eval(at);
@@ -126,39 +136,121 @@ half4 main(float2 at) {
 }
 """
 
-private const val GLOSS = """
-float3 foil(float3 c, float2 at) { return glossy(c, at, 1.0); }
-"""
-
-/** Two sets of metal slashes running against each other, over finely engraved contours. */
-private const val FULL_ART = """
+/** Metal slashes under bands of coloured light, and the engraving they are seen through. */
+private const val SLASHES = """
 float3 slashes(float t) {
     t = 12.0 * fract(t / 0.12);
     float3 dark = float3(0.055, 0.082, 0.18);
     return mix(dark, float3(0.60, 0.66, 0.68), pow(ramp(0.0, 4.2, t) * (1.0 - ramp(5.0, 10.0, t)), 1.7));
 }
-float3 fire(float t) { return mix(pillar(t), hsl(mod(345.0 + 50.0 * (0.5 + 0.5 * sin(2.2 * t)), 360.0), 1.0, 0.60), 0.82); }
-float engraving(float2 at) {
-    float2 q = at / 40.0;
-    float f = length(q + float2(1.7 * sin(0.55 * q.y), 1.4 * sin(0.45 * q.x + 1.0)) - float2(3.0, 5.0));
-    return smoothstep(0.35, 0.65, abs(2.0 * fract(7.0 * f) - 1.0));
+float3 sheen(float2 at, float2 scale, float2 position, float tall, float turn) {
+    float3 metal = slashes(along(at, 133.0, scale, position));
+    float3 colour = pillar(along(at, 0.0, float2(2.0, tall), float2(0.0, drift().y)) / 0.05 + turn);
+    return withLum(mix(float3(lum(colour)), colour, 0.75), lum(metal));
 }
+"""
+
+/** Pokemon V, full art: two sets of slashes running against each other. */
+private const val FULL_ART = """
 float3 foil(float3 c, float2 at) {
     float2 g = drift();
+    float2 p = float2(g.x + 0.2 * g.y, g.y);
     float line = engraving(at);
-    float3 one = slashes(along(at, 133.0, float2(3.0, 1.0), float2(g.x + 0.2 * g.y, g.y)));
-    one = withLum(fire(along(at, 0.0, float2(2.0, 7.0), float2(0.0, g.y)) / 0.05), lum(one));
-    float3 two = slashes(along(at, 133.0, float2(1.95, 1.0), -float2(g.x + 0.2 * g.y, g.y)));
-    two = withLum(fire(along(at, 0.0, float2(2.0, 4.0), float2(0.0, g.y)) / 0.05 + 1.0), lum(two));
-    one = exclusion(one, float3(0.26 * line));
-    two = grade(exclusion(two, float3(0.16 * line)), 0.8 + 0.5 * offCentre(), 1.6, 1.4);
-    // They cross without cancelling each other's red.
-    float3 shine = grade(max(one, 0.85 * two) * (1.0 - 0.5 * lum(min(one, two))), 0.80, 2.3, 1.5);
+    float3 one = exclusion(sheen(at, float2(3.0, 1.0), p, 7.0, 0.0), float3(0.26 * line));
+    float3 two = exclusion(sheen(at, float2(1.95, 1.0), -p, 4.0, 5.0), float3(0.16 * line));
+    two = grade(two, 0.8 + 0.5 * offCentre(), 1.6, 0.9);
+    // They cross without cancelling each other out.
+    float3 shine = grade(max(one, 0.85 * two) * (1.0 - 0.5 * lum(min(one, two))), 0.80, 2.0, 0.75);
     shine *= 0.95 - 0.55 * ramp(0.15, 0.95, away(at));
     return glossy(burnIn(c, shine), at, 0.8);
 }
 """
 
+/** Trainer, full art: the same slashes, paler and brighter, with the light pooled on them. */
+private const val TRAINER_HOLO = """
+float3 foil(float3 c, float2 at) {
+    float2 g = drift();
+    float2 p = float2(g.x + 0.2 * g.y, g.y);
+    float line = engraving(at);
+    float r = away(at);
+    float3 one = sheen(at, float2(3.0, 1.0), p, 7.0, 0.0) * (1.0 - 0.45 * line);
+    one = mix(one, screen(one, float3(1.0 - ramp(0.0, 0.8, r))), 0.5);
+    float3 two = sheen(at, float2(1.95, 1.0), -p, 4.0, 5.0) * (1.0 - 0.3 * line);
+    two = grade(two, 0.85 + 0.4 * offCentre(), 2.0, 0.5);
+    float3 shine = grade(exclusion(one, two), 0.7 + 0.05 * offCentre(), 1.6, 0.6);
+    float3 lit = burnIn(c, shine);
+    return mix(lit, lit * mix(1.0, 0.35, ramp(0.2, 0.9, r)), 0.75);
+}
+"""
+
+/** Seven deep colours in turn, for the two rainbow foils. */
+private const val SPECTRUM = """
+float3 hueAt(float i) {
+    i = mod(i, 7.0);
+    if (i < 0.5) return hsl(0.0, 0.57, 0.37);
+    if (i < 1.5) return hsl(40.0, 0.53, 0.39);
+    if (i < 2.5) return hsl(90.0, 0.60, 0.35);
+    if (i < 4.5) return hsl(180.0, 0.60, 0.35);
+    if (i < 5.5) return hsl(210.0, 0.57, 0.39);
+    return hsl(280.0, 0.55, 0.31);
+}
+float3 spectrum(float2 at, float degrees, float2 position) {
+    float t = 21.0 * along(at, degrees, float2(4.0), position);
+    return mix(hueAt(floor(t)), hueAt(floor(t) + 1.0), fract(t));
+}
+float3 dusty(float2 at) { return float3(clamp(0.38 + 0.9 * glitter(at), 0.0, 1.0)); }
+"""
+
+/** Rainbow Rare: glittering colours crossing, the engraving dark in them. */
+private const val RAINBOW_RARE = """
+float3 foil(float3 c, float2 at) {
+    float middle = offCentre();
+    float2 slow = 0.25 + 0.5 * light;
+    float r = away(at);
+    float3 dust = dusty(at);
+    float sweep = lum(mix(hueAt(0.0), hueAt(4.0), clamp(along(at, -45.0, float2(2.0), slow), 0.0, 1.0)));
+    float3 shine = withLum(softLight(spectrum(at, -30.0, slow), dust), sweep);
+    shine = mix(shine, min(shine, float3(engraving(at))), 0.6 * (middle + 0.4));
+    shine = dodge(shine, grade(softLight(spectrum(at, -60.0, light), dust), 0.55 + 0.3 * middle, 2.0, 1.0));
+    float3 lit = burnIn(c, grade(shine, 0.6 + 0.25 * middle, 2.2, 0.75));
+    float3 glare = mix(float3(0.89), float3(0.10), ramp(0.0, 1.0, r));
+    return mix(lit, hardLight(lit, glare), 0.55 * middle);
+}
+"""
+
+/** Six light colours in turn, in even bands. */
+private const val VEIL = """
+float3 veilAt(float i) {
+    i = mod(i, 6.0);
+    if (i < 0.5) return hsl(283.0, 0.49, 0.60);
+    if (i < 1.5) return hsl(2.0, 0.74, 0.59);
+    if (i < 2.5) return hsl(53.0, 0.67, 0.53);
+    if (i < 3.5) return hsl(93.0, 0.56, 0.52);
+    if (i < 4.5) return hsl(176.0, 0.38, 0.50);
+    return hsl(228.0, 1.0, 0.77);
+}
+float3 veil(float t) { return mix(veilAt(floor(t)), veilAt(floor(t) + 1.0), fract(t)); }
+"""
+
+/** VMax, alternate art: the same colours in hard slanting bands. */
+private const val RAINBOW_ALT = """
+float3 foil(float3 c, float2 at) {
+    float middle = offCentre();
+    float2 g = drift();
+    float r = away(at);
+    float3 dust = dusty(at);
+    float3 bands = veil(along(at, 133.0, float2(2.0, 4.0), float2(0.0, g.y)) / 0.05);
+    float3 shine = overlay(spectrum(at, -30.0, 1.5 * g), dust);
+    shine = mix(shine, withLum(shine, lum(bands)), 0.75);
+    float3 across = grade(overlay(spectrum(at, -60.0, -1.5 * g), dust), 0.6 + 0.5 * middle, 3.0, 1.0);
+    shine = mix(shine, dodge(shine, across), min(1.2 - 0.5 * middle, 1.0));
+    float3 lit = burnIn(c, 0.75 * grade(shine, 0.4 + 0.3 * middle, 2.4, 0.8));
+    float3 glare = mix(float3(0.80), float3(0.05), ramp(0.0, 1.0, r));
+    return mix(lit, overlay(lit, glare), 0.55);
+}
+"""
+
+/** Secret Rare: gold leaf with glitter pressed into it. */
 private const val SECRET_RARE = """
 // Stripes turning corners, like a maze pressed into leaf.
 float pressed(float2 at) {
@@ -181,6 +273,7 @@ float3 foil(float3 c, float2 at) {
 }
 """
 
+/** Amazing Rare: star dust, in whatever colour the light has there. */
 private const val AMAZING_RARE = """
 float3 foil(float3 c, float2 at) {
     float r = away(at);
@@ -191,122 +284,27 @@ float3 foil(float3 c, float2 at) {
     float3 shine = 1.0 - min((1.0 - base) / max(float3(dust), 0.02), 1.0);
     shine = softLight(max(shine, 0.55 * base * other), float3(other));
     float t = along(at, 133.0, float2(4.0, 8.0), 0.5 + (0.5 - drift()) * 3.0) / 0.05;
-    float3 hue = mix(pillar(t), hsl(150.0, 1.0, 0.65), 0.55);
-    shine = withLum(hue, lum(shine));
-    float3 glow = hsl(150.0, 0.8, 0.45) * (0.16 * (1.0 - ramp(0.1, 0.6, r)) + 0.09);
+    shine = withLum(pillar(t), lum(shine));
+    float3 glow = pillar(t) * 0.8 * (0.16 * (1.0 - ramp(0.1, 0.6, r)) + 0.09);
     return glossy(burnIn(c, grade(max(shine, glow), 1.25, 1.1, 1.3)), at, 0.7);
 }
 """
 
-private const val COSMOS = """
-float3 band(float i) {
-    i = mod(i, 12.0);
-    i = i > 5.5 ? 11.0 - i : i;
-    if (i < 0.5) return hsl(53.0, 0.65, 0.60);
-    if (i < 1.5) return hsl(93.0, 0.56, 0.50);
-    if (i < 2.5) return hsl(176.0, 0.54, 0.49);
-    if (i < 3.5) return hsl(228.0, 0.59, 0.55);
-    if (i < 4.5) return hsl(283.0, 0.60, 0.55);
-    return hsl(326.0, 0.59, 0.51);
-}
-float3 bands(float2 at, float from) {
-    float t = along(at, 82.0, float2(4.0, 9.0), from + (1.0 - 2.0 * from) * light) / 0.04 + 2.2;
-    return mix(band(floor(t)), band(floor(t) + 1.0), fract(t));
-}
-// Discs of a few sizes, strewn; `many` is the share of cells that have one.
-float discs(float2 at, float cellSize, float many, float seed) {
-    float2 q = at / cellSize;
-    float2 cell = floor(q) + seed;
-    float r = mix(0.07, 0.30, pow(rand(cell + 61.0), 5.0));
-    float d = distance(fract(q), float2(rand(cell + 5.0), rand(cell + 23.0)) * 0.3 + 0.35);
-    // Ruled across, as they are printed, which makes them glint rather than sit there.
-    float ruled = 0.62 + 0.38 * step(0.5, fract(at.y / 2.4));
-    return step(1.0 - many, rand(cell)) * ruled * (1.0 - smoothstep(r - 0.6 / cellSize, r + 0.6 / cellSize, d));
-}
-// A few spirals of dust.
-float swirl(float2 at, float seed) {
-    float2 q = at / 130.0;
-    float2 cell = floor(q) + seed;
-    float2 d = fract(q) - 0.5;
-    float r = length(d);
-    float arm = 0.5 + 0.5 * sin(2.0 * atan(d.y, d.x) + 26.0 * r + 6.0 * rand(cell));
-    return step(0.5, rand(cell + 3.0)) * arm * smoothstep(0.03, 0.08, r) * (1.0 - smoothstep(0.12, 0.27, r));
-}
-float3 foil(float3 c, float2 at) {
-    float r = away(at);
-    float3 near = mix(hsl(190.0, 0.9, 0.80), hsl(220.0, 0.30, 0.45), ramp(0.05, 0.6, r)) * (1.0 - 0.6 * r);
-    float specks = step(0.91, rand(floor(at / 1.5))) * rand(floor(at / 1.5) + 9.0);
-    float deep = max(specks, max(discs(at, 15.0, 0.40, 3.0), 0.8 * swirl(at, 2.0) * step(0.55, rand(floor(at / 2.2)))));
-    float3 shine = bands(at, 0.10) * near * (0.16 + 1.25 * deep);
-    shine = screen(shine, grade(bands(at, 0.20), 1.25, 1.75, 1.2) * discs(at + 40.0, 33.0, 0.36, 13.0) * 0.85);
-    shine = screen(shine, grade(bands(at, 0.35), 1.35, 1.75, 1.2) * max(discs(at + 90.0, 61.0, 0.34, 29.0), 0.9 * step(0.982, rand(floor(at / 2.1) + 40.0))));
-    float3 night = overlay(c, mix(hsl(204.0, 0.8, 0.88), hsl(232.0, 0.45, 0.30), ramp(0.05, 0.75, r)));
-    return burnIn(mix(c, night, 0.55), shine);
-}
-"""
-
-private const val RADIANT = """
-// Steps up to a ridge and down again.
-float ridge(float t) {
-    float i = floor(10.0 * fract(t / 0.12));
-    float k = i > 4.5 ? 8.0 - i : i;
-    return i > 8.5 ? 0.0 : k < 0.5 ? 0.10 : k < 1.5 ? 0.20 : k < 2.5 ? 0.35 : k < 3.5 ? 0.425 : 0.50;
-}
-float3 pastel(float i) {
-    i = mod(i, 6.0);
-    if (i < 0.5) return hsl(3.0, 0.95, 0.85);
-    if (i < 1.5) return hsl(207.0, 1.0, 0.84);
-    if (i < 2.5) return hsl(29.0, 1.0, 0.85);
-    if (i < 3.5) return hsl(160.0, 1.0, 0.86);
-    if (i < 4.5) return hsl(309.0, 0.94, 0.87);
-    return hsl(188.0, 0.95, 0.85);
-}
-float3 foil(float3 c, float2 at) {
-    float2 g = drift() - 0.5;
-    float2 slow = whole() * (0.25 + 0.5 * light);
-    float r = distance(at, slow) / length(max(slow, whole() - slow));
-    float steps = min(
-        ridge(along(at, 45.0, float2(2.1), 1.5 * g + 0.5)),
-        ridge(along(at, -45.0, float2(2.1), 1.5 * g + 0.5))
-    );
-    float3 shine = exclusion(float3(steps), mix(float3(0.95), hsl(272.0, 0.95, 0.66), ramp(0.1, 1.1, r)));
-    float t = along(at, 55.0, float2(4.0, 1.0), -2.5 * g + 0.5) * 6.0;
-    float3 soft = mix(pastel(floor(t)), pastel(floor(t) + 1.0), fract(t));
-    float wavy = smoothstep(0.55, 0.9, abs(2.0 * fract((at.x + at.y + 3.0 * sin((at.x - at.y) / 7.0)) / 9.0) - 1.0));
-    soft = grade(abs(soft - float3(1.0 - wavy, 1.0 - 0.45 * wavy, 1.0 - 0.2 * wavy)), 0.6, 3.0, 2.0);
-    shine = dodge(shine, 0.12 * soft);
-    float dust = glitter(at * 1.3);
-    shine = overlay(shine, float3(clamp(0.40 + 0.9 * dust * (1.0 - 0.6 * r), 0.0, 1.0)));
-    shine = grade(shine, 0.66, 3.2, 1.5) * (1.0 - 0.4 * r);
-    float3 glare = mix(float3(0.62), float3(0.14), ramp(0.0, 1.1, away(at)));
-    return mix(burnIn(c, shine), hardLight(burnIn(c, shine), glare), 0.6);
-}
-"""
-
+/** Trainer Gallery: a soft pearly lustre with no figure in it. */
 private const val TRAINER_GALLERY = """
-float3 veil(float i) {
-    i = mod(i, 6.0);
-    if (i < 0.5) return hsl(283.0, 0.49, 0.60);
-    if (i < 1.5) return hsl(2.0, 0.74, 0.59);
-    if (i < 2.5) return hsl(53.0, 0.67, 0.53);
-    if (i < 3.5) return hsl(93.0, 0.56, 0.52);
-    if (i < 4.5) return hsl(176.0, 0.38, 0.50);
-    return hsl(228.0, 1.0, 0.77);
-}
 float3 foil(float3 c, float2 at) {
-    float t = along(at, -22.0, float2(3.0, 4.0), float2(0.0, drift().y)) / 0.05;
-    float3 shine = mix(veil(floor(t)), veil(floor(t) + 1.0), fract(t));
-    shine = mix(shine, hsl(328.0, 0.85, 0.64), 0.38);
+    float3 shine = veil(along(at, -22.0, float2(3.0, 4.0), float2(0.0, drift().y)) / 0.05);
     float r = away(at);
     float3 pool = float3(mix(0.62, 0.36, ramp(0.0, 0.9, r)));
     shine = grade(hardLight(shine, pool), 0.62 + 0.3 * offCentre(), 1.9, 1.15);
-    float3 lit = burnIn(c, shine * 0.8);
+    float3 lit = burnIn(c, 0.6 * grade(shine, 1.0, 1.0, 0.7));
     float3 glare = mix(float3(1.0), float3(0.31, 0.39, 0.39), ramp(0.1, 0.65, r));
     return mix(lit, softLight(lit, glare), 0.8);
 }
 """
 
-private const val REGULAR_HOLO = """
+/** Holofoil Rare: upright pillars of light. */
+private const val HOLO_RARE = """
 float3 hue(float i) {
     i = mod(i, 5.0);
     if (i < 0.5) return float3(0.79, 0.16, 0.95);
