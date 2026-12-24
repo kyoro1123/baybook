@@ -215,9 +215,9 @@ private fun VoiceRow(
         title = name,
         subtitle = detail,
         leading = {
-            // Takes the disc's room in the row, while the button round it is a fingertip wide.
-            Box(Modifier.size(32.dp).wrapContentSize(unbounded = true)) {
-                // Play and stop fade into each other; the ring around them stays put.
+            // Takes the glyph's room in the row, while the button round it is a fingertip wide.
+            Box(Modifier.size(24.dp).wrapContentSize(unbounded = true)) {
+                // Play and stop fade into each other; nothing around them moves.
                 Crossfade(previewing, animationSpec = tween(MOTION_MS), label = "preview") { on ->
                     GlassIconButton(
                         if (on) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
@@ -226,7 +226,7 @@ private fun VoiceRow(
                             haptic(if (on) Haptic.ToggleOff else Haptic.ToggleOn)
                             onPreview()
                         },
-                        tint = Palette.Accent, disc = 32.dp,
+                        tint = Palette.Accent,
                     )
                 }
             }

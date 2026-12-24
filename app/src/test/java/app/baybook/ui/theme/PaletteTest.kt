@@ -1,0 +1,53 @@
+package app.baybook.ui.theme
+
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.luminance
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** Both themes stay readable on every surface, measured the way WCAG does. */
+class PaletteTest {
+
+    @Test
+    fun `prose is easy to read, without glare, on every surface`() = everySurface { colours, surface, where ->
+        val ratio = contrast(colours.Label, surface)
+        assertTrue("$where: $ratio", ratio in 9.0..15.0)
+    }
+
+    @Test
+    fun `lesser words, links and warnings can be read on every surface`() = everySurface { colours, surface, where ->
+        for (colour in listOf(colours.SecondaryLabel, colours.Accent, colours.Destructive)) {
+            val ratio = contrast(colour, surface)
+            assertTrue("$where: $ratio", ratio >= 4.5)
+        }
+    }
+
+    @Test
+    fun `words on solid amber can be read`() {
+        for (colours in themes) assertTrue(contrast(colours.OnAccent, colours.Accent) >= 4.5)
+    }
+
+    @Test
+    fun `what floats is lighter than the page`() {
+        for (colours in themes) for (pane in listOf(colours.Glass, colours.ThickGlass)) {
+            assertTrue(pane.tint.compositeOver(colours.Background).luminance() > colours.Background.luminance())
+        }
+    }
+
+    private val themes = listOf(DarkColours, LightColours)
+
+    private fun everySurface(check: (Colours, Color, String) -> Unit) {
+        for (colours in themes) {
+            val panes = mapOf("glass" to colours.Glass, "sheet" to colours.ThickGlass, "translation" to colours.AmberGlass)
+            check(colours, colours.Background, "page, dark=${colours.isDark}")
+            for ((name, pane) in panes) check(colours, pane.tint.compositeOver(colours.Background), "$name, dark=${colours.isDark}")
+        }
+    }
+
+    private fun contrast(over: Color, surface: Color): Double {
+        val a = over.compositeOver(surface).luminance() + 0.05
+        val b = surface.luminance() + 0.05
+        return (maxOf(a, b) / minOf(a, b)).toDouble()
+    }
+}

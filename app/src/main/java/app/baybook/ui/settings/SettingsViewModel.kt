@@ -7,11 +7,15 @@ import app.baybook.data.device.DeviceProfile
 import app.baybook.data.model.ModelPack
 import app.baybook.data.model.ModelSource
 import app.baybook.data.model.ModelStore
+import app.baybook.data.repository.SettingsStore
 import app.baybook.data.speech.SpeechCache
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
@@ -25,9 +29,12 @@ import javax.inject.Inject
 class SettingsViewModel @Inject constructor(
     private val models: ModelStore,
     private val cache: SpeechCache,
+    private val settings: SettingsStore,
 ) : ViewModel() {
 
     val packs = models.state
+    val appearance = settings.nightMode.map(Appearance::of)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, Appearance.SYSTEM)
     val supported: Boolean = DeviceProfile.supportsLocalModels
     val version: String = BuildConfig.VERSION_NAME
 
@@ -45,6 +52,10 @@ class SettingsViewModel @Inject constructor(
     suspend fun speed(pack: ModelPack, source: ModelSource): Long = models.speed(pack, source)
 
     fun download(pack: ModelPack, source: ModelSource) = models.download(pack, source)
+
+    fun setAppearance(appearance: Appearance) {
+        viewModelScope.launch { settings.setNightMode(appearance.mode) }
+    }
 
     fun clearCache() {
         viewModelScope.launch {

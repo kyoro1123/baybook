@@ -123,7 +123,7 @@ private fun panelTravel(top: Boolean): Int =
 const val AMBIENT_MOTION_MS = 400
 
 /**
- * A screen: black ground, content that the glass can see, and bars over it.
+ * A screen: the ground, content that the glass can see, and bars over it.
  *
  * The content gets padding equal to the measured bars, so the first row starts below
  * the top bar and the last can scroll clear of the bottom one — but it still runs

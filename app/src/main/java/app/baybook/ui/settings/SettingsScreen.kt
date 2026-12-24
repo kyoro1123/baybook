@@ -33,17 +33,16 @@ import app.baybook.data.model.PackState
 import app.baybook.domain.model.Language
 import app.baybook.domain.model.megabytes
 import app.baybook.ui.design.BackButton
-import app.baybook.ui.design.ButtonKind
 import app.baybook.ui.design.GlassAlert
 import app.baybook.ui.design.GlassScaffold
 import app.baybook.ui.design.GlassTopBar
 import app.baybook.ui.design.LargeTitle
 import app.baybook.ui.design.ListRow
 import app.baybook.ui.design.MOTION_MS
-import app.baybook.ui.design.PillButton
 import app.baybook.ui.design.RowDivider
 import app.baybook.ui.design.Section
 import app.baybook.ui.design.SegmentedControl
+import app.baybook.ui.design.TextAction
 import app.baybook.ui.theme.Palette
 import kotlin.math.roundToInt
 
@@ -54,6 +53,7 @@ fun SettingsScreen(
 ) {
     val packs by viewModel.packs.collectAsStateWithLifecycle()
     val cacheBytes by viewModel.cacheBytes.collectAsStateWithLifecycle()
+    val appearance by viewModel.appearance.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var choosing by remember { mutableStateOf<ModelPack?>(null) }
     choosing?.let { pack ->
@@ -67,6 +67,11 @@ fun SettingsScreen(
         // What the screen is showing now, which is the system's choice until one is made here.
         appLanguage = AppLanguage.current(LocalConfiguration.current).takeIf { AppLanguage.switchable },
         onAppLanguage = { AppLanguage.set(context, it) },
+        appearance = appearance,
+        onAppearance = {
+            viewModel.setAppearance(it)
+            it.apply(context)
+        },
         packs = packs,
         packBytes = ModelPack.entries.associateWith(viewModel::bytes),
         supported = viewModel.supported,
@@ -84,6 +89,8 @@ fun SettingsContent(
     /** Null where the phone cannot switch it (before Android 13): the system language applies. */
     appLanguage: Language?,
     onAppLanguage: (Language) -> Unit,
+    appearance: Appearance,
+    onAppearance: (Appearance) -> Unit,
     packs: Map<ModelPack, PackState>,
     packBytes: Map<ModelPack, Long>,
     supported: Boolean,
@@ -132,6 +139,16 @@ fun SettingsContent(
             }
 
             item {
+                Section(header = stringResource(R.string.appearance)) {
+                    SegmentedControl(
+                        options = Appearance.entries.map { stringResource(it.label) },
+                        selected = appearance.ordinal,
+                        onSelect = { onAppearance(Appearance.entries[it]) },
+                    )
+                }
+            }
+
+            item {
                 Section(
                     header = stringResource(R.string.models),
                     footer = if (supported) null else stringResource(R.string.error_engine_unsupported),
@@ -155,9 +172,8 @@ fun SettingsContent(
                         title = stringResource(R.string.speech_cache),
                         value = cacheBytes?.let { "${it.megabytes} MB" } ?: "…",
                         trailing = {
-                            PillButton(
+                            TextAction(
                                 stringResource(R.string.clear), { confirmClear = true },
-                                kind = ButtonKind.Tinted,
                                 enabled = (cacheBytes ?: 0) > 0,
                             )
                         },
@@ -216,10 +232,9 @@ private fun ModelRow(
                 label = "pack",
             ) { shown ->
                 when (shown) {
-                    PackState.Missing, PackState.Failed -> PillButton(
+                    PackState.Missing, PackState.Failed -> TextAction(
                         stringResource(if (shown == PackState.Failed) R.string.retry else R.string.download),
                         onDownload,
-                        kind = ButtonKind.Tinted,
                         enabled = enabled,
                     )
                     // The ring fills with the download: the system reports how far it is,

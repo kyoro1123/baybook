@@ -114,6 +114,10 @@
 
     <!-- Settings -->
     <string name="app_language">界面语言</string>
+    <string name="appearance">外观</string>
+    <string name="appearance_system">跟随系统</string>
+    <string name="appearance_light">浅色</string>
+    <string name="appearance_dark">深色</string>
     <string name="models">模型</string>
     <string name="model_speech">朗读模型</string>
     <string name="model_translation">翻译模型</string>

@@ -12,6 +12,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
@@ -31,7 +34,6 @@ import app.baybook.domain.model.Language
 import app.baybook.domain.reader.ReaderState
 import app.baybook.domain.text.ChapterText
 import app.baybook.ui.design.BackButton
-import app.baybook.ui.design.ButtonKind
 import app.baybook.ui.design.GlassScaffold
 import app.baybook.ui.design.GlassTopBar
 import app.baybook.ui.design.ListRow
@@ -43,12 +45,14 @@ import app.baybook.ui.design.RowDivider
 import app.baybook.ui.design.Section
 import app.baybook.ui.design.SegmentedControl
 import app.baybook.ui.design.Stepper
+import app.baybook.ui.design.TextAction
 import app.baybook.ui.error.describe
 import app.baybook.ui.library.BookDetails
 import app.baybook.ui.library.LibraryContent
 import app.baybook.ui.reader.ReaderContent
 import app.baybook.ui.reader.ReaderUiState
 import app.baybook.ui.reader.TranslationState
+import app.baybook.ui.settings.Appearance
 import app.baybook.ui.settings.SettingsContent
 import app.baybook.ui.settings.SourceList
 import app.baybook.ui.theme.BaybookTheme
@@ -68,7 +72,7 @@ import java.io.File
  * Not a golden-image comparison: these exist so a change to the UI can be looked at —
  * by whoever is making it — before it reaches a phone. There is no backdrop, so panels are
  * their plain fallback, without the lens; layout, type, colour and edges are faithful.
- * In Chinese, the default; the `_en` shots show the same screens with English words.
+ * Each in the dark and, as `_light`, in the light. In Chinese, the default; the `_en` shots show the same screens with English words.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -281,7 +285,9 @@ class ScreenshotTest {
         SettingsContent(
             appLanguage = language,
             onAppLanguage = {},
-            packs = mapOf(ModelPack.SPEECH to PackState.Ready, ModelPack.TRANSLATION to PackState.Downloading(0.42f)),
+            appearance = Appearance.SYSTEM,
+            onAppearance = {},
+            packs = mapOf(ModelPack.SPEECH to PackState.Missing, ModelPack.TRANSLATION to PackState.Downloading(0.42f)),
             packBytes = mapOf(ModelPack.SPEECH to 1_115_476_064L, ModelPack.TRANSLATION to 1_348_432_160L),
             supported = true,
             cacheBytes = 312L * 1024 * 1024,
@@ -309,8 +315,7 @@ class ScreenshotTest {
                     ListRow("字号", value = "17", trailing = { Stepper({}, {}, true, true) })
                 }
                 Box(Modifier.padding(16.dp)) { PillButton("下载", {}) }
-                Box(Modifier.padding(horizontal = 16.dp)) { PillButton("导入书籍", {}, kind = ButtonKind.Tinted) }
-                Box(Modifier.padding(16.dp)) { PillButton("删除本书", {}, kind = ButtonKind.Destructive) }
+                Box(Modifier.padding(horizontal = 16.dp)) { TextAction("清除", {}) }
             }
         }
     }
@@ -328,14 +333,21 @@ class ScreenshotTest {
 
     /** [fontScale] stands in for the phone's font size setting, which Robolectric cannot set. */
     private fun shoot(name: String, fontScale: Float = 1f, content: @Composable () -> Unit) {
+        var dark by mutableStateOf(true)
         compose.setContent {
             val density = LocalDensity.current
             CompositionLocalProvider(
                 LocalDensity provides Density(density.density, density.fontScale * fontScale),
             ) {
-                BaybookTheme { Box(Modifier.fillMaxSize()) { content() } }
+                BaybookTheme(dark) { Box(Modifier.fillMaxSize()) { content() } }
             }
         }
+        capture(name)
+        dark = false
+        capture("${name}_light")
+    }
+
+    private fun capture(name: String) {
         compose.waitForIdle()
         // Drawn straight from the view rather than through captureToImage, which waits
         // for a redraw signal Robolectric never sends.

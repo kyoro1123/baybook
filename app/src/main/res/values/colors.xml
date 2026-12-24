@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- The same as Palette.Background: the window shows it before Compose draws. -->
-    <color name="background">#141311</color>
+    <!-- The same as LightColours.Background: the window shows it before Compose draws. -->
+    <color name="background">#F5F1E9</color>
 </resources>

@@ -81,7 +81,7 @@ fun GlassSheet(
         sheetState = state,
         containerColor = Color.Transparent,
         contentColor = Palette.Label,
-        scrimColor = Color(0x73000000),
+        scrimColor = Palette.Scrim,
         shape = RectangleShape,
         tonalElevation = 0.dp,
         contentWindowInsets = { WindowInsets(0) },

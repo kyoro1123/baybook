@@ -1,12 +1,18 @@
 package app.baybook.ui.library
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -24,13 +30,13 @@ import app.baybook.R
 import app.baybook.domain.model.Book
 import app.baybook.domain.model.Language
 import app.baybook.ui.bookTitle
-import app.baybook.ui.design.ButtonKind
 import app.baybook.ui.design.CoverArt
 import app.baybook.ui.design.GlassAlert
 import app.baybook.ui.design.GlassSheet
-import app.baybook.ui.design.PillButton
+import app.baybook.ui.design.RowDivider
 import app.baybook.ui.design.Section
 import app.baybook.ui.design.SegmentedControl
+import app.baybook.ui.design.pressable
 import app.baybook.ui.theme.Palette
 
 /**
@@ -100,14 +106,22 @@ fun BookDetails(book: Book, onLanguage: (Language) -> Unit, onDelete: () -> Unit
             )
         }
 
-        // Red on a faint red fill: the same kind of control as every other button on a
-        // panel, and not the primary one — that is never the destructive
-        // action. A red word in a list row read as a setting, not as a button.
-        PillButton(
-            stringResource(R.string.delete_book),
-            onDelete,
-            kind = ButtonKind.Destructive,
-            modifier = Modifier.padding(horizontal = 20.dp).padding(top = 8.dp).fillMaxWidth(),
-        )
+        // A row of its own under a hairline, red words and a bin: the bin is what makes it
+        // an action rather than one more setting. No fill: a red patch on the glass
+        // was the loudest thing in the sheet, for the thing least often wanted.
+        Spacer(Modifier.height(12.dp))
+        RowDivider()
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = 52.dp)
+                .pressable(onClick = onDelete)
+                .padding(horizontal = 20.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Icon(Icons.Rounded.DeleteOutline, null, tint = Palette.Destructive, modifier = Modifier.size(22.dp))
+            Text(stringResource(R.string.delete_book), style = MaterialTheme.typography.bodyLarge, color = Palette.Destructive)
+        }
     }
 }

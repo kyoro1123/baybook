@@ -33,9 +33,10 @@ import androidx.compose.ui.layout.positionOnScreen
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.baybook.ui.theme.Palette
+import app.baybook.ui.theme.Pane
 
 /*
- * Smoked black glass that bends the page at its rim.
+ * Frosted glass, smoked by night and milky by day, that bends the page at its rim.
  *
  * Only for what floats over the page, and never glass on glass: what sits on a panel is
  * flat, a thin overlay that belongs to it (Apple's own rule for Liquid Glass). The light
@@ -67,18 +68,24 @@ internal fun Modifier.backdropSource(backdrop: Backdrop?): Modifier =
             drawLayer(backdrop.layer)
         }
 
-/** [tint] is laid over the softened page; [fallback] stands in where there is no lens. */
-class GlassStyle private constructor(val blur: Dp, val tint: Color, val fallback: Color, val light: Color = Palette.Light) {
-    companion object {
-        /** Bars and the player: a few words, with the page showing through. */
-        val Regular = GlassStyle(8.dp, Palette.GlassTint, Palette.GlassFallback)
+/** Which glass: how soft the page is behind it. Its colours are the theme's, see [Pane]. */
+enum class GlassStyle(val blur: Dp) {
+    /** Bars and the player: a few words, with the page showing through. */
+    Regular(8.dp),
 
-        /** Sheets and alerts: lists to read, so the page is only light and shade behind them. */
-        val Thick = GlassStyle(24.dp, Palette.ThickGlassTint, Palette.GlassFallback)
+    /** Sheets and alerts: lists to read, so the page is only light and shade behind them. */
+    Thick(24.dp),
 
-        /** The translation, and nothing else. */
-        val Amber = GlassStyle(12.dp, Palette.AmberGlassTint, Palette.AmberGlassFallback, Palette.Accent)
-    }
+    /** The translation, and nothing else. */
+    Amber(12.dp),
+    ;
+
+    internal val pane: Pane
+        @Composable get() = when (this) {
+            Regular -> Palette.Glass
+            Thick -> Palette.ThickGlass
+            Amber -> Palette.AmberGlass
+        }
 }
 
 val PanelShape = RoundedCornerShape(28.dp)
@@ -89,23 +96,24 @@ val PanelInset = 12.dp
 /** The one shape of anything that floats: top bar, player, translation, notice, sheet, alert. */
 fun Modifier.panel(shape: RoundedCornerShape = PanelShape, style: GlassStyle = GlassStyle.Regular): Modifier = composed {
     val backdrop = LocalBackdrop.current
-    val pane = if (backdrop != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        Modifier.lens(backdrop, shape, style)
+    val pane = style.pane
+    val glass = if (backdrop != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        Modifier.lens(backdrop, shape, style.blur, pane.tint, Palette.isDark)
     } else {
-        Modifier.clip(shape).background(style.fallback)
+        Modifier.clip(shape).background(pane.fallback)
     }
-    pane.border(1.dp, rim(style.light), shape)
+    glass.border(1.dp, rim(pane), shape)
 }
 
 /** An even hairline, with a short stretch of light where it falls, at the top left. */
-private fun rim(light: Color): Brush = Brush.linearGradient(
-    0f to light.copy(alpha = 0.42f),
-    0.22f to light.copy(alpha = 0.10f),
-    1f to light.copy(alpha = 0.10f),
+private fun rim(pane: Pane): Brush = Brush.linearGradient(
+    0f to pane.glint,
+    0.22f to pane.edge,
+    1f to pane.edge,
 )
 
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
-private fun Modifier.lens(backdrop: Backdrop, shape: RoundedCornerShape, style: GlassStyle): Modifier = composed {
+private fun Modifier.lens(backdrop: Backdrop, shape: RoundedCornerShape, softness: Dp, tint: Color, dark: Boolean): Modifier = composed {
     var origin by remember { mutableStateOf(Offset.Zero) }
     onGloballyPositioned { origin = it.positionOnScreen() }
         .clip(shape)
@@ -115,8 +123,9 @@ private fun Modifier.lens(backdrop: Backdrop, shape: RoundedCornerShape, style: 
                 setFloatUniform("radius", shape.topStart.toPx(size, this@drawWithCache).coerceAtMost(size.minDimension / 2))
                 setFloatUniform("depth", LensDepth.toPx())
                 setFloatUniform("bend", LensBend.toPx())
+                setFloatUniform("dark", if (dark) 1f else 0f)
             }
-            val blur = style.blur.toPx()
+            val blur = softness.toPx()
             val page = obtainGraphicsLayer().apply {
                 renderEffect = RenderEffect.createChainEffect(
                     RenderEffect.createRuntimeShaderEffect(shader, "page"),
@@ -127,7 +136,7 @@ private fun Modifier.lens(backdrop: Backdrop, shape: RoundedCornerShape, style: 
                 val offset = backdrop.origin - origin
                 page.record { translate(offset.x, offset.y) { drawLayer(backdrop.layer) } }
                 drawLayer(page)
-                drawRect(style.tint)
+                drawRect(tint)
             }
         }
 }
@@ -139,8 +148,8 @@ private val LensBend = 30.dp
 /**
  * The curved rim of a slab of glass: flat in the middle, and toward the edge the page is
  * drawn from further and further inside.
- * What is bright behind it, a white cover say, is turned down so that the cream words on
- * the glass stay readable; a page of text is dark already and is left alone.
+ * What would drown the words on the glass is calmed: something bright behind dark glass, a
+ * white cover say, is turned down, and something dark behind light glass is turned up.
  * The rounded-rectangle distance and the circular profile follow Kyant's
  * AndroidLiquidGlass (Apache 2.0, see assets/licenses).
  */
@@ -150,21 +159,24 @@ uniform float2 size;
 uniform float radius;
 uniform float depth;
 uniform float bend;
+uniform float dark;
 
-half4 dim(half4 c) {
+half4 calm(half4 c) {
     float luma = dot(c.rgb, half3(0.299, 0.587, 0.114));
-    return half4(c.rgb * mix(1.0, 0.45, smoothstep(0.25, 0.9, luma)), c.a);
+    half3 lowered = c.rgb * mix(1.0, 0.45, smoothstep(0.25, 0.9, luma));
+    half3 raised = mix(c.rgb, half3(1.0), 0.6 * (1.0 - smoothstep(0.1, 0.75, luma)));
+    return half4(mix(raised, lowered, dark), c.a);
 }
 
 half4 main(float2 at) {
     float2 c = at - size * 0.5;
     float2 q = abs(c) - (size * 0.5 - radius);
     float inside = radius - length(max(q, 0.0)) - min(max(q.x, q.y), 0.0);
-    if (inside >= depth) return dim(page.eval(at));
+    if (inside >= depth) return calm(page.eval(at));
     float x = 1.0 - max(inside, 0.0) / depth;
     float2 corner = max(q, 0.0);
     float2 out_ = dot(corner, corner) > 0.0 ? normalize(corner) : (q.x > q.y ? float2(1.0, 0.0) : float2(0.0, 1.0));
     float2 pull = -sign(c) * out_ * (1.0 - sqrt(1.0 - x * x)) * bend;
-    return dim(page.eval(at + pull));
+    return calm(page.eval(at + pull));
 }
 """

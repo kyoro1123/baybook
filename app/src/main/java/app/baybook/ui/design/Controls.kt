@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -54,7 +55,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -71,6 +71,7 @@ import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -363,11 +364,7 @@ fun BackButton(onClick: () -> Unit) {
     GlassIconButton(Icons.Rounded.ArrowBackIosNew, stringResource(R.string.back), onClick, iconSize = 20.dp)
 }
 
-/**
- * A round icon button. Bare by default — a glyph in a bar. [disc] puts a faint disc of
- * that size behind the glyph, for buttons that sit inside a list; [size] is what a finger
- * can hit, and may be larger.
- */
+/** An icon button: a glyph with nothing behind it; [size] is what a finger can hit. */
 @Composable
 fun GlassIconButton(
     icon: ImageVector,
@@ -376,16 +373,11 @@ fun GlassIconButton(
     modifier: Modifier = Modifier,
     size: Dp = 44.dp,
     tint: Color = Palette.Label,
-    disc: Dp? = null,
-    iconSize: Dp = if (disc != null) disc * 0.56f else 24.dp,
+    iconSize: Dp = 24.dp,
 ) {
     Box(
         modifier = modifier
             .size(size)
-            .then(
-                if (disc == null) Modifier
-                else Modifier.drawBehind { drawCircle(tint.copy(alpha = TONE_FILL), disc.toPx() / 2) },
-            )
             .pressable(label = contentDescription, onClick = onClick)
             .semantics { this.contentDescription = contentDescription },
         contentAlignment = Alignment.Center,
@@ -401,41 +393,43 @@ fun GlassIconButton(
 
 // ── Buttons ───────────────────────────────────────────────────────────────────
 
-/**
- * Filled: the one primary action on a surface. Tinted: amber words on a faint
- * amber fill. Destructive: the same in red — never filled, since a destructive action is never the primary one
- * (a solid button gets pressed without being read).
- */
-enum class ButtonKind { Filled, Tinted, Destructive }
-
-/** The one button shape, a capsule like everything round on the player; see [ButtonKind]. */
+/** The one primary action on a page: solid amber, a capsule. Everything lesser is a [TextAction]. */
 @Composable
-fun PillButton(
-    text: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    kind: ButtonKind = ButtonKind.Filled,
-    enabled: Boolean = true,
-) {
-    val tone = when {
-        !enabled -> Palette.TertiaryLabel
-        kind == ButtonKind.Destructive -> Palette.Destructive
-        else -> Palette.Accent
-    }
-    val content = when {
-        enabled && kind == ButtonKind.Filled -> Palette.OnAccent
-        else -> tone
-    }
+fun PillButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
             .heightIn(min = 44.dp)
             .clip(CircleShape)
-            .background(if (enabled && kind == ButtonKind.Filled) Palette.Accent else tone.copy(alpha = TONE_FILL))
-            .pressable(enabled = enabled, onClick = onClick)
+            .background(Palette.Accent)
+            .pressable(onClick = onClick)
             .padding(horizontal = 20.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(text, style = MaterialTheme.typography.labelLarge, color = content, textAlign = TextAlign.Center)
+        Text(text, style = MaterialTheme.typography.labelLarge, color = Palette.OnAccent, textAlign = TextAlign.Center)
+    }
+}
+
+/**
+ * An action inside a list or on a panel: its word in amber and nothing behind it, the way
+ * iOS sets one at the end of a row. A faint fill left a grey patch on the glass, and next
+ * to the row's own words it was the loudest thing there. The word ends where the row's
+ * other endings do; what a finger can hit is a full 44dp.
+ */
+@Composable
+fun TextAction(text: String, onClick: () -> Unit, enabled: Boolean = true) {
+    Box(
+        Modifier
+            .heightIn(min = 44.dp)
+            .widthIn(min = 44.dp)
+            .pressable(enabled = enabled, onClick = onClick),
+        contentAlignment = Alignment.CenterEnd,
+    ) {
+        Text(
+            text,
+            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+            color = if (enabled) Palette.Accent else Palette.TertiaryLabel,
+            maxLines = 1,
+        )
     }
 }
 
@@ -505,7 +499,7 @@ fun SegmentedControl(
 
 private val MarkWidth = 16.dp
 
-/** − | + in one flat capsule. */
+/** − | + : two glyphs parted by a hairline, straight on the surface. */
 @Composable
 fun Stepper(
     onDecrease: () -> Unit,
@@ -515,10 +509,7 @@ fun Stepper(
     modifier: Modifier = Modifier,
 ) {
     Row(
-        modifier
-            .height(36.dp)
-            .clip(CircleShape)
-            .background(Palette.SecondaryFill),
+        modifier.height(44.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         StepHalf(Icons.Rounded.Remove, stringResource(R.string.decrease), canDecrease, onDecrease)
@@ -666,6 +657,3 @@ fun ListRow(
         trailing?.invoke()
     }
 }
-
-/** How strongly a control's own colour fills it: enough to show the button's shape. */
-private const val TONE_FILL = 0.13f

@@ -6,6 +6,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.LaunchedEffect
 import app.baybook.ui.navigation.NavGraph
 import app.baybook.ui.theme.BaybookTheme
 import dagger.hilt.android.AndroidEntryPoint
@@ -13,14 +15,19 @@ import dagger.hilt.android.AndroidEntryPoint
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
-        // Light icons on transparent bars, always: the app is dark whatever the system is.
-        enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
-            navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
-        )
+        enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         setContent {
-            BaybookTheme { NavGraph() }
+            val dark = isSystemInDarkTheme()
+            // Transparent bars with icons that show on the page. Again on every change: the
+            // theme changes under a running activity (configChanges), so the voice, an open
+            // sheet and the place on the page are not disturbed.
+            LaunchedEffect(dark) {
+                val bars = if (dark) SystemBarStyle.dark(Color.TRANSPARENT)
+                else SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+                enableEdgeToEdge(bars, bars)
+            }
+            BaybookTheme(dark) { NavGraph() }
         }
     }
 }

@@ -111,6 +111,10 @@
 
     <!-- Settings -->
     <string name="app_language">App language</string>
+    <string name="appearance">Appearance</string>
+    <string name="appearance_system">System</string>
+    <string name="appearance_light">Light</string>
+    <string name="appearance_dark">Dark</string>
     <string name="models">Models</string>
     <string name="model_speech">Voice model</string>
     <string name="model_translation">Translation model</string>

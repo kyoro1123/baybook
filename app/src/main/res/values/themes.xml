@@ -1,8 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Dark from the first frame. The window is drawn before Compose runs, and a light
-         platform theme flashed white on every cold start of a dark app. -->
-    <style name="Theme.Baybook" parent="android:Theme.Material.NoActionBar">
+    <!-- Right from the first frame. The window is drawn before Compose runs, and the wrong
+         ground flashes on every cold start; values-night/colors.xml has the dark one. -->
+    <style name="Theme.Baybook" parent="android:Theme.DeviceDefault.DayNight">
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowActionBar">false</item>
         <item name="android:windowBackground">@color/background</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>

@@ -29,6 +29,10 @@ class SettingsStore @Inject constructor(
         // 2× was offered once; a phone left on it gets the fastest there is now.
         .map { (it / 1000f).coerceAtMost(1.5f) }.distinctUntilChanged()
 
+    /** The night mode chosen for the app, as the system numbers them; null until one is. */
+    val nightMode: Flow<Int?> = dataStore.data.map { it[K.NIGHT_MODE] }.distinctUntilChanged()
+
+    suspend fun setNightMode(mode: Int) = put(K.NIGHT_MODE, mode)
     suspend fun setFontSize(size: Int) = put(K.FONT_SIZE, size)
     /** Stored in permille so the whole store needs one key type. */
     suspend fun setSpeechRate(rate: Float) = put(K.SPEECH_RATE_PERMILLE, (rate * 1000).toInt())
@@ -43,6 +47,7 @@ class SettingsStore @Inject constructor(
 
     private object K {
         val SPEECH_RATE_PERMILLE = intPreferencesKey("speech_rate_permille")
+        val NIGHT_MODE = intPreferencesKey("night_mode")
         val FONT_SIZE = intPreferencesKey("font_size")
     }
 }

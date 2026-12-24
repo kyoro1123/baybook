@@ -38,6 +38,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import app.baybook.ui.theme.Palette
 import androidx.core.graphics.createBitmap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -68,7 +69,7 @@ fun CoverArt(
         modifier
             .shadow(elevation, shape, ambientColor = Color.Black, spotColor = Color.Black)
             .clip(shape)
-            .border(0.5.dp, Color(0x1FFFFFFF), shape),
+            .border(0.5.dp, Palette.Separator, shape),
     ) {
         val image = bitmap
         if (image != null) {
@@ -120,7 +121,7 @@ private object CoverCache {
 
 /**
  * Two stops of one muted hue, picked by the title so a book keeps its colour. Muted so a
- * shelf of them does not out-shout the black around it.
+ * shelf of them does not out-shout the page around it.
  */
 private fun generatedColours(title: String): Pair<Color, Color> {
     val hue = ((title.hashCode().toLong() and 0xFFFFFFFFL) % 360L).toFloat()

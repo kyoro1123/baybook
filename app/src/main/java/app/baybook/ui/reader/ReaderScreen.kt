@@ -455,7 +455,7 @@ private fun SheetButton(
 }
 
 /**
- * The translation shown or put away: a faint disc, or a solid bright one. The difference
+ * The translation shown or put away: a bare glyph, or a solid amber disc. The difference
  * is in brightness as well as hue, and the card itself is on the page or not.
  */
 @Composable
@@ -464,7 +464,7 @@ private fun TranslateToggle(on: Boolean, onClick: () -> Unit) {
     val name = stringResource(R.string.translation)
     val status = stringResource(if (on) R.string.translation_shown else R.string.translation_hidden)
     // Fades rather than switching in a frame; the shape never changes, only its colour.
-    val fill by animateColorAsState(if (on) Palette.Accent else Palette.SecondaryFill, tween(MOTION_MS), label = "fill")
+    val fill by animateColorAsState(if (on) Palette.Accent else Palette.Accent.copy(alpha = 0f), tween(MOTION_MS), label = "fill")
     val tint by animateColorAsState(if (on) Palette.OnAccent else Palette.Label, tween(MOTION_MS), label = "tint")
     Box(
         Modifier
