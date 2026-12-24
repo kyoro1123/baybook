@@ -37,7 +37,7 @@ Drop in an EPUB, MOBI, AZW3 or TXT file and hit play. Tables of contents, footno
 
 ### Natural voices
 
-<img src="docs/images/voices_en.png" alt="Speed, voice and sleep timer" />
+<img src="docs/images/voices_en.png" alt="Text size, speed, voices and the sleep timer, opened from the player" />
 
 - Four Mandarin voices and four English ones, British and American.
 - Each book keeps its own narrator, and you can preview a voice before you pick it.
@@ -47,9 +47,9 @@ Drop in an EPUB, MOBI, AZW3 or TXT file and hit play. Tables of contents, footno
 
 ### Translate the paragraph you're on
 
-<img src="docs/images/translate_en.png" alt="Translation card above the text" />
+<img src="docs/images/translate_en.png" alt="The translation, opened from the player under the paragraph" />
 
-- Learning Chinese or English? Tap the translate button and the paragraph you're on shows up in the other language.
+- Learning Chinese or English? Tap **Translation** and the player opens up to show the paragraph you're on in the other language.
 - Tap again and it gets out of your way, and the reading picks up where it left off.
 - The translator reads the paragraph before too, so names and forms of address stay consistent.
 
@@ -58,8 +58,15 @@ Drop in an EPUB, MOBI, AZW3 or TXT file and hit play. Tables of contents, footno
 - Quiet glass that takes its colour from the page behind it, in a dark and a light theme, following your phone unless you choose. Warm grey on near-black doesn't glare at 1 a.m.; dark ink on warm paper holds up in daylight.
 - English books are set in Literata, a typeface designed for long reads on screens.
 - Text follows the book's own paragraphs.
-- Every cover is a holographic card: slide a finger sideways across it and it tilts and catches the light. Give a book one of seven stars for a bolder foil, each star with its own, and you can narrow the library to any one of them.
-- Find a book on your shelf by title or author.
+- Chapters come from the book's own table of contents. Tap the title to see them all, or search for one by name.
+
+### A shelf of foil cards
+
+<img src="docs/images/cards_en.png" alt="A cover tilting under a finger, its rainbow foil catching the light" />
+
+- Every cover is a holographic card: slide a finger sideways across it and it tilts and catches the light. Leave it alone and it's just the cover.
+- Give a book one of seven coloured stars for a bolder foil, each star with its own. What the colours mean is up to you.
+- Tap a star at the top of the library to see only those books, or search by title or author.
 
 ## Privacy
 

@@ -26,16 +26,8 @@ captures/
 # Local agent state
 .claude/
 
-
 # Test books for the import pipeline: copyrighted, never committed.
 /books/
 
 # Python bytecode from tools/
 __pycache__/
-
-# Local source material, kept here but never committed: the icon's original sticker
-# art (the icons and docs/images/icon.png are generated from it) and voice reference
-# recordings used when choosing voices.
-/Shouting Chibi Border Collie Sticker.png
-/Goofy Shocked Dog Sticker.png
-/CSEMOTIONS-FishSpeech-WavLab/

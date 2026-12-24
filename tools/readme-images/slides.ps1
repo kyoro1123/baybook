@@ -1,17 +1,20 @@
 ﻿<#
-Builds README's showcase images (docs/images/hero_*, listen_*, translate_*, voices_*)
+Builds README's showcase images (docs/images/hero_*, listen_*, translate_*, voices_*, cards_*)
 from real phone screenshots: a graphite canvas, the screenshots in phone frames, and for
-the three feature slides a heading and two lines of text beside the phone.
+the four feature slides a heading and two lines of text beside the phone.
 
-Screenshots (1200x2608 here), eight of them, named <lang>_<screen>.png in -Src:
-  library      the shelf searched for one book, so a single public-domain cover shows
+Screenshots (1200x2608 here), ten of them, named <lang>_<screen>.png in -Src:
+  library      the shelf narrowed to one star that only public-domain books carry; taken
+               right after the star is tapped, before long titles start to scroll
   playing      the reader while the voice reads (top bar folded to its pill)
-  translation  the translation card open
-  voices       the reading settings sheet
+  translation  the translation open, in the light theme so that both themes are seen
+  voices       the reader's settings open
+  cards        a book's sheet with a finger held on the cover (rainbow star)
 Take them on the phone in each UI language (Settings > language) with
   adb exec-out screencap -p > en_playing.png
-Only public-domain books may appear (Alice's Adventures in Wonderland was used in
-2026-12): the images are public on GitHub. The status bar is painted over here.
+Only public-domain books may appear (Project Gutenberg's Alice, Moby Dick, Pride and
+Prejudice and The Wizard of Oz in 2026-12): the images are public on GitHub. The status
+bar is painted over here.
 
 usage (Windows PowerShell):
   powershell -ExecutionPolicy Bypass -File tools/readme-images/slides.ps1 -Src <shots> -Out docs/images
@@ -88,6 +91,7 @@ foreach ($lang in 'en', 'zh') {
     $play = Get-Screen "${lang}_playing"
     $tr = Get-Screen "${lang}_translation"
     $voice = Get-Screen "${lang}_voices"
+    $cards = Get-Screen "${lang}_cards"
 
     # Hero: three phones, the middle one forward.
     $W = 1800; $H = 1100
@@ -105,11 +109,13 @@ foreach ($lang in 'en', 'zh') {
     $slides = if ($lang -eq 'en') { @(
         @('listen', $play, 'The page follows the voice', "The paragraph being read lights up and the page`nmoves along with it. Touch the text and the voice`nwaits; let go and it carries on."),
         @('translate', $tr, 'Stuck on a paragraph?', "Tap translate. The paragraph you're on shows up`nin the other language, translated on your phone.`nTap again and reading picks up where it left off."),
-        @('voices', $voice, 'A narrator for every book', "Four Mandarin voices and four English ones.`nPreview before you pick, speed up to 1.5x without`nthe chipmunk effect, or set a sleep timer.")
+        @('voices', $voice, 'A narrator for every book', "Four Mandarin voices and four English ones.`nPreview before you pick, speed up to 1.5x without`nthe chipmunk effect, or set a sleep timer."),
+        @('cards', $cards, 'Every cover is a foil card', "Slide a finger across a cover and it tilts and`ncatches the light. Seven stars, each with a foil`nof its own, sort your library too.")
     ) } else { @(
         @('listen', $play, '声音读到哪，页面就跟到哪', "正在读的这一段会亮起来，页面随着声音往下走。`n手指一碰，声音就停下来等你；松手接着读。"),
-        @('translate', $tr, '看不懂的一段，点一下「译」', "这一段的译文就显示在下方，全程在手机上完成。`n再点一下收起，从刚才的地方接着往下读。"),
-        @('voices', $voice, '每本书，选一个声音', "中文四种，英文四种，选之前可以先试听。`n最高 1.5 倍速且不变调，也可以定时停止。")
+        @('translate', $tr, '看不懂的一段，点一下「译文」', "译文从播放栏里展开，全程在手机上完成。`n再点一下收起，从刚才的地方接着往下读。"),
+        @('voices', $voice, '每本书，选一个声音', "中文四种，英文四种，选之前可以先试听。`n最高 1.5 倍速且不变调，也可以定时停止。"),
+        @('cards', $cards, '每张封面都是闪卡', "手指划过封面，它会倾斜、反光。`n七种颜色的星星各有一种箔面，还能用来筛选书库。")
     ) }
 
     $i = 0
