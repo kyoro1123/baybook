@@ -1,5 +1,10 @@
 package app.baybook.ui
 
+import app.baybook.ui.reader.SleepOption
+import app.baybook.ui.voice.VoiceUiState
+import app.baybook.ui.voice.VoiceSection
+import app.baybook.ui.reader.ReadingSettings
+import app.baybook.ui.reader.Drawer
 import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -250,7 +255,18 @@ class ScreenshotTest {
     }
 
     @Test
-    fun reader_chapters() = shoot("reader_chapters") { Reader(ReaderFixture, choosing = true) }
+    fun reader_chapters() = shoot("reader_chapters") { Reader(ReaderFixture, drawer = Drawer.Chapters) }
+
+    @Test
+    fun reader_settings() = shoot("reader_settings") { Reader(ReaderFixture, drawer = Drawer.Settings) }
+
+    @Test
+    @Config(qualifiers = "+en")
+    fun reader_settings_en() = shoot("reader_settings_en") { Reader(ReaderFixture, drawer = Drawer.Settings) }
+
+    @Test
+    fun reader_settings_large_font() =
+        shoot("reader_settings_large_font", fontScale = 1.5f) { Reader(ReaderFixture, drawer = Drawer.Settings) }
 
     @Test
     fun reader_error() = shoot("reader_error") {
@@ -391,13 +407,17 @@ class ScreenshotTest {
     }
 
     @Composable
-    private fun Reader(state: ReaderUiState, sleepLeft: String? = null, choosing: Boolean = false) {
+    private fun Reader(state: ReaderUiState, sleepLeft: String? = null, drawer: Drawer? = null) {
         ReaderContent(
             state = state, fontSize = 17, sleepLeft = sleepLeft,
-            onBack = {}, chapters = Chapters400, onChapters = {}, onChapterOpen = {}, onSettings = {}, onModels = {},
+            onBack = {}, chapters = Chapters400, onChapters = {}, onChapterOpen = {},
+            settings = {
+                ReadingSettings(17, {}, 1f, {}, SleepOption.OFF, {}) { VoiceSection(VoiceUiState(), {}, {}) }
+            },
+            onModels = {},
             onPlayPause = {}, onToggleTranslation = {}, onTapChunk = {},
             onTouchDown = {}, onScrolledToChunk = {}, onScrub = {}, onTouchUp = {},
-            onDismissError = {}, initialChoosing = choosing,
+            onDismissError = {}, initialDrawer = drawer,
         )
     }
 

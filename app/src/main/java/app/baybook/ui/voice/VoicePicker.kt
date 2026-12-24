@@ -147,8 +147,13 @@ class VoicePickerViewModel @Inject constructor(
 @Composable
 fun VoiceSection(viewModel: VoicePickerViewModel) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    VoiceSection(state, onVoice = viewModel::setVoice, onPreview = viewModel::preview)
+}
 
-    Section(header = stringResource(R.string.voices)) {
+/** The voices as a function of their state, so they can be rendered without a device. */
+@Composable
+fun VoiceSection(state: VoiceUiState, onVoice: (Speaker) -> Unit, onPreview: (Speaker) -> Unit) {
+    Section(header = stringResource(R.string.voices), gap = 14.dp) {
         state.options.forEachIndexed { index, speaker ->
             if (index > 0) RowDivider()
             VoiceRow(
@@ -156,8 +161,8 @@ fun VoiceSection(viewModel: VoicePickerViewModel) {
                 detail = voiceDetail(speaker),
                 selected = state.current == speaker,
                 previewing = state.previewing == speaker,
-                onClick = { viewModel.setVoice(speaker) },
-                onPreview = { viewModel.preview(speaker) },
+                onClick = { onVoice(speaker) },
+                onPreview = { onPreview(speaker) },
             )
         }
     }

@@ -78,7 +78,6 @@
     <string name="voice_model_downloading">Downloading voice model · %1$d%%</string>
     <string name="translation_model_missing">Translation model not downloaded</string>
     <string name="go_download">Download</string>
-    <string name="reading_settings">Reading settings</string>
     <string name="reading_settings_description">Reading settings: text size, speed, voice, timer</string>
     <string name="translation">Translation</string>
     <string name="show_translation">Show translation</string>

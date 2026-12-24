@@ -580,6 +580,8 @@ fun Section(
     modifier: Modifier = Modifier,
     header: String? = null,
     footer: String? = null,
+    /** The space that parts it from the group above; less where a panel has to fit the screen. */
+    gap: Dp = 26.dp,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     // With the rows' own 16dp, words start 20dp in: in line with the titles above them.
@@ -589,10 +591,10 @@ fun Section(
                 header,
                 style = MaterialTheme.typography.bodySmall,
                 color = Palette.SecondaryLabel,
-                modifier = Modifier.padding(start = 16.dp, top = 26.dp, bottom = 7.dp),
+                modifier = Modifier.padding(start = 16.dp, top = gap, bottom = 7.dp),
             )
         } else {
-            Spacer(Modifier.height(20.dp))
+            Spacer(Modifier.height(gap - 6.dp))
         }
         Column(Modifier.fillMaxWidth(), content = content)
         if (footer != null) {

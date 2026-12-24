@@ -1,5 +1,6 @@
 package app.baybook.ui.reader
 
+import app.baybook.ui.design.PanelShape
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -55,7 +56,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.CornerRadius
@@ -81,7 +81,6 @@ import app.baybook.ui.chapterTitle
 import app.baybook.ui.design.BackButton
 import app.baybook.ui.design.FeedbackOverlay
 import app.baybook.ui.design.GlassScaffold
-import app.baybook.ui.design.GlassSheet
 import app.baybook.ui.design.GlassStyle
 import app.baybook.ui.design.GlassTopBar
 import app.baybook.ui.design.MOTION_MS
@@ -118,13 +117,10 @@ fun ReaderScreen(
     val chapters by viewModel.chapters.collectAsStateWithLifecycle()
     val sleep by viewModel.sleep.collectAsStateWithLifecycle()
     val sleepMinutes by viewModel.sleepMinutes.collectAsStateWithLifecycle()
-    var settings by remember { mutableStateOf(false) }
 
     // Following along needs the page lit, and nobody touches it. With a sleep timer set the
     // reader is on the way to bed, and the screen goes dark as it always does.
     if (state.reader.playing && !state.reader.lastParagraph && sleep == SleepOption.OFF) KeepScreenOn()
-
-    if (settings) ReadingSettings(viewModel, voices, onDismiss = { settings = false })
 
     ReaderContent(
         state = state,
@@ -138,7 +134,17 @@ fun ReaderScreen(
         chapters = chapters,
         onChapters = viewModel::refreshChapters,
         onChapterOpen = viewModel::openChapter,
-        onSettings = { settings = true },
+        settings = {
+            val rate by viewModel.speechRate.collectAsStateWithLifecycle()
+            ReadingSettings(
+                fontSize = fontSize,
+                onFontSize = viewModel::setFontSize,
+                rate = rate,
+                onRate = viewModel::setSpeechRate,
+                sleep = sleep,
+                onSleep = viewModel::setSleepTimer,
+            ) { VoiceSection(voices) }
+        },
         onModels = onModels,
         onPlayPause = viewModel::onPlayPause,
         onToggleTranslation = viewModel::toggleTranslation,
@@ -172,7 +178,8 @@ fun ReaderContent(
     /** The chapter list is being opened. */
     onChapters: () -> Unit,
     onChapterOpen: (String) -> Unit,
-    onSettings: () -> Unit,
+    /** What the player holds when it is opened for them: [ReadingSettings]. */
+    settings: @Composable () -> Unit = {},
     onModels: () -> Unit,
     onPlayPause: () -> Unit,
     onToggleTranslation: () -> Unit,
@@ -183,18 +190,18 @@ fun ReaderContent(
     onScrub: (Float) -> Unit,
     onTouchUp: () -> Unit,
     onDismissError: () -> Unit,
-    /** Whether the chapter list is open to begin with. */
-    initialChoosing: Boolean = false,
+    /** What is open to begin with. */
+    initialDrawer: Drawer? = null,
 ) {
-    var choosing by remember { mutableStateOf(initialChoosing) }
-    BackHandler(choosing) { choosing = false }
+    var drawer by remember { mutableStateOf(initialDrawer) }
+    BackHandler(drawer != null) { drawer = null }
     // While the voice is reading and nobody is touching anything, the top bar steps back
     // and leaves the page to the text. Any touch on the page or the bar brings it back;
     // pausing keeps it up, since pausing is when you go looking for something.
     var barAwake by remember { mutableStateOf(true) }
     val playing = state.reader.playing
-    LaunchedEffect(barAwake, playing, choosing) {
-        if (!playing || choosing) barAwake = true
+    LaunchedEffect(barAwake, playing, drawer) {
+        if (!playing || drawer != null) barAwake = true
         else if (barAwake) {
             delay(BAR_IDLE_MS)
             barAwake = false
@@ -210,28 +217,38 @@ fun ReaderContent(
                 subtitle = state.chapter?.let { chapterTitle(it.title, it.index) },
                 subtitleEnd = state.positionLabel,
                 navigation = { BackButton(onBack) },
-                onTitleClick = { if (!choosing) onChapters(); choosing = !choosing },
+                onTitleClick = {
+                    if (drawer != Drawer.Chapters) onChapters()
+                    drawer = Drawer.Chapters.takeIf { drawer != it }
+                },
                 titleClickLabel = stringResource(R.string.chapters),
                 quiet = !barAwake,
                 onWake = { barAwake = true },
-                open = choosing,
+                open = drawer == Drawer.Chapters,
                 drawer = {
-                    ChapterList(chapters, state.chapter?.id, onOpen = { choosing = false; onChapterOpen(it) })
+                    ChapterList(chapters, state.chapter?.id, onOpen = { drawer = null; onChapterOpen(it) })
                 },
             )
         },
         bottomBar = {
             PlayerBar(
                 state = state,
-                // One thing to read at a time: the list of chapters sets it aside.
-                translation = state.translation.takeIf { !choosing },
+                // One thing open at a time: a drawer sets the translation aside.
+                translation = state.translation.takeIf { drawer == null },
                 prose = proseStyle(state.language.translateTo, translationSize(fontSize)),
                 sleepLeft = sleepLeft,
                 onPlayPause = onPlayPause,
-                onToggleTranslation = { choosing = false; onToggleTranslation() },
-                onSettings = onSettings,
+                onToggleTranslation = {
+                    // Set aside, it is not to be seen: the button brings it back before it puts it away.
+                    val aside = drawer != null && state.reader.translating
+                    drawer = null
+                    if (!aside) onToggleTranslation()
+                },
+                settingsOpen = drawer == Drawer.Settings,
+                onSettings = { drawer = Drawer.Settings.takeIf { drawer != it } },
+                settings = settings,
                 onModels = onModels,
-                onScrubStart = { barAwake = true; choosing = false; onTouchDown() },
+                onScrubStart = { barAwake = true; drawer = null; onTouchDown() },
                 onScrub = onScrub,
                 onScrubEnd = onTouchUp,
             )
@@ -283,20 +300,23 @@ fun ReaderContent(
                 }
             }
         }
-        // A touch on the page puts the chapter list away and does nothing else: a tap that also
+        // A touch on the page puts away what is open and does nothing else: a tap that also
         // started reading from there would be a surprise.
-        if (choosing) {
+        if (drawer != null) {
             Box(
                 Modifier.fillMaxSize().pointerInput(Unit) {
                     awaitEachGesture {
                         awaitFirstDown().consume()
-                        choosing = false
+                        drawer = null
                     }
                 },
             )
         }
     }
 }
+
+/** What the bars can open to hold: the top one the chapters, the player the settings. */
+enum class Drawer { Chapters, Settings }
 
 // ── Player ────────────────────────────────────────────────────────────────────
 
@@ -305,7 +325,7 @@ fun ReaderContent(
  * top. Play is in the very middle, where the thumb finds it without looking; the
  * translation is on one side and the settings on the other, far enough not to be hit for it.
  *
- * It grows upward to hold the translation, as the top bar grows downward for the chapters: a
+ * It grows upward to hold the translation or the settings, as the top bar grows downward for the chapters: a
  * second panel rising behind it looked like something that had come out of nowhere.
  *
  * The play button keeps its shape in every state — before the voice is downloaded it
@@ -320,7 +340,9 @@ private fun PlayerBar(
     sleepLeft: String?,
     onPlayPause: () -> Unit,
     onToggleTranslation: () -> Unit,
+    settingsOpen: Boolean,
     onSettings: () -> Unit,
+    settings: @Composable () -> Unit,
     onModels: () -> Unit,
     onScrubStart: () -> Unit,
     onScrub: (Float) -> Unit,
@@ -338,63 +360,70 @@ private fun PlayerBar(
             .padding(horizontal = PanelInset)
             .padding(bottom = PanelInset),
     ) {
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .panel(style = if (translation != null) GlassStyle.Soft else GlassStyle.Regular)
-                .padding(horizontal = 12.dp)
-                .padding(bottom = 10.dp),
-        ) {
-            // Cleared the moment it is put away, but there must be something to fade.
-            val shown = rememberLastNonNull(translation)
+        val glass = when {
+            settingsOpen -> GlassStyle.Thick
+            translation != null -> GlassStyle.Soft
+            else -> GlassStyle.Regular
+        }
+        Column(Modifier.fillMaxWidth().panel(style = glass)) {
             AnimatedVisibility(
-                visible = translation != null,
+                visible = settingsOpen,
                 enter = drawerEnter(Alignment.Bottom),
                 exit = drawerExit(Alignment.Bottom),
-            ) { shown?.let { Translation(it, prose, onModels) } }
-            ScrubBar(
-                progress = state.progress,
-                enabled = state.chapter != null,
-                onStart = onScrubStart,
-                onScrub = onScrub,
-                onEnd = onScrubEnd,
-            )
-            AnimatedVisibility(
-                visible = state.needsVoice,
-                enter = fadeIn(tween(PANEL_MOTION_MS)) + expandVertically(tween(PANEL_MOTION_MS)),
-                exit = fadeOut(tween(PANEL_MOTION_MS)) + shrinkVertically(tween(PANEL_MOTION_MS)),
-                modifier = Modifier.align(Alignment.CenterHorizontally),
-            ) {
-                val downloaded = state.voiceDownload
-                ModelLink(
-                    if (downloaded == null) stringResource(R.string.voice_model_missing)
-                    else stringResource(R.string.voice_model_downloading, downloaded),
-                    // On its way there is nothing to do about it, only somewhere to look.
-                    action = if (downloaded == null) stringResource(R.string.go_download) else null,
-                    onClick = onModels,
-                    modifier = Modifier.padding(horizontal = 10.dp),
+            ) { settings() }
+            Column(Modifier.padding(horizontal = 12.dp).padding(bottom = 10.dp)) {
+                // Cleared the moment it is put away, but there must be something to fade.
+                val shown = rememberLastNonNull(translation)
+                AnimatedVisibility(
+                    visible = translation != null,
+                    enter = drawerEnter(Alignment.Bottom),
+                    exit = drawerExit(Alignment.Bottom),
+                ) { shown?.let { Translation(it, prose, onModels) } }
+                ScrubBar(
+                    progress = state.progress,
+                    enabled = state.chapter != null,
+                    onStart = onScrubStart,
+                    onScrub = onScrub,
+                    onEnd = onScrubEnd,
                 )
-            }
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                    TranslateToggle(on = state.reader.translating, onClick = onToggleTranslation)
-                }
-                PlayButton(
-                    playing = state.reader.playing,
-                    busy = state.waiting,
-                    enabled = !state.needsVoice,
-                    onClick = onPlayPause,
-                )
-                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                    PlayerButton(
-                        // The word, or what is left of a sleep timer: set and out of sight, it
-                        // had to be looked up to be trusted. Not the speed: "1×" here made the
-                        // button look like a speed control, one of several things inside.
-                        icon = Icons.Rounded.Tune,
-                        caption = sleepLeft ?: stringResource(R.string.settings),
-                        description = listOfNotNull(stringResource(R.string.reading_settings_description), sleepLeft).joinToString(" · "),
-                        onClick = onSettings,
+                AnimatedVisibility(
+                    visible = state.needsVoice,
+                    enter = fadeIn(tween(PANEL_MOTION_MS)) + expandVertically(tween(PANEL_MOTION_MS)),
+                    exit = fadeOut(tween(PANEL_MOTION_MS)) + shrinkVertically(tween(PANEL_MOTION_MS)),
+                    modifier = Modifier.align(Alignment.CenterHorizontally),
+                ) {
+                    val downloaded = state.voiceDownload
+                    ModelLink(
+                        if (downloaded == null) stringResource(R.string.voice_model_missing)
+                        else stringResource(R.string.voice_model_downloading, downloaded),
+                        // On its way there is nothing to do about it, only somewhere to look.
+                        action = if (downloaded == null) stringResource(R.string.go_download) else null,
+                        onClick = onModels,
+                        modifier = Modifier.padding(horizontal = 10.dp),
                     )
+                }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                        TranslateToggle(on = state.reader.translating, onClick = onToggleTranslation)
+                    }
+                    PlayButton(
+                        playing = state.reader.playing,
+                        busy = state.waiting,
+                        enabled = !state.needsVoice,
+                        onClick = onPlayPause,
+                    )
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                        PlayerButton(
+                            // The word, or what is left of a sleep timer: set and out of sight, it
+                            // had to be looked up to be trusted. Not the speed: "1×" here made the
+                            // button look like a speed control, one of several things inside.
+                            icon = Icons.Rounded.Tune,
+                            caption = sleepLeft ?: stringResource(R.string.settings),
+                            description = listOfNotNull(stringResource(R.string.reading_settings_description), sleepLeft).joinToString(" · "),
+                            onClick = onSettings,
+                            on = settingsOpen,
+                        )
+                    }
                 }
             }
         }
@@ -417,7 +446,10 @@ private fun ModelLink(text: String, action: String?, onClick: () -> Unit, modifi
     }
 }
 
-/** A button beside play: a glyph and the word for it. A bare glyph has to be learnt. */
+/**
+ * A button beside play: a glyph and the word for it, since a bare glyph has to be learnt.
+ * Both are amber while what it opens is open: the colour of what is chosen everywhere.
+ */
 @Composable
 private fun PlayerButton(
     icon: ImageVector,
@@ -426,9 +458,10 @@ private fun PlayerButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     label: String = description,
-    tint: Color = Palette.Label,
-    captionTint: Color = Palette.SecondaryLabel,
+    on: Boolean = false,
 ) {
+    val tint by animateColorAsState(if (on) Palette.Accent else Palette.Label, tween(MOTION_MS), label = "tint")
+    val captionTint by animateColorAsState(if (on) Palette.Accent else Palette.SecondaryLabel, tween(MOTION_MS), label = "captionTint")
     Column(
         modifier
             .widthIn(min = 72.dp)
@@ -446,16 +479,11 @@ private fun PlayerButton(
     }
 }
 
-/**
- * The translation shown or put away. Glyph and word turn amber while it is: the colour of
- * what is chosen everywhere, and of the rule beside the card, which is itself on the page.
- */
+/** The translation shown or put away. */
 @Composable
 private fun TranslateToggle(on: Boolean, onClick: () -> Unit) {
     val haptic = rememberHaptics()
     val status = stringResource(if (on) R.string.translation_shown else R.string.translation_hidden)
-    val tint by animateColorAsState(if (on) Palette.Accent else Palette.Label, tween(MOTION_MS), label = "tint")
-    val captionTint by animateColorAsState(if (on) Palette.Accent else Palette.SecondaryLabel, tween(MOTION_MS), label = "caption")
     PlayerButton(
         icon = Icons.Rounded.Translate,
         caption = stringResource(R.string.translation),
@@ -466,8 +494,7 @@ private fun TranslateToggle(on: Boolean, onClick: () -> Unit) {
         },
         modifier = Modifier.semantics { stateDescription = status },
         label = stringResource(if (on) R.string.hide_translation else R.string.show_translation),
-        tint = tint,
-        captionTint = captionTint,
+        on = on,
     )
 }
 
@@ -661,64 +688,70 @@ private fun Translation(state: TranslationState, prose: TextStyle, onModels: () 
     }
 }
 
-// ── Sheets ────────────────────────────────────────────────────────────────────
+// ── Settings ──────────────────────────────────────────────────────────────────
 
 /**
  * Everything about reading this book, in one place: how large the words are, how fast they
- * are read, by whom, and for how long. Changing the size moves nothing: the position is a
- * sentence, and a sentence does not care how it is laid out.
+ * are read, by whom, and for how long. In the player, so that play stays under the thumb: a
+ * voice is changed and tried while listening. Changing the size moves nothing: the position
+ * is a sentence, and a sentence does not care how it is laid out.
  */
 @Composable
-private fun ReadingSettings(
-    viewModel: ReaderViewModel,
-    voices: VoicePickerViewModel,
-    onDismiss: () -> Unit,
+fun ReadingSettings(
+    fontSize: Int,
+    onFontSize: (Int) -> Unit,
+    rate: Float,
+    onRate: (Float) -> Unit,
+    sleep: SleepOption,
+    onSleep: (SleepOption) -> Unit,
+    voices: @Composable () -> Unit,
 ) {
-    val fontSize by viewModel.fontSize.collectAsStateWithLifecycle()
-    val rate by viewModel.speechRate.collectAsStateWithLifecycle()
-    val sleep by viewModel.sleep.collectAsStateWithLifecycle()
-
-    GlassSheet(onDismiss = onDismiss, title = stringResource(R.string.reading_settings)) {
-        Column(Modifier.verticalScroll(rememberScrollState())) {
-            Section {
-                ListRow(
-                    title = stringResource(R.string.font_size),
-                    value = "$fontSize",
-                    trailing = {
-                        Stepper(
-                            onDecrease = { viewModel.setFontSize(fontSize - 1) },
-                            onIncrease = { viewModel.setFontSize(fontSize + 1) },
-                            canDecrease = fontSize > MIN_FONT,
-                            canIncrease = fontSize < MAX_FONT,
-                        )
-                    },
-                )
-            }
-
-            Section(header = stringResource(R.string.speed)) {
-                SegmentedControl(
-                    options = RATES.map(::rateLabel),
-                    // Stored in permille, so compare there rather than on floats.
-                    selected = RATES.indexOfFirst { (it * 1000).toInt() == (rate * 1000).toInt() },
-                    onSelect = { viewModel.setSpeechRate(RATES[it]) },
-                )
-            }
-
-            VoiceSection(voices)
-
-            // One row of segments, like speed: as a list of five rows the sheet grew taller
-            // than the screen, leaving nothing above it to tap or pull down.
-            Section(header = stringResource(R.string.sleep_timer), modifier = Modifier.padding(bottom = 20.dp)) {
-                val options = SleepOption.entries
-                SegmentedControl(
-                    options = options.map { it.label() },
-                    selected = options.indexOf(sleep),
-                    onSelect = { viewModel.setSleepTimer(options[it]) },
-                )
-            }
+    val tallest = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() } * 0.65f
+    Column(
+        Modifier
+            .heightIn(max = tallest)
+            // Kept inside the panel's upper corners.
+            .clip(PanelShape)
+            .verticalScroll(rememberScrollState())
+            .padding(bottom = 4.dp),
+    ) {
+        Section(gap = SettingsGap) {
+            ListRow(
+                title = stringResource(R.string.font_size),
+                value = "$fontSize",
+                trailing = {
+                    Stepper(
+                        onDecrease = { onFontSize(fontSize - 1) },
+                        onIncrease = { onFontSize(fontSize + 1) },
+                        canDecrease = fontSize > MIN_FONT,
+                        canIncrease = fontSize < MAX_FONT,
+                    )
+                },
+            )
+        }
+        Section(header = stringResource(R.string.speed), gap = SettingsGap) {
+            SegmentedControl(
+                options = RATES.map(::rateLabel),
+                // Stored in permille, so compare there rather than on floats.
+                selected = RATES.indexOfFirst { (it * 1000).toInt() == (rate * 1000).toInt() },
+                onSelect = { onRate(RATES[it]) },
+            )
+        }
+        voices()
+        // One row of segments, like speed: as a list of five rows it took half the panel.
+        Section(header = stringResource(R.string.sleep_timer), gap = SettingsGap) {
+            val options = SleepOption.entries
+            SegmentedControl(
+                options = options.map { it.label() },
+                selected = options.indexOf(sleep),
+                onSelect = { onSleep(options[it]) },
+            )
         }
     }
 }
+
+/** Close enough that all four groups show at once on an ordinary phone. */
+private val SettingsGap = 14.dp
 
 /** Slower for a foreign language, and the two faster steps a story can still be followed at. */
 private val RATES = listOf(0.75f, 1f, 1.25f, 1.5f)
