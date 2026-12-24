@@ -112,6 +112,7 @@ The internals (native layer, streaming synthesis, paragraph splitting) are writt
 - [Literata](https://github.com/googlefonts/literata): English body text, SIL Open Font License
 - [AndroidLiquidGlass](https://github.com/Kyant0/AndroidLiquidGlass) by Kyant: the lens in the glass follows its shader, Apache License 2.0
 - [foliate-js](https://github.com/johnfactotum/foliate-js): the MOBI and AZW3 reader is ported from its decoder, MIT License
+- [pokemon-cards-css](https://github.com/simeydotme/pokemon-cards-css) by Simon Goellner: the holographic cover is ported from it, GPL-3.0
 
 Models and fonts belong to their respective authors.
 

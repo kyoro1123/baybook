@@ -112,6 +112,7 @@ git -C third_party/zonos3 submodule update --init --depth 1 servers/ggml/ggml th
 - [Literata](https://github.com/googlefonts/literata)：英文正文字体，SIL Open Font License
 - [AndroidLiquidGlass](https://github.com/Kyant0/AndroidLiquidGlass)（Kyant）：玻璃的折射参考了它的着色器，Apache License 2.0
 - [foliate-js](https://github.com/johnfactotum/foliate-js)：MOBI / AZW3 的读取移植自它的解码器，MIT 许可证
+- [pokemon-cards-css](https://github.com/simeydotme/pokemon-cards-css)（Simon Goellner）：闪卡封面移植自它，GPL-3.0
 
 模型与字体的版权归各自作者所有。
 

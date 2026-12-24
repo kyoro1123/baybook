@@ -36,7 +36,6 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.baybook.ui.theme.Palette
 import androidx.core.graphics.createBitmap
@@ -58,17 +57,18 @@ fun CoverArt(
     title: String,
     path: String?,
     modifier: Modifier = Modifier,
-    corner: Dp = 8.dp,
-    elevation: Dp = 10.dp,
+    /** What lies on the cover itself, within its outline: [foil]. */
+    finish: Modifier = Modifier,
 ) {
     val bitmap by produceState(CoverCache.peek(path), path) {
         if (value == null && path != null) value = CoverCache.load(path)
     }
-    val shape = RoundedCornerShape(corner)
+    val shape = RoundedCornerShape(8.dp)
     Box(
         modifier
-            .shadow(elevation, shape, ambientColor = Color.Black, spotColor = Color.Black)
+            .shadow(10.dp, shape, ambientColor = Color.Black, spotColor = Color.Black)
             .clip(shape)
+            .then(finish)
             .border(0.5.dp, Palette.Separator, shape),
     ) {
         val image = bitmap

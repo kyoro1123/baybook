@@ -36,7 +36,10 @@ import app.baybook.ui.design.GlassSheet
 import app.baybook.ui.design.RowDivider
 import app.baybook.ui.design.Section
 import app.baybook.ui.design.SegmentedControl
+import app.baybook.ui.design.foil
 import app.baybook.ui.design.pressable
+import app.baybook.ui.design.rememberFoilState
+import app.baybook.ui.design.tilt
 import app.baybook.ui.theme.Palette
 
 /**
@@ -72,10 +75,12 @@ fun BookSheet(
 fun BookDetails(book: Book, onLanguage: (Language) -> Unit, onDelete: () -> Unit) {
     Column(Modifier.padding(bottom = 20.dp)) {
         Row(Modifier.padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            val foil = rememberFoilState()
             CoverArt(
                 title = bookTitle(book.title),
                 path = book.coverImagePath,
-                modifier = Modifier.width(64.dp).height(96.dp),
+                modifier = Modifier.width(144.dp).height(216.dp).tilt(foil),
+                finish = Modifier.foil(foil),
             )
             Spacer(Modifier.width(16.dp))
             Column {
