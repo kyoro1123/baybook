@@ -136,4 +136,17 @@
     <string name="clear_cache_message">Audio is made again when you listen. Reading progress stays.</string>
     <string name="about">About</string>
     <string name="version">Version</string>
+
+    <!-- A new version -->
+    <string name="update_title">Version %1$s</string>
+    <string name="update_hint">Your books and progress stay</string>
+    <string name="update">Update</string>
+    <string name="update_dismiss">Don\'t show this version again</string>
+    <string name="update_source">Downloaded from GitHub, so your network has to reach GitHub.</string>
+    <string name="update_install">It is saved to your phone\'s Download folder. Let Baybook install it, or open it from that folder yourself if you\'d rather not allow that.</string>
+    <string name="update_keeps">Install it over this version, without uninstalling first: your books and progress stay.</string>
+    <string name="update_downloading">Downloading %1$d%%</string>
+    <string name="update_failed">Download failed. Check that you can reach GitHub.</string>
+    <string name="install">Install</string>
+    <string name="open_downloads">Open Download folder</string>
 </resources>

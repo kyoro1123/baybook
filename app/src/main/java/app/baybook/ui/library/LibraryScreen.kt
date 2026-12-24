@@ -36,6 +36,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
@@ -76,6 +77,7 @@ import app.baybook.ui.design.LargeTitle
 import app.baybook.ui.design.MOTION_MS
 import app.baybook.ui.design.PillButton
 import app.baybook.ui.design.pressable
+import app.baybook.ui.settings.UpdateSheet
 import app.baybook.ui.theme.Palette
 
 /**
@@ -97,6 +99,18 @@ fun LibraryScreen(
     val error by viewModel.error.collectAsStateWithLifecycle()
     val needsVoice by viewModel.needsVoice.collectAsStateWithLifecycle()
     val voiceDownload by viewModel.voiceDownload.collectAsStateWithLifecycle()
+
+    val update by viewModel.updates.state.collectAsStateWithLifecycle()
+    var updating by rememberSaveable { mutableStateOf(false) }
+    update?.takeIf { updating }?.let {
+        UpdateSheet(
+            update = it,
+            onDownload = viewModel.updates::download,
+            onInstall = viewModel.updates::install,
+            onOpenFolder = viewModel.updates::openFolder,
+            onDismiss = { updating = false },
+        )
+    }
 
     val launcher = rememberLauncherForActivityResult(OpenDocument()) { uri ->
         uri?.let { viewModel.import(it) }
@@ -124,6 +138,9 @@ fun LibraryScreen(
         error = error,
         needsVoice = needsVoice,
         voiceDownload = voiceDownload,
+        newVersion = update?.takeIf { !it.dismissed }?.release?.toString(),
+        onUpdate = { updating = true },
+        onUpdateDismiss = viewModel.updates::dismiss,
         query = query,
         onQuery = { query = it },
         // Importing ends the search: the new book may not match what was typed, and
@@ -147,6 +164,10 @@ fun LibraryContent(
     needsVoice: Boolean = false,
     /** Percent of the voice downloaded, while it is on its way. */
     voiceDownload: Int? = null,
+    /** The release that is out and not installed, until the reader waves it away. */
+    newVersion: String? = null,
+    onUpdate: () -> Unit = {},
+    onUpdateDismiss: () -> Unit = {},
     /** What is typed in the search field; null while the field is closed. */
     query: String? = null,
     onQuery: (String?) -> Unit = {},
@@ -237,6 +258,17 @@ fun LibraryContent(
                     } else {
                         item(key = "gap", span = { GridItemSpan(maxLineSpan) }) {
                             Spacer(Modifier.animateItem().height(4.dp))
+                        }
+                    }
+                    if (newVersion != null && query == null) {
+                        item(key = "update", span = { GridItemSpan(maxLineSpan) }) {
+                            ShelfNotice(
+                                title = stringResource(R.string.update_title, newVersion),
+                                hint = stringResource(R.string.update_hint),
+                                onClick = onUpdate,
+                                onDismiss = onUpdateDismiss,
+                                modifier = Modifier.animateItem(),
+                            )
                         }
                     }
                     if (needsVoice && query == null) {
@@ -382,26 +414,45 @@ private fun BookTile(book: Book, progress: Float, onOpen: () -> Unit, onDetails:
  */
 @Composable
 private fun VoiceSetupRow(downloaded: Int?, onSetup: () -> Unit, modifier: Modifier = Modifier) {
-    Column(
+    ShelfNotice(
+        title = if (downloaded == null) stringResource(R.string.get_voice_model)
+        else stringResource(R.string.voice_model_downloading, downloaded),
+        hint = stringResource(R.string.voice_model_hint),
+        onClick = onSetup,
+        modifier = modifier,
+    )
+}
+
+/** Something to do that is not a book, above the covers. With [onDismiss] it can be waved away. */
+@Composable
+private fun ShelfNotice(
+    title: String,
+    hint: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    onDismiss: (() -> Unit)? = null,
+) {
+    Row(
         modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(20.dp))
             .background(Palette.TertiaryFill)
-            .pressable(label = stringResource(R.string.get_voice_model), onClick = onSetup)
-            .padding(horizontal = 18.dp, vertical = 14.dp),
+            .pressable(label = title, onClick = onClick)
+            .padding(start = 18.dp, end = if (onDismiss == null) 18.dp else 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            if (downloaded == null) stringResource(R.string.get_voice_model)
-            else stringResource(R.string.voice_model_downloading, downloaded),
-            style = MaterialTheme.typography.bodyLarge,
-            color = Palette.Accent,
-        )
-        Text(
-            stringResource(R.string.voice_model_hint),
-            style = MaterialTheme.typography.bodySmall,
-            color = Palette.SecondaryLabel,
-            modifier = Modifier.padding(top = 2.dp),
-        )
+        Column(Modifier.weight(1f).padding(vertical = 14.dp)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge, color = Palette.Accent)
+            Text(
+                hint,
+                style = MaterialTheme.typography.bodySmall,
+                color = Palette.SecondaryLabel,
+                modifier = Modifier.padding(top = 2.dp),
+            )
+        }
+        if (onDismiss != null) {
+            GlassIconButton(Icons.Rounded.Close, stringResource(R.string.update_dismiss), onDismiss)
+        }
     }
 }
 

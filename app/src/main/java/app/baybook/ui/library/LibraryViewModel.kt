@@ -9,6 +9,7 @@ import app.baybook.data.model.ModelStore
 import app.baybook.data.model.PackState
 import app.baybook.data.repository.BookRepository
 import app.baybook.data.repository.ProgressStore
+import app.baybook.data.update.UpdateStore
 import app.baybook.domain.model.Book
 import app.baybook.domain.model.Language
 import app.baybook.ui.error.describe
@@ -30,6 +31,7 @@ class LibraryViewModel @Inject constructor(
     private val bookRepository: BookRepository,
     progressStore: ProgressStore,
     models: ModelStore,
+    val updates: UpdateStore,
 ) : ViewModel() {
 
     /**
@@ -65,6 +67,7 @@ class LibraryViewModel @Inject constructor(
     val error = _error.asStateFlow()
 
     init {
+        updates.check()
         // Books on disk without a row come back, and books cleaned by an older pipeline
         // are cleaned again, before the shelf is trusted.
         viewModelScope.launch { runCatching { bookRepository.refreshLibrary() } }

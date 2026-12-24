@@ -26,6 +26,7 @@ import app.baybook.R
 import app.baybook.data.model.ModelPack
 import app.baybook.data.model.ModelSource
 import app.baybook.data.model.PackState
+import app.baybook.data.update.UpdateDownload
 import app.baybook.domain.error.ErrorCode
 import app.baybook.domain.model.Book
 import app.baybook.domain.model.Chapter
@@ -55,6 +56,7 @@ import app.baybook.ui.reader.TranslationState
 import app.baybook.ui.settings.Appearance
 import app.baybook.ui.settings.SettingsContent
 import app.baybook.ui.settings.SourceList
+import app.baybook.ui.settings.UpdateDetails
 import app.baybook.ui.theme.BaybookTheme
 import app.baybook.ui.theme.Palette
 import kotlinx.coroutines.awaitCancellation
@@ -270,6 +272,37 @@ class ScreenshotTest {
     }
 
     @Test
+    fun library_update() = shoot("library_update") {
+        LibraryContent(
+            books = Books,
+            importing = false,
+            error = null,
+            newVersion = "3.3",
+            onImport = {}, onBookOpen = {}, onBookDetails = {}, onSettingsOpen = {}, onDismissError = {},
+        )
+    }
+
+    /** Every state of the update sheet, one above the other. */
+    @Test
+    fun update() = shoot("update") { Updates() }
+
+    @Test
+    @Config(qualifiers = "+en")
+    fun update_en() = shoot("update_en") { Updates() }
+
+    @Composable
+    private fun Updates() {
+        Column(
+            Modifier.fillMaxSize().background(Palette.Background).padding(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            listOf(UpdateDownload.Ready, UpdateDownload.Failed, UpdateDownload.Running(0.42f)).forEach {
+                Box(Modifier.panel(style = GlassStyle.Thick)) { UpdateDetails(it, {}, {}, {}) }
+            }
+        }
+    }
+
+    @Test
     fun settings() = shoot("settings") { Settings(Language.ZH) }
 
     @Test
@@ -292,6 +325,7 @@ class ScreenshotTest {
             supported = true,
             cacheBytes = 312L * 1024 * 1024,
             version = "1.0 (abc1234)",
+            newVersion = "3.3",
             onBack = {}, onDownload = {}, onClearCache = {},
         )
     }

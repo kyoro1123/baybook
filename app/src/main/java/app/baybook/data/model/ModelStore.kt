@@ -8,6 +8,7 @@ import androidx.annotation.StringRes
 import androidx.core.content.edit
 import androidx.core.net.toUri
 import app.baybook.R
+import app.baybook.data.find
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -178,7 +179,7 @@ class ModelStore @Inject constructor(
     private fun poll(file: ModelFile) {
         val id = inFlight.getLong(file.name, 0)
         // No row means it was cancelled from the system's own list.
-        val download = query(id)
+        val download = downloads.find(id)
         val arrived = when (download?.status) {
             DownloadManager.STATUS_SUCCESSFUL -> {
                 _state.value += file.pack to PackState.Verifying
@@ -194,19 +195,6 @@ class ModelStore @Inject constructor(
             failures += file.pack
         }
         inFlight.edit { remove(file.name) }
-    }
-
-    /** [file] is where it actually landed: not always the name asked for (see [clearParts]). */
-    private class Download(val status: Int, val reason: Int, val bytes: Long, val file: File?)
-
-    private fun query(id: Long): Download? = downloads.query(DownloadManager.Query().setFilterById(id))?.use {
-        if (!it.moveToFirst()) return null
-        Download(
-            status = it.getInt(it.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS)),
-            reason = it.getInt(it.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON)),
-            bytes = it.getLong(it.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR)),
-            file = it.getString(it.getColumnIndexOrThrow(DownloadManager.COLUMN_LOCAL_URI))?.toUri()?.path?.let(::File),
-        )
     }
 
     /** Size and SHA-256 before the file gets its real name: a truncated model loads and then crashes. */
@@ -248,7 +236,7 @@ class ModelStore @Inject constructor(
         }
         // Progress in bytes across the pack, counting finished files as whole.
         val done = files.sumOf { file ->
-            if (path(file) != null) file.bytes else query(inFlight.getLong(file.name, 0))?.bytes ?: 0
+            if (path(file) != null) file.bytes else downloads.find(inFlight.getLong(file.name, 0))?.bytes ?: 0
         }
         return PackState.Downloading((done.toFloat() / bytes(pack)).coerceIn(0f, 1f))
     }

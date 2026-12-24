@@ -18,6 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -54,7 +55,18 @@ fun SettingsScreen(
     val packs by viewModel.packs.collectAsStateWithLifecycle()
     val cacheBytes by viewModel.cacheBytes.collectAsStateWithLifecycle()
     val appearance by viewModel.appearance.collectAsStateWithLifecycle()
+    val update by viewModel.updates.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    var updating by rememberSaveable { mutableStateOf(false) }
+    update?.takeIf { updating }?.let {
+        UpdateSheet(
+            update = it,
+            onDownload = viewModel.updates::download,
+            onInstall = viewModel.updates::install,
+            onOpenFolder = viewModel.updates::openFolder,
+            onDismiss = { updating = false },
+        )
+    }
     var choosing by remember { mutableStateOf<ModelPack?>(null) }
     choosing?.let { pack ->
         SourceSheet(
@@ -77,9 +89,11 @@ fun SettingsScreen(
         supported = viewModel.supported,
         cacheBytes = cacheBytes,
         version = viewModel.version,
+        newVersion = update?.release?.toString(),
         onBack = onBack,
         onDownload = { choosing = it },
         onClearCache = viewModel::clearCache,
+        onUpdate = { updating = true },
     )
 }
 
@@ -96,9 +110,12 @@ fun SettingsContent(
     supported: Boolean,
     cacheBytes: Long?,
     version: String,
+    /** The release that is out and not installed, if there is one. */
+    newVersion: String? = null,
     onBack: () -> Unit,
     onDownload: (ModelPack) -> Unit,
     onClearCache: () -> Unit,
+    onUpdate: () -> Unit = {},
 ) {
     var confirmClear by remember { mutableStateOf(false) }
 
@@ -184,6 +201,13 @@ fun SettingsContent(
             item {
                 Section(header = stringResource(R.string.about)) {
                     ListRow(title = stringResource(R.string.version), value = version)
+                    if (newVersion != null) {
+                        RowDivider()
+                        ListRow(
+                            title = stringResource(R.string.update_title, newVersion),
+                            trailing = { TextAction(stringResource(R.string.update), onUpdate) },
+                        )
+                    }
                 }
             }
         }

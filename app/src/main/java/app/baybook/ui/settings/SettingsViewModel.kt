@@ -9,6 +9,7 @@ import app.baybook.data.model.ModelSource
 import app.baybook.data.model.ModelStore
 import app.baybook.data.repository.SettingsStore
 import app.baybook.data.speech.SpeechCache
+import app.baybook.data.update.UpdateStore
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -30,6 +31,7 @@ class SettingsViewModel @Inject constructor(
     private val models: ModelStore,
     private val cache: SpeechCache,
     private val settings: SettingsStore,
+    val updates: UpdateStore,
 ) : ViewModel() {
 
     val packs = models.state

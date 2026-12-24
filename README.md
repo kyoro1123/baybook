@@ -62,7 +62,7 @@ Drop in an EPUB, MOBI, AZW3 or TXT file and hit play. Tables of contents, footno
 
 ## Privacy
 
-Everything happens on your phone: the voice, the translation, your library, your progress. No account, no analytics, no ads. The only time Baybook touches the internet is the one-time model download.
+Everything happens on your phone: the voice, the translation, your library, your progress. No account, no analytics, no ads. Baybook goes online for two things only: the one-time model download, and a look at GitHub for a new version when you open the app (at most once a day, sending nothing about you).
 
 ## Will it run on my phone?
 
@@ -80,7 +80,9 @@ On a phone that can't keep up, Baybook tells you up front instead of crashing, a
 2. Open the app and tap **Download the voice model**. Pick a source from the list; each one shows its speed (in mainland China that is usually ModelScope). It works over mobile data too, so Wi-Fi is kinder to your plan. You can start reading while it downloads.
 3. Tap **＋** to import an EPUB, MOBI, AZW3 or TXT file, then press play.
 
-> Want automatic updates? Add this repo to [Obtainium](https://github.com/ImranR98/Obtainium).
+When a major version comes out, a note at the top of your library lets you download it. Install it over the old one without uninstalling first, and your books and progress stay.
+
+> Small fixes are not announced. To get every version, add this repo to [Obtainium](https://github.com/ImranR98/Obtainium).
 
 <details>
 <summary><b>Building from source</b></summary>

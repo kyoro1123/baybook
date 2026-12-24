@@ -141,4 +141,17 @@
     <string name="clear_cache_message">再听时会重新生成，阅读进度不变。</string>
     <string name="about">关于</string>
     <string name="version">版本</string>
+
+    <!-- A new version -->
+    <string name="update_title">新版本 %1$s</string>
+    <string name="update_hint">覆盖安装，书和进度都会保留</string>
+    <string name="update">更新</string>
+    <string name="update_dismiss">不再提示这个版本</string>
+    <string name="update_source">安装包从 GitHub 下载，需要网络能访问 GitHub。</string>
+    <string name="update_install">下载后存在手机的「下载」文件夹。可以允许 Baybook 直接安装；不想开这个权限，就自己去文件夹里点开安装。</string>
+    <string name="update_keeps">直接覆盖安装，不要先卸载，书和进度都在。</string>
+    <string name="update_downloading">正在下载 %1$d%%</string>
+    <string name="update_failed">下载失败，请确认能访问 GitHub</string>
+    <string name="install">安装</string>
+    <string name="open_downloads">打开「下载」文件夹</string>
 </resources>
