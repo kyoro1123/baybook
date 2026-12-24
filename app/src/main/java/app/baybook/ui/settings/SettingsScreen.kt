@@ -1,5 +1,7 @@
 package app.baybook.ui.settings
 
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -96,7 +98,8 @@ fun SettingsContent(
     /** Null where the phone cannot switch it (before Android 13): the system language applies. */
     appLanguage: Language?,
     onAppLanguage: (Language) -> Unit,
-    appearance: Appearance,
+    /** Null for the moment before it is known. */
+    appearance: Appearance?,
     onAppearance: (Appearance) -> Unit,
     packs: Map<ModelPack, DownloadState>,
     packBytes: Map<ModelPack, Long>,
@@ -151,7 +154,8 @@ fun SettingsContent(
 
             item {
                 Section(header = stringResource(R.string.appearance)) {
-                    SegmentedControl(
+                    if (appearance == null) Spacer(Modifier.height(44.dp))
+                    else SegmentedControl(
                         options = Appearance.entries.map { stringResource(it.label) },
                         selected = appearance.ordinal,
                         onSelect = { onAppearance(Appearance.entries[it]) },

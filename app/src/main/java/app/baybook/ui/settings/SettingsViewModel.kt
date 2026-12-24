@@ -1,5 +1,6 @@
 package app.baybook.ui.settings
 
+import kotlinx.coroutines.flow.StateFlow
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.baybook.BuildConfig
@@ -35,8 +36,9 @@ class SettingsViewModel @Inject constructor(
 ) : ViewModel() {
 
     val packs = models.state
-    val appearance = settings.nightMode.map(Appearance::of)
-        .stateIn(viewModelScope, SharingStarted.Eagerly, Appearance.SYSTEM)
+    /** Null until read: the mark would start on the wrong choice and slide to the right one. */
+    val appearance: StateFlow<Appearance?> = settings.nightMode.map(Appearance::of)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
     val supported: Boolean = DeviceProfile.supportsLocalModels
     val version: String = BuildConfig.VERSION_NAME
 

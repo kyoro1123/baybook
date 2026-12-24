@@ -115,6 +115,8 @@ fun ReaderScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val fontSize by viewModel.fontSize.collectAsStateWithLifecycle()
+    // Here rather than in the drawer, which would open on the default and slide to the real one.
+    val rate by viewModel.speechRate.collectAsStateWithLifecycle()
     val chapters by viewModel.chapters.collectAsStateWithLifecycle()
     val sleep by viewModel.sleep.collectAsStateWithLifecycle()
     val sleepMinutes by viewModel.sleepMinutes.collectAsStateWithLifecycle()
@@ -135,7 +137,6 @@ fun ReaderScreen(
         chapters = chapters,
         onChapterOpen = viewModel::openChapter,
         settings = {
-            val rate by viewModel.speechRate.collectAsStateWithLifecycle()
             ReadingSettings(
                 fontSize = fontSize,
                 onFontSize = viewModel::setFontSize,

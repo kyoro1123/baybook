@@ -183,7 +183,8 @@ class ModelStore @Inject constructor(
         val download = downloads.find(id)
         val arrived = when (download?.status) {
             DownloadManager.STATUS_SUCCESSFUL -> {
-                _state.value += file.pack to DownloadState.Verifying
+                // Only the last file: said of an earlier one, the figure would go to 100 and back.
+                if (files(file.pack).all { it == file || path(it) != null }) _state.value += file.pack to DownloadState.Verifying
                 download.file != null && finish(file, download.file)
             }
             null, DownloadManager.STATUS_FAILED -> false

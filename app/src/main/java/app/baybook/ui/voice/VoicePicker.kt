@@ -1,5 +1,6 @@
 package app.baybook.ui.voice
 
+import androidx.compose.runtime.DisposableEffect
 import android.content.Context
 import androidx.annotation.OptIn
 import androidx.annotation.StringRes
@@ -126,7 +127,7 @@ class VoicePickerViewModel @Inject constructor(
         p.play()
     }
 
-    private fun stopPreview() {
+    fun stopPreview() {
         player?.stop()
         _state.update { it.copy(previewing = null) }
     }
@@ -147,6 +148,8 @@ class VoicePickerViewModel @Inject constructor(
 @Composable
 fun VoiceSection(viewModel: VoicePickerViewModel) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    // Put away, a sample goes quiet: nothing would be left to stop it with.
+    DisposableEffect(viewModel) { onDispose { viewModel.stopPreview() } }
     VoiceSection(state, onVoice = viewModel::setVoice, onPreview = viewModel::preview)
 }
 

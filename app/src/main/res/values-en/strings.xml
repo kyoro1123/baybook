@@ -110,8 +110,8 @@
     <string name="accent_mandarin">Mandarin</string>
     <string name="accent_british">British English</string>
     <string name="accent_american">American English</string>
-    <string name="voice_from_literary">From recordings of literary reading</string>
-    <string name="voice_from_announcing">From recordings of everyday announcements</string>
+    <string name="voice_from_literary">Literary reading</string>
+    <string name="voice_from_announcing">Everyday announcements</string>
     <string name="voice_male">Male voice</string>
     <string name="voice_female">Female voice</string>
 

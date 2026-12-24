@@ -159,6 +159,11 @@ class ReaderViewModel @Inject constructor(
                 _uiState.update { it.copy(needsVoice = !ready, voiceDownload = voice?.percent) }
             }
             .launchIn(viewModelScope)
+        models.state
+            .map { it[ModelPack.TRANSLATION] == DownloadState.Ready }
+            .distinctUntilChanged()
+            .onEach { ready -> if (ready && _uiState.value.translation?.needsModel == true) showTranslation() }
+            .launchIn(viewModelScope)
         viewModelScope.launch {
             val connected = ChapterPlayback.connect(context, ::onPlayback)
             if (connected == null) {

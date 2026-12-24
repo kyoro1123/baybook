@@ -1,5 +1,8 @@
 package app.baybook.ui.library
 
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import app.baybook.ui.design.rememberLastNonNull
 import androidx.compose.foundation.background
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -125,9 +128,12 @@ fun LibraryScreen(
     // Back undoes what narrows the shelf, last the star, before it leaves the app.
     BackHandler(enabled = query != null || star != null) { if (query != null) query = null else star = null }
 
-    // By id, so the sheet shows the book as it is now and closes if it goes away.
+    // By id, so the sheet shows the book as it is now. A deleted one is still drawn while its
+    // sheet slides away.
     var detailsId by rememberSaveable { mutableStateOf<String?>(null) }
-    books?.firstOrNull { it.id == detailsId }?.let { book ->
+    val details = rememberLastNonNull(books?.firstOrNull { it.id == detailsId })
+    if (detailsId != null && details != null) {
+        val book = details
         BookSheet(
             book = book,
             onStar = { viewModel.setStar(book.id, it) },
@@ -227,6 +233,13 @@ fun LibraryContent(
             )
         },
     ) { padding ->
+        val grid = rememberLazyGridState()
+        // What was looked for is read from the top, however far down the shelf the search began.
+        var looked by rememberSaveable { mutableStateOf(query) }
+        LaunchedEffect(query) {
+            if (query != looked && !query.isNullOrBlank()) grid.scrollToItem(0)
+            looked = query
+        }
         val view = remember(books, query, star) { ShelfView.of(books, query, star) }
         // All seven, always: the row looks the same whichever books have one. The first and
         // last line up with the title and the covers, not their targets' edges.
@@ -250,6 +263,7 @@ fun LibraryContent(
                     modifier = Modifier.padding(padding),
                 )
                 ShelfKind.Books -> LazyVerticalGrid(
+                    state = grid,
                     columns = GridCells.Adaptive(minSize = 150.dp),
                     contentPadding = PaddingValues(
                         start = 20.dp, end = 20.dp,
