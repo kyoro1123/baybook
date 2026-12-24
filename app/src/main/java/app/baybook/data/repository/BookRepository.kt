@@ -47,11 +47,6 @@ class BookRepository @Inject constructor(
     @param:ApplicationContext private val context: Context,
 ) {
 
-    /** The last few chapters opened: moving back and forth must not read them from disk again. */
-    private val cache = object : LinkedHashMap<String, ChapterText>(4, 0.75f, true) {
-        override fun removeEldestEntry(eldest: Map.Entry<String, ChapterText>) = size > 3
-    }
-
     /**
      * One book, watched rather than sampled: its voice and language are set on screens
      * the reader can reach and come back from. Emits null once the book is deleted.
@@ -141,7 +136,6 @@ class BookRepository @Inject constructor(
         val file = File(sourcesDir(), book.id).takeIf { it.exists() } ?: return
         val clean = BookCleaner.clean(BookFiles.read(file, null))
         bookDao.replaceChapters(book.id, writeChapters(book.id, clean), TextPipeline.VERSION)
-        synchronized(cache) { cache.keys.removeIf { it.startsWith("${book.id}_") } }
     }
 
     suspend fun setVoice(bookId: String, voiceId: String) =
@@ -220,15 +214,12 @@ class BookRepository @Inject constructor(
     suspend fun deleteBook(bookId: String) = withContext(Dispatchers.IO) {
         deleteFiles(bookId)
         bookDao.deleteById(bookId)
-        synchronized(cache) { cache.keys.removeIf { it.startsWith("${bookId}_") } }
     }
 
     suspend fun loadChapter(bookId: String, chapterId: String): Chapter =
         withContext(Dispatchers.IO) {
             val entity = chapterDao.get(chapterId) ?: error("No chapter $chapterId")
-            val text = synchronized(cache) { cache[chapterId] }
-                ?: ChapterText.of(readChapter(bookId, entity.index))
-                    .also { synchronized(cache) { cache[chapterId] = it } }
+            val text = ChapterText.of(readChapter(bookId, entity.index))
             Chapter(
                 id = chapterId,
                 bookId = bookId,

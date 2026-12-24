@@ -213,9 +213,9 @@ class BookCleanerTest {
     }
 
     @Test
-    fun `everything removed is accounted for`() {
+    fun `a scanner's credit is not read`() {
         val out = clean(chapter("c", Para("扫图：anzu"), Para("正文。")))
-        assertEquals(BookCleaner.Reason.CREDIT, out.removed.single().reason)
+        assertEquals(listOf("正文。"), out.chapters.single().paragraphs)
     }
 
     private fun chapter(title: String, vararg blocks: Block) = SourceChapter(title, title, blocks.toList())

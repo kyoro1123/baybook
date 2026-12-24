@@ -1,6 +1,5 @@
 package app.baybook.ui.library
 
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import app.baybook.ui.design.rememberLastNonNull
 import androidx.compose.foundation.background
@@ -192,6 +191,7 @@ fun LibraryContent(
     onSettingsOpen: () -> Unit,
     onDismissError: () -> Unit,
 ) {
+    val grid = rememberLazyGridState()
     GlassScaffold(
         topBar = {
             // The bar and the search field fade into each other rather than swapping.
@@ -205,7 +205,8 @@ fun LibraryContent(
                     if (searching) {
                         GlassSearchBar(
                             query = query.orEmpty(),
-                            onQuery = onQuery,
+                            // What was looked for is read from the top, however far down the search began.
+                            onQuery = { grid.requestScrollToItem(0); onQuery(it) },
                             placeholder = stringResource(R.string.search_books_hint),
                             onClose = { onQuery(null) },
                         )
@@ -233,13 +234,6 @@ fun LibraryContent(
             )
         },
     ) { padding ->
-        val grid = rememberLazyGridState()
-        // What was looked for is read from the top, however far down the shelf the search began.
-        var looked by rememberSaveable { mutableStateOf(query) }
-        LaunchedEffect(query) {
-            if (query != looked && !query.isNullOrBlank()) grid.scrollToItem(0)
-            looked = query
-        }
         val view = remember(books, query, star) { ShelfView.of(books, query, star) }
         // All seven, always: the row looks the same whichever books have one. The first and
         // last line up with the title and the covers, not their targets' edges.

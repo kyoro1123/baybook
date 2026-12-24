@@ -40,10 +40,7 @@ class SpeechCache(
         part.outputStream().use { it.write(pcm, 0, length) }
         synchronized(lock) {
             val replaced = file.length()
-            if (!part.renameTo(file)) {
-                file.delete()
-                part.renameTo(file)
-            }
+            part.renameTo(file)
             if (total >= 0) total += length - replaced
             if (sizeLocked() > limitBytes) trimLocked()
         }

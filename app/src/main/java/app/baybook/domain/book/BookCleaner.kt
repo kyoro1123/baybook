@@ -20,31 +20,20 @@ package app.baybook.domain.book
  */
 object BookCleaner {
 
-    /** INLINE: the paragraph stayed, with something taken out of it. */
-    enum class Reason { SECTION, GUTENBERG, CONTENTS, NOTE, CREDIT, AD, WATERMARK, IMAGE, LINK, INLINE, EMPTY }
-
-    /** What was taken out and why: for the import report the tests print, never shown in the app. */
-    data class Removal(val chapter: String, val reason: Reason, val text: String)
-
     data class CleanChapter(val id: String, val title: String, val paragraphs: List<String>)
 
-    data class CleanBook(val chapters: List<CleanChapter>, val removed: List<Removal>)
+    data class CleanBook(val chapters: List<CleanChapter>)
 
     fun clean(book: SourceBook): CleanBook {
-        val log = mutableListOf<Removal>()
         // Gutenberg first: its start marker may sit on a page that is skipped as a table of contents.
-        var chapters = cutGutenberg(book.chapters, log).filter { chapter ->
-            val skip = chapter.skip || SKIP_TITLE.matches(chapter.title.trim())
-            if (skip) log += Removal(chapter.title, Reason.SECTION, chapter.title)
-            !skip
-        }
-        chapters = chapters.map { it.copy(blocks = cleanChapter(it, log)) }
-        chapters = dropWatermarks(chapters, log)
+        var chapters = cutGutenberg(book.chapters)
+            .filterNot { it.skip || SKIP_TITLE.matches(it.title.trim()) }
+            .map { it.copy(blocks = cleanChapter(it)) }
+        chapters = dropWatermarks(chapters)
         chapters = chapters.map { it.copy(blocks = tidyBreaks(dedupeOpening(it.blocks))) }
-        chapters = mergeAndDropEmpty(chapters, log)
+        chapters = mergeAndDropEmpty(chapters)
         return CleanBook(
             chapters.map { c -> CleanChapter(c.id, withoutAside(c.title).ifBlank { c.title }, c.blocks.map { it.text }) },
-            log,
         )
     }
 
@@ -55,16 +44,14 @@ object BookCleaner {
      * part of its format. Without both markers nothing is cut: guessing where a licence
      * ends is how the first page of a story goes missing.
      */
-    private fun cutGutenberg(chapters: List<SourceChapter>, log: MutableList<Removal>): List<SourceChapter> {
+    private fun cutGutenberg(chapters: List<SourceChapter>): List<SourceChapter> {
         val start = locate(chapters, GUTENBERG_START) ?: return chapters
         val end = locate(chapters, GUTENBERG_END) ?: return chapters
         if (end.first < start.first || (end.first == start.first && end.second <= start.second)) return chapters
         return chapters.mapIndexedNotNull { c, chapter ->
-            val keep = chapter.blocks.filterIndexed { b, block ->
-                val inside = (c > start.first || (c == start.first && b > start.second)) &&
+            val keep = chapter.blocks.filterIndexed { b, _ ->
+                (c > start.first || (c == start.first && b > start.second)) &&
                     (c < end.first || (c == end.first && b < end.second))
-                if (!inside) log += Removal(chapter.title, Reason.GUTENBERG, block.text)
-                inside
             }
             if (keep.isEmpty() && (c < start.first || c > end.first)) null else chapter.copy(blocks = keep)
         }
@@ -83,7 +70,7 @@ object BookCleaner {
      * of the book, so that a line of the story that happens to recur ("He nodded.") is
      * never mistaken for one.
      */
-    private fun dropWatermarks(chapters: List<SourceChapter>, log: MutableList<Removal>): List<SourceChapter> {
+    private fun dropWatermarks(chapters: List<SourceChapter>): List<SourceChapter> {
         val seen = HashMap<String, Int>()
         for (chapter in chapters) {
             edges(chapter.blocks).filter { it is Block.Para && it.text.length >= WATERMARK_MIN_CHARS && !opensSpeech(it.text) }
@@ -94,11 +81,7 @@ object BookCleaner {
         val marks = seen.filterValues { it >= threshold }.keys
         if (marks.isEmpty()) return chapters
         return chapters.map { chapter ->
-            chapter.copy(blocks = chapter.blocks.filter { block ->
-                val mark = block is Block.Para && block.text in marks
-                if (mark) log += Removal(chapter.title, Reason.WATERMARK, block.text)
-                !mark
-            })
+            chapter.copy(blocks = chapter.blocks.filterNot { it is Block.Para && it.text in marks })
         }
     }
 
@@ -110,7 +93,7 @@ object BookCleaner {
      * two — a part title page, "Volume One" — is no chapter of its own: its heading
      * opens the chapter after it, which is where a narrator would say it.
      */
-    private fun mergeAndDropEmpty(chapters: List<SourceChapter>, log: MutableList<Removal>): List<SourceChapter> {
+    private fun mergeAndDropEmpty(chapters: List<SourceChapter>): List<SourceChapter> {
         val out = mutableListOf<SourceChapter>()
         var carried = emptyList<Block>()
         for (chapter in chapters) {
@@ -118,12 +101,9 @@ object BookCleaner {
             carried = emptyList()
             val empty = chapter.blocks.none { it !is Block.Break }
             when {
-                blocks.none { it !is Block.Break } -> log += Removal(chapter.title, Reason.EMPTY, chapter.title)
+                blocks.none { it !is Block.Break } -> Unit
                 // An emptied page (illustrations only) passes a title it was carrying on.
-                (empty || isTitlePage(chapter.blocks)) && chapter !== chapters.last() -> {
-                    if (empty) log += Removal(chapter.title, Reason.EMPTY, chapter.title)
-                    carried = blocks
-                }
+                (empty || isTitlePage(chapter.blocks)) && chapter !== chapters.last() -> carried = blocks
                 else -> out += chapter.copy(blocks = blocks)
             }
         }
@@ -141,12 +121,7 @@ object BookCleaner {
 
     // ── One chapter ───────────────────────────────────────────────────────────
 
-    private fun cleanChapter(chapter: SourceChapter, log: MutableList<Removal>): List<Block> {
-        val name = chapter.title
-        fun drop(reason: Reason, block: Block) {
-            log += Removal(name, reason, block.text)
-        }
-
+    private fun cleanChapter(chapter: SourceChapter): List<Block> {
         // Circled numbers in the running text mark notes; a paragraph opening with one
         // of those same numbers is the note itself.
         val markersInText = chapter.blocks
@@ -165,44 +140,24 @@ object BookCleaner {
             // An embedded table of contents: its heading, then the run of entry-like lines.
             if (CONTENTS_TITLE.matches(raw.trim())) {
                 contents = true
-                drop(Reason.CONTENTS, block)
                 return@forEachIndexed
             }
             if (contents) {
-                if (looksLikeTitle(raw) && raw.length <= CONTENTS_ENTRY_CHARS) {
-                    drop(Reason.CONTENTS, block)
-                    return@forEachIndexed
-                }
+                if (looksLikeTitle(raw) && raw.length <= CONTENTS_ENTRY_CHARS) return@forEachIndexed
                 contents = false
             }
-            if (raw.isNotEmpty() && raw[0] in CIRCLED && raw[0] in markersInText) {
-                drop(Reason.NOTE, block)
-                return@forEachIndexed
-            }
-            if (IMAGE_PLACEHOLDER.matches(raw.trim())) {
-                drop(Reason.IMAGE, block)
-                return@forEachIndexed
-            }
+            if (raw.isNotEmpty() && raw[0] in CIRCLED && raw[0] in markersInText) return@forEachIndexed
+            if (IMAGE_PLACEHOLDER.matches(raw.trim())) return@forEachIndexed
             val said = withoutAside(raw)
-            if (said.isBlank() && block is Block.Para) {
-                drop(Reason.AD, block)
-                return@forEachIndexed
-            }
-            if (index < CREDIT_WINDOW && raw.length <= CREDIT_MAX_CHARS && CREDIT.containsMatchIn(raw)) {
-                drop(Reason.CREDIT, block)
-                return@forEachIndexed
-            }
+            if (said.isBlank() && block is Block.Para) return@forEachIndexed
+            if (index < CREDIT_WINDOW && raw.length <= CREDIT_MAX_CHARS && CREDIT.containsMatchIn(raw)) return@forEachIndexed
             if (isSymbols(raw)) {
                 out += Block.Break
                 return@forEachIndexed
             }
 
             val text = stripInline(said.ifBlank { raw })
-            if (text.isBlank() || isSymbols(text)) {
-                drop(if (LINK.containsMatchIn(raw) || BARE_DOMAIN.containsMatchIn(raw)) Reason.LINK else Reason.INLINE, block)
-                return@forEachIndexed
-            }
-            if (text != raw) log += Removal(name, Reason.INLINE, raw)
+            if (text.isBlank() || isSymbols(text)) return@forEachIndexed
             out += when (block) {
                 is Block.Heading -> Block.Heading(text)
                 else -> Block.Para(text)

@@ -222,7 +222,6 @@ fun BoxScope.FeedbackOverlay(
 
     FloatingPanel(
         visible = message != null,
-        fromTop = false,
         modifier = Modifier
             .align(Alignment.BottomCenter)
             .then(if (bottomBar > 0.dp) Modifier.padding(bottom = bottomBar) else Modifier.navigationBarsPadding())

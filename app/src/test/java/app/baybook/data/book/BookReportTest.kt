@@ -10,7 +10,7 @@ import java.io.File
 /**
  * Not a check but a report: every book in the repository's `books/` folder (real books,
  * never committed) imported and cleaned, written to `app/build/reports/books/` for a
- * person to read — what was kept, and everything taken out, with the reason.
+ * person to read — what was kept, and everything taken out or changed.
  * Skipped where the folder is absent, as on CI.
  */
 class BookReportTest {
@@ -35,6 +35,8 @@ class BookReportTest {
                 return@onFailure
             }
             val (source, clean) = result.getOrNull() ?: continue
+            val kept = clean.chapters.flatMap { it.paragraphs }.toSet()
+            val removed = source.chapters.flatMap { c -> c.blocks.map { it.text }.filter { it !in kept }.map { c.title to it } }
             val chars = clean.chapters.sumOf { c -> c.paragraphs.sumOf { it.length } }
             // Every chunk as the voice will get it, with its size in units.
             val chunks = clean.chapters.flatMap { c ->
@@ -51,15 +53,12 @@ class BookReportTest {
             summary.appendLine(
                 "${file.name}: ${BookFiles.sniff(file)} \"${source.title}\" / ${source.author}, " +
                     "${source.chapters.size} -> ${clean.chapters.size} chapters, $chars chars, " +
-                    "${clean.removed.size} removals, ${chunks.size} chunks " +
+                    "${removed.size} removals, ${chunks.size} chunks " +
                     "(${short.size} under $SHORTEST, ${long.size} over $LONGEST), $ms ms",
             )
             report.appendLine("${source.title} / ${source.author}").appendLine()
-            report.appendLine("== Removed, by reason")
-            clean.removed.groupBy { it.reason }.forEach { (reason, items) ->
-                report.appendLine("-- $reason (${items.size})")
-                items.take(REMOVAL_SAMPLES).forEach { report.appendLine("   [${it.chapter.take(20)}] ${it.text.take(120)}") }
-            }
+            report.appendLine("== Removed or changed")
+            removed.take(REMOVAL_SAMPLES).forEach { (chapter, text) -> report.appendLine("   [${chapter.take(20)}] ${text.take(120)}") }
             report.appendLine().appendLine("== Chunks under $SHORTEST or over $LONGEST units")
             (short + long).take(REMOVAL_SAMPLES).forEach { (size, text) ->
                 report.appendLine("   [$size] ${text.replace('\n', '/').take(120)}")
@@ -83,7 +82,7 @@ class BookReportTest {
     }
 
     private companion object {
-        const val REMOVAL_SAMPLES = 40
+        const val REMOVAL_SAMPLES = 200
         const val DETAIL_CHAPTERS = 6
         const val OPENING_LINES = 8
         const val SHORTEST = 40

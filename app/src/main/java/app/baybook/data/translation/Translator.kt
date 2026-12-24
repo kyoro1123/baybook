@@ -1,5 +1,9 @@
 package app.baybook.data.translation
 
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CoroutineStart
 import android.content.Context
 import android.os.SystemClock
 import android.util.Log
@@ -13,11 +17,9 @@ import app.baybook.domain.error.ErrorCode
 import app.baybook.domain.model.Language
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
-import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -54,111 +56,58 @@ internal object NativeMt {
  * the big cores, and run side by side each slows the other several times over (measured:
  * a paragraph in 74 s instead of 8, the voice at a fifth of real time). So a translation
  * takes the whole CPU for its few seconds and speech steps aside between pieces ([InferenceGate]).
- *
- * A paragraph asked for twice while it is being made — the card put away and opened again
- * on the same paragraph — is made once: the second asker joins the work in progress.
  */
 @Singleton
 class Translator @Inject constructor(
-    @param:ApplicationContext context: Context,
+    @ApplicationContext context: Context,
     private val models: ModelStore,
     private val gate: InferenceGate,
 ) {
     private val cacheDir = File(context.filesDir, "translations")
-    private val dispatcher = Executors.newSingleThreadExecutor { Thread(it, "translate") }.asCoroutineDispatcher()
-    private val scope = CoroutineScope(SupervisorJob() + dispatcher)
-    /** The model's own thread: it blocks for seconds at a time, and the bookkeeping above must not wait on it. */
-    private val engine = Executors.newSingleThreadExecutor { Thread(it, "translate-model") }.asCoroutineDispatcher()
+    /** The model's own thread: it blocks for seconds at a time. */
+    private val engine = Executors.newSingleThreadExecutor { Thread(it, "translate") }.asCoroutineDispatcher()
+    private val scope = CoroutineScope(SupervisorJob() + engine)
     private val mutex = Mutex()
     private var handle = 0L
     private var unload: Job? = null
 
-    /** One paragraph's translation, shared by everyone who asks for it while it runs. Guarded by [inFlight]. */
-    private class Work(val message: String) {
-        lateinit var result: Deferred<String?>
-        var waiters = 0
-        /** The native handle while it is the one generating, so it can be stopped. */
-        var running = 0L
-    }
-
-    private val inFlight = HashMap<String, Work>()
-
     /**
      * [previous] is the paragraph before this one, given to the model as background so
-     * that names and forms of address come out the same way twice.
+     * that names and forms of address come out the same way twice. When the answer looks as
+     * if that was translated too, the question is put again without it.
      */
     suspend fun translate(text: String, previous: String?, to: Language): String {
         val message = prompt(text, previous, to)
         val cached = cacheFile(message)
-        withContext(dispatcher) { cached.takeIf { it.exists() }?.readText() }?.let { return it }
+        withContext(Dispatchers.IO) { cached.takeIf { it.exists() }?.readText() }?.let { return it }
 
-        val work = synchronized(inFlight) {
-            inFlight.getOrPut(message) {
-                val plain = prompt(text, null, to).takeIf { it != message }
-                Work(message).also { w -> w.result = scope.async { generate(w, message, plain, text, to, cached) } }
-            }.also { it.waiters++ }
-        }
-        try {
-            return work.result.await() ?: throw AppException(ErrorCode.TRANSLATION_FAILED, "empty result")
-        } finally {
-            release(work)
-        }
-    }
-
-    private fun release(work: Work) = synchronized(inFlight) {
-        work.waiters--
-        if (work.waiters > 0 || work.result.isCompleted) return@synchronized
-        // Nobody wants it any more — but a card put away by mistake is usually opened
-        // again a moment later. Stop only if that does not happen.
-        scope.launch {
-            delay(ABANDON_GRACE_MS)
-            synchronized(inFlight) {
-                if (work.waiters > 0) return@synchronized
-                if (work.running != 0L) NativeMt.cancel(work.running)
-                work.result.cancel()
-                // Asked for again from here on, it starts afresh instead of joining this.
-                inFlight.remove(work.message, work)
-            }
-        }
-    }
-
-    /**
-     * [plain] is the same request without the background paragraph: asked instead when
-     * the answer looks like it translated the background too.
-     */
-    private suspend fun generate(
-        work: Work, message: String, plain: String?, text: String, to: Language, cached: File,
-    ): String? = try {
-        mutex.withLock {
+        return mutex.withLock {
             unload?.cancel()
             try {
-                val h = withContext(engine) { open() }
-                synchronized(inFlight) { work.running = h }
-                val maxTokens = (text.length * 3 + 64).coerceAtMost(1536)
-                val started = SystemClock.elapsedRealtime()
-                var result = gate.translating {
-                    withContext(engine) { NativeMt.generate(h, message, maxTokens, text.hashCode()) }
-                }
-                if (plain != null && result != null && overruns(text, result, to)) {
-                    Log.w(TAG, "translation ran past its paragraph; asking again without background")
-                    result = gate.translating {
-                        withContext(engine) { NativeMt.generate(h, plain, maxTokens, text.hashCode()) }
-                    }
-                }
-                Log.i(TAG, "translated ${text.length} chars in ${SystemClock.elapsedRealtime() - started} ms")
-                result?.trim()?.takeIf { it.isNotEmpty() }?.also {
-                    // A full disk costs the next look, not this one.
-                    runCatching { cacheDir.mkdirs(); cached.writeText(it) }
-                }
+                var result = generate(message, text)
+                val plain = prompt(text, null, to)
+                if (plain != message && overruns(text, result, to)) result = generate(plain, text)
+                // A full disk costs the next look, not this one.
+                withContext(Dispatchers.IO) { runCatching { cacheDir.mkdirs(); cached.writeText(result) } }
+                result
             } finally {
                 // Also when the card was put away half way: the model would otherwise stay
                 // in memory until the next translation, however long that is.
-                synchronized(inFlight) { work.running = 0L }
                 scheduleUnload()
             }
         }
-    } finally {
-        synchronized(inFlight) { inFlight.remove(message, work) }
+    }
+
+    private suspend fun generate(message: String, text: String): String = coroutineScope {
+        val h = withContext(engine) { open() }
+        // The model knows nothing of coroutines: this is how putting the card away stops it.
+        val stop = launch(start = CoroutineStart.UNDISPATCHED) { try { awaitCancellation() } finally { NativeMt.cancel(h) } }
+        val maxTokens = (text.length * 3 + 64).coerceAtMost(1536)
+        val result = gate.translating {
+            withContext(engine) { NativeMt.generate(h, message, maxTokens, text.hashCode()) }
+        }
+        stop.cancel()
+        result?.trim()?.takeIf { it.isNotEmpty() } ?: throw AppException(ErrorCode.TRANSLATION_FAILED, "empty result")
     }
 
     private fun open(): Long {
@@ -189,7 +138,6 @@ class Translator @Inject constructor(
         const val TAG = "Translator"
         const val IDLE_UNLOAD_MS = 120_000L
         const val MODEL_VERSION = 2
-        const val ABANDON_GRACE_MS = 1_000L
     }
 }
 

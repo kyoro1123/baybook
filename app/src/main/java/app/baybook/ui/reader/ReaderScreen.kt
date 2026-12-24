@@ -214,7 +214,7 @@ fun ReaderContent(
                 title = state.bookTitle?.let { bookTitle(it) }.orEmpty(),
                 // "Chapter 3 · 120/480": which chapter, and how far into it. A long
                 // chapter name is cut short, the position never.
-                subtitle = state.chapter?.let { chapterTitle(it.title, it.index) },
+                subtitle = state.chapter?.let { chapterTitle(it.title, it.index) }.orEmpty(),
                 subtitleEnd = state.positionLabel,
                 // As the back gesture does: out of what is open first, then out of the book.
                 navigation = { BackButton(if (open != null) onClose else onBack) },

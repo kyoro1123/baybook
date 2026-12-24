@@ -101,11 +101,11 @@ import app.baybook.ui.theme.Palette
 @Composable
 fun GlassTopBar(
     title: String,
-    subtitle: String? = null,
+    subtitle: String = "",
     /** Said after [subtitle] and never cut short, however long the subtitle: a position. */
-    subtitleEnd: String? = null,
+    subtitleEnd: String = "",
     navigation: @Composable () -> Unit,
-    onTitleClick: (() -> Unit)? = null,
+    onTitleClick: () -> Unit = {},
     /** What tapping the title does, for TalkBack: "Chapters". */
     titleClickLabel: String? = null,
     quiet: Boolean = false,
@@ -273,10 +273,10 @@ private val SmallPanel = 48.dp
 @Composable
 private fun BarContent(
     title: String,
-    subtitle: String?,
-    subtitleEnd: String?,
+    subtitle: String,
+    subtitleEnd: String,
     navigation: @Composable () -> Unit,
-    onTitleClick: (() -> Unit)?,
+    onTitleClick: () -> Unit,
     titleClickLabel: String?,
     presence: Float,
     quiet: Boolean,
@@ -290,10 +290,7 @@ private fun BarContent(
                 .align(Alignment.Center)
                 // Clear of the back button, and as much on the other side to stay centred.
                 .padding(horizontal = 46.dp)
-                .then(
-                    if (onTitleClick != null) Modifier.pressable(label = titleClickLabel, onClick = onTitleClick)
-                    else Modifier
-                )
+                .pressable(label = titleClickLabel, onClick = onTitleClick)
                 .padding(horizontal = 6.dp, vertical = 4.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
@@ -309,39 +306,35 @@ private fun BarContent(
             // Folds away rather than only fading, so the title settles into the middle of
             // the shorter pill.
             AnimatedVisibility(
-                visible = !(subtitle.isNullOrEmpty() && subtitleEnd.isNullOrEmpty()) && !quiet,
+                visible = subtitle.isNotEmpty() && !quiet,
                 // In step with the bar's own dimming.
                 enter = fadeIn(tween(AMBIENT_MOTION_MS)) + expandVertically(tween(AMBIENT_MOTION_MS)),
                 exit = fadeOut(tween(AMBIENT_MOTION_MS)) + shrinkVertically(tween(AMBIENT_MOTION_MS)),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (!subtitle.isNullOrEmpty()) {
+                    Text(
+                        subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Palette.SecondaryLabel,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    if (subtitleEnd.isNotEmpty()) {
                         Text(
-                            subtitle,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Palette.SecondaryLabel,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false),
-                        )
-                    }
-                    if (!subtitleEnd.isNullOrEmpty()) {
-                        Text(
-                            if (subtitle.isNullOrEmpty()) subtitleEnd else " · $subtitleEnd",
+                            " · $subtitleEnd",
                             style = MaterialTheme.typography.bodySmall,
                             color = Palette.SecondaryLabel,
                             maxLines = 1,
                             softWrap = false,
                         )
                     }
-                    if (onTitleClick != null) {
-                        val turn by animateFloatAsState(if (open) 180f else 0f, tween(PANEL_MOTION_MS), label = "chevron")
-                        Icon(
-                            Icons.Rounded.KeyboardArrowDown, null,
-                            tint = Palette.SecondaryLabel,
-                            modifier = Modifier.padding(start = 2.dp).size(16.dp).graphicsLayer { rotationZ = turn },
-                        )
-                    }
+                    val turn by animateFloatAsState(if (open) 180f else 0f, tween(PANEL_MOTION_MS), label = "chevron")
+                    Icon(
+                        Icons.Rounded.KeyboardArrowDown, null,
+                        tint = Palette.SecondaryLabel,
+                        modifier = Modifier.padding(start = 2.dp).size(16.dp).graphicsLayer { rotationZ = turn },
+                    )
                 }
             }
         }

@@ -101,12 +101,12 @@ private const val PANEL_EXIT_MS = 250
 private val PanelTravel = 24.dp
 
 /**
- * A panel that comes and goes: whole, from the edge it belongs to, slowing as it lands, and
- * back the same way. [fromTop] for one hanging under the top bar.
+ * A panel that comes and goes: whole, from below, slowing as it lands, and
+ * back the same way.
  */
 @Composable
-fun FloatingPanel(visible: Boolean, fromTop: Boolean, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    val travel = panelTravel(fromTop)
+fun FloatingPanel(visible: Boolean, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    val travel = with(LocalDensity.current) { PanelTravel.roundToPx() }
     AnimatedVisibility(
         visible = visible,
         modifier = modifier.shadeRoom(),
@@ -140,10 +140,6 @@ fun drawerEnter(from: Alignment.Vertical): EnterTransition =
 
 fun drawerExit(from: Alignment.Vertical): ExitTransition =
     fadeOut(tween(PANEL_EXIT_MS)) + shrinkVertically(tween(PANEL_EXIT_MS, easing = FastOutSlowInEasing), shrinkTowards = from)
-
-@Composable
-private fun panelTravel(top: Boolean): Int =
-    with(LocalDensity.current) { PanelTravel.roundToPx() }.let { if (top) -it else it }
 
 /** What comes and goes on its own, unasked: the reader's bar dimming while you read. */
 const val AMBIENT_MOTION_MS = 400
