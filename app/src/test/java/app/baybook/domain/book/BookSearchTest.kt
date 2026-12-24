@@ -2,6 +2,7 @@ package app.baybook.domain.book
 
 import app.baybook.domain.model.Book
 import app.baybook.domain.model.Language
+import app.baybook.domain.model.Star
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -25,6 +26,14 @@ class BookSearchTest {
 
     @Test fun `matches part of a Chinese title`() {
         assertEquals(listOf("活着"), titles("活"))
+    }
+
+    @Test fun `a star narrows the shelf, together with the words`() {
+        val marked = shelf.mapIndexed { i, book -> if (i < 2) book.copy(star = Star.BLUE) else book }
+        assertEquals(marked.take(2), marked.matching("", Star.BLUE))
+        assertEquals(listOf(marked[0]), marked.matching("刘慈欣", Star.BLUE))
+        assertEquals(emptyList<Book>(), marked.matching("活着", Star.BLUE))
+        assertEquals(emptyList<Book>(), marked.matching("", Star.RED))
     }
 
     @Test fun `matches the author`() {

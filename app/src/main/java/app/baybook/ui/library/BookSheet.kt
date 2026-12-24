@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import app.baybook.R
 import app.baybook.domain.model.Book
 import app.baybook.domain.model.Language
+import app.baybook.domain.model.Star
 import app.baybook.ui.bookTitle
 import app.baybook.ui.design.CoverArt
 import app.baybook.ui.design.GlassAlert
@@ -36,27 +37,26 @@ import app.baybook.ui.design.GlassSheet
 import app.baybook.ui.design.RowDivider
 import app.baybook.ui.design.Section
 import app.baybook.ui.design.SegmentedControl
-import app.baybook.ui.design.foil
+import app.baybook.ui.design.StarRow
 import app.baybook.ui.design.pressable
-import app.baybook.ui.design.rememberFoilState
-import app.baybook.ui.design.tilt
 import app.baybook.ui.theme.Palette
 
 /**
- * What a book *is*, over the shelf: the language it is written in, and whether to keep
- * it. A sheet rather than a page of its own — two settings are not worth leaving the
- * shelf for, and the shelf stays in sight behind them.
+ * What a book *is*, over the shelf: the star it is marked with, the language it is written
+ * in, and whether to keep it. A sheet rather than a page of its own — so few settings are
+ * not worth leaving the shelf for, and the shelf stays in sight behind them.
  */
 @Composable
 fun BookSheet(
     book: Book,
+    onStar: (Star?) -> Unit,
     onLanguage: (Language) -> Unit,
     onDelete: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     var confirmDelete by remember { mutableStateOf(false) }
     GlassSheet(onDismiss = onDismiss) {
-        BookDetails(book, onLanguage, onDelete = { confirmDelete = true })
+        BookDetails(book, onStar, onLanguage, onDelete = { confirmDelete = true })
         // Inside the sheet so deleting can slide the sheet away, not cut it off.
         if (confirmDelete) {
             GlassAlert(
@@ -72,15 +72,15 @@ fun BookSheet(
 
 /** The sheet's contents, apart from the sheet, so they can be rendered without a device. */
 @Composable
-fun BookDetails(book: Book, onLanguage: (Language) -> Unit, onDelete: () -> Unit) {
+fun BookDetails(book: Book, onStar: (Star?) -> Unit, onLanguage: (Language) -> Unit, onDelete: () -> Unit) {
     Column(Modifier.padding(bottom = 20.dp)) {
         Row(Modifier.padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            val foil = rememberFoilState()
             CoverArt(
                 title = bookTitle(book.title),
                 path = book.coverImagePath,
-                modifier = Modifier.width(144.dp).height(216.dp).tilt(foil),
-                finish = Modifier.foil(foil),
+                modifier = Modifier.width(144.dp).height(216.dp),
+                star = book.star,
+                grab = true,
             )
             Spacer(Modifier.width(16.dp))
             Column {
@@ -100,6 +100,11 @@ fun BookDetails(book: Book, onLanguage: (Language) -> Unit, onDelete: () -> Unit
                     modifier = Modifier.padding(top = 2.dp),
                 )
             }
+        }
+
+        Section(header = stringResource(R.string.book_star)) {
+            // Each star has a full target around it, so the row starts and ends further out than its points.
+            StarRow(Star.entries, book.star, onStar, Modifier.fillMaxWidth().padding(horizontal = 7.dp))
         }
 
         // The language decides how the voice reads and which way a translation goes.

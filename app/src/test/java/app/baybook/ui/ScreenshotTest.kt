@@ -32,6 +32,7 @@ import app.baybook.domain.model.Book
 import app.baybook.domain.model.Chapter
 import app.baybook.domain.model.ChapterInfo
 import app.baybook.domain.model.Language
+import app.baybook.domain.model.Star
 import app.baybook.domain.model.Release
 import app.baybook.domain.reader.ReaderState
 import app.baybook.domain.text.ChapterText
@@ -103,6 +104,14 @@ class ScreenshotTest {
             progress = Books.associate { it.id to 0.37f },
             importing = false,
             error = null,
+            onImport = {}, onBookOpen = {}, onBookDetails = {}, onSettingsOpen = {}, onDismissError = {},
+        )
+    }
+
+    @Test
+    fun library_star() = shoot("library_star") {
+        LibraryContent(
+            books = Books, importing = false, error = null, star = Star.GOLD,
             onImport = {}, onBookOpen = {}, onBookDetails = {}, onSettingsOpen = {}, onDismissError = {},
         )
     }
@@ -241,7 +250,7 @@ class ScreenshotTest {
     fun book_details() = shoot("book_details") {
         Box(Modifier.fillMaxSize().background(Palette.Background), contentAlignment = Alignment.BottomCenter) {
             Box(Modifier.padding(8.dp).panel(style = GlassStyle.Thick)) {
-                BookDetails(Books[0], onLanguage = {}, onDelete = {})
+                BookDetails(Books[0], onStar = {}, onLanguage = {}, onDelete = {})
             }
         }
     }
@@ -395,10 +404,10 @@ class ScreenshotTest {
         )
 
         val Books = listOf(
-            book("1", "月之珊瑚", "奈须蘑菇", 12, 3),
-            book("2", "三体", "刘慈欣", 36, 0),
+            book("1", "月之珊瑚", "奈须蘑菇", 12, 3).copy(star = Star.PURPLE),
+            book("2", "三体", "刘慈欣", 36, 0).copy(star = Star.RAINBOW),
             book("3", "A Tale of Two Cities: A Story of the French Revolution", "Charles Dickens", 45, 17),
-            book("4", "活着", "余华", 10, 10),
+            book("4", "活着", "余华", 10, 10).copy(star = Star.GOLD),
         )
 
         private val Text = ChapterText.of(

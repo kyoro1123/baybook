@@ -51,6 +51,14 @@
         <item quantity="one">%d chapter</item>
         <item quantity="other">%d chapters</item>
     </plurals>
+    <string name="book_star">Star</string>
+    <string name="star_red">Red star</string>
+    <string name="star_gold">Gold star</string>
+    <string name="star_green">Green star</string>
+    <string name="star_blue">Blue star</string>
+    <string name="star_purple">Purple star</string>
+    <string name="star_pink">Pink star</string>
+    <string name="star_rainbow">Rainbow star</string>
     <string name="book_language">Language</string>
     <string name="book_language_footer">Used for reading aloud and translation</string>
     <string name="delete_book">Delete book</string>

@@ -18,6 +18,7 @@ import app.baybook.domain.error.ErrorCode
 import app.baybook.domain.model.Book
 import app.baybook.domain.model.Chapter
 import app.baybook.domain.model.Language
+import app.baybook.domain.model.Star
 import app.baybook.domain.text.ChapterText
 import app.baybook.domain.text.TextPipeline
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -145,6 +146,9 @@ class BookRepository @Inject constructor(
 
     suspend fun setVoice(bookId: String, voiceId: String) =
         withContext(Dispatchers.IO) { bookDao.setVoice(bookId, voiceId) }
+
+    suspend fun setStar(bookId: String, star: Star?) =
+        withContext(Dispatchers.IO) { bookDao.setStar(bookId, star?.name) }
 
     suspend fun setLanguage(bookId: String, language: Language) =
         withContext(Dispatchers.IO) { bookDao.setLanguage(bookId, language.code) }

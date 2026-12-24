@@ -12,6 +12,7 @@ import app.baybook.data.repository.ProgressStore
 import app.baybook.data.update.UpdateStore
 import app.baybook.domain.model.Book
 import app.baybook.domain.model.Language
+import app.baybook.domain.model.Star
 import app.baybook.ui.error.describe
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
@@ -78,6 +79,10 @@ class LibraryViewModel @Inject constructor(
     fun checkForUpdate() = updates.check()
 
     fun dismissUpdate() = updates.dismiss()
+
+    fun setStar(bookId: String, star: Star?) {
+        viewModelScope.launch { bookRepository.setStar(bookId, star) }
+    }
 
     fun setLanguage(bookId: String, language: Language) {
         viewModelScope.launch { bookRepository.setLanguage(bookId, language) }

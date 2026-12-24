@@ -16,6 +16,7 @@ data class Book(
     val voiceId: String,
     /** Where "continue listening" lands; null until the book is first opened. */
     val lastChapterId: String?,
+    val star: Star? = null,
 ) {
     val chapterCount: Int get() = chapters.size
 

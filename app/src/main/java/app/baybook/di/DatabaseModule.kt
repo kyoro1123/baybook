@@ -3,6 +3,7 @@ package app.baybook.di
 import android.content.Context
 import androidx.room.Room
 import app.baybook.data.db.AppDatabase
+import app.baybook.data.db.MIGRATIONS
 import app.baybook.data.db.dao.BookDao
 import app.baybook.data.db.dao.ChapterDao
 import app.baybook.data.db.dao.ReadingProgressDao
@@ -24,6 +25,7 @@ object DatabaseModule {
     @Singleton
     fun provideDatabase(@ApplicationContext context: Context): AppDatabase =
         Room.databaseBuilder(context, AppDatabase::class.java, "baybook.db")
+            .addMigrations(*MIGRATIONS)
             .fallbackToDestructiveMigrationFrom(dropAllTables = true, 1)
             .build()
 

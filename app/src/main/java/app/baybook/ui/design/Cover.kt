@@ -37,6 +37,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.baybook.domain.model.Star
 import app.baybook.ui.theme.Palette
 import androidx.core.graphics.createBitmap
 import kotlinx.coroutines.Dispatchers
@@ -57,18 +58,22 @@ fun CoverArt(
     title: String,
     path: String?,
     modifier: Modifier = Modifier,
-    /** What lies on the cover itself, within its outline: [foil]. */
-    finish: Modifier = Modifier,
+    /** Makes the cover a foil card, to be tipped with a finger; without one it lies still. */
+    star: Star? = null,
+    /** The finger tips the card from the first touch, not only by sliding sideways. */
+    grab: Boolean = false,
 ) {
     val bitmap by produceState(CoverCache.peek(path), path) {
         if (value == null && path != null) value = CoverCache.load(path)
     }
     val shape = RoundedCornerShape(8.dp)
+    val foil = rememberFoilState()
     Box(
         modifier
+            .then(if (star != null) Modifier.tilt(foil, grab) else Modifier)
             .shadow(10.dp, shape, ambientColor = Color.Black, spotColor = Color.Black)
             .clip(shape)
-            .then(finish)
+            .then(if (star != null) Modifier.foil(foil, star) else Modifier)
             .border(0.5.dp, Palette.Separator, shape),
     ) {
         val image = bitmap

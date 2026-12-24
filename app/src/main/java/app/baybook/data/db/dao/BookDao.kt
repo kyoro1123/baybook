@@ -74,6 +74,9 @@ interface BookDao {
     @Query("UPDATE books SET language = :language WHERE id = :bookId")
     suspend fun setLanguage(bookId: String, language: String)
 
+    @Query("UPDATE books SET star = :star WHERE id = :bookId")
+    suspend fun setStar(bookId: String, star: String?)
+
     @Query("UPDATE books SET voiceId = :voiceId WHERE id = :bookId")
     suspend fun setVoice(bookId: String, voiceId: String)
 

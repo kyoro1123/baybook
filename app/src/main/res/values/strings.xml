@@ -51,6 +51,14 @@
     <plurals name="chapter_count">
         <item quantity="other">%d 章</item>
     </plurals>
+    <string name="book_star">收藏</string>
+    <string name="star_red">红色星</string>
+    <string name="star_gold">金色星</string>
+    <string name="star_green">绿色星</string>
+    <string name="star_blue">蓝色星</string>
+    <string name="star_purple">紫色星</string>
+    <string name="star_pink">粉色星</string>
+    <string name="star_rainbow">彩虹星</string>
     <string name="book_language">语言</string>
     <string name="book_language_footer">影响朗读和翻译</string>
     <string name="delete_book">删除本书</string>

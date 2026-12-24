@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
@@ -45,6 +46,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -67,6 +69,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.baybook.R
 import app.baybook.domain.book.matching
 import app.baybook.domain.model.Book
+import app.baybook.domain.model.Star
 import app.baybook.ui.bookTitle
 import app.baybook.ui.design.CornerButtons
 import app.baybook.ui.design.CoverArt
@@ -77,6 +80,7 @@ import app.baybook.ui.design.GlassSearchBar
 import app.baybook.ui.design.LargeTitle
 import app.baybook.ui.design.MOTION_MS
 import app.baybook.ui.design.PillButton
+import app.baybook.ui.design.StarRow
 import app.baybook.ui.design.pressable
 import app.baybook.ui.theme.Palette
 
@@ -85,7 +89,7 @@ import app.baybook.ui.theme.Palette
  *
  * A cover is the fastest way to find a book — faster than reading titles down a list —
  * so covers are large and everything else is small. The card itself opens the book; its
- * details (language, deletion) are one tap away behind ⋯ or a long press.
+ * star, language and deletion are behind ⋯, and only there.
  */
 @Composable
 fun LibraryScreen(
@@ -114,12 +118,14 @@ fun LibraryScreen(
     // Null while not searching; an empty string is the open field with nothing typed.
     var query by rememberSaveable { mutableStateOf<String?>(null) }
     BackHandler(enabled = query != null) { query = null }
+    var star by rememberSaveable { mutableStateOf<Star?>(null) }
 
     // By id, so the sheet shows the book as it is now and closes if it goes away.
     var detailsId by rememberSaveable { mutableStateOf<String?>(null) }
     books?.firstOrNull { it.id == detailsId }?.let { book ->
         BookSheet(
             book = book,
+            onStar = { viewModel.setStar(book.id, it) },
             onLanguage = { viewModel.setLanguage(book.id, it) },
             onDelete = { viewModel.delete(book.id) },
             onDismiss = { detailsId = null },
@@ -137,9 +143,11 @@ fun LibraryScreen(
         onUpdateDismiss = viewModel::dismissUpdate,
         query = query,
         onQuery = { query = it },
-        // Importing ends the search: the new book may not match what was typed, and
-        // seeming not to arrive is worse than the field closing.
-        onImport = { if (!importing) { query = null; launcher.launch(BOOK_TYPES) } },
+        star = star,
+        onStar = { star = it },
+        // Importing shows the whole shelf again: the new book may not match, and seeming
+        // not to arrive is worse than the field closing.
+        onImport = { if (!importing) { query = null; star = null; launcher.launch(BOOK_TYPES) } },
         onBookOpen = onBookOpen,
         onBookDetails = { detailsId = it },
         onSettingsOpen = onSettingsOpen,
@@ -164,6 +172,9 @@ fun LibraryContent(
     /** What is typed in the search field; null while the field is closed. */
     query: String? = null,
     onQuery: (String?) -> Unit = {},
+    /** The star the shelf is narrowed to. */
+    star: Star? = null,
+    onStar: (Star?) -> Unit = {},
     onImport: () -> Unit,
     onBookOpen: (String) -> Unit,
     onBookDetails: (String) -> Unit,
@@ -208,7 +219,16 @@ fun LibraryContent(
             )
         },
     ) { padding ->
-        val view = remember(books, query) { ShelfView.of(books, query) }
+        // Only the stars in use. One whose last book has lost it is let go for good, or the
+        // shelf would narrow by itself when another book is given that star later.
+        val stars = remember(books) { Star.entries.filter { star -> books.orEmpty().any { it.star == star } } }
+        val chosen = star?.takeIf { it in stars }
+        LaunchedEffect(books, star) { if (books != null && star != null && chosen == null) onStar(null) }
+        val view = remember(books, query, chosen) { ShelfView.of(books, query, chosen) }
+        val starRow: @Composable (Modifier) -> Unit = {
+            // The first star lines up with the title and the covers, not its target's edge.
+            Box(it.offset(x = (-9).dp)) { StarRow(stars, chosen, onStar, allWhenNone = true) }
+        }
         // Shelf, "nothing matches" and the empty library cross-fade into one another. Each
         // keeps drawing what it had while it fades, so the last books found fade out with
         // the shelf instead of vanishing the moment the query stops matching them.
@@ -221,7 +241,10 @@ fun LibraryContent(
             val shelf = shown.books
             when (shown.kind) {
                 ShelfKind.Loading -> Box(Modifier.fillMaxSize())
-                ShelfKind.NoMatch -> NoMatch(shown.query, Modifier.padding(padding))
+                ShelfKind.NoMatch -> Column(Modifier.padding(padding)) {
+                    if (stars.isNotEmpty()) starRow(Modifier.padding(horizontal = 20.dp))
+                    NoMatch(shown.query)
+                }
                 ShelfKind.Empty -> EmptyLibrary(
                     newVersion = newVersion,
                     onUpdateDismiss = onUpdateDismiss,
@@ -242,17 +265,24 @@ fun LibraryContent(
                     verticalArrangement = Arrangement.spacedBy(28.dp),
                     modifier = Modifier.fillMaxSize(),
                 ) {
+                    // The stars share the heading's item: they belong to it, not to the grid's spacing.
                     // Searching, the field is the heading: a large title would push the
                     // results down under the keyboard. Keyed and animated like the books, so
                     // opening the search fades the title out and the covers slide up after it.
                     if (query == null) {
                         item(key = "title", span = { GridItemSpan(maxLineSpan) }) {
                             // The grid already insets its content; the title lines up with the covers.
-                            LargeTitle(stringResource(R.string.library), Modifier.animateItem(), inset = 0.dp)
+                            Column(Modifier.animateItem()) {
+                                LargeTitle(stringResource(R.string.library), inset = 0.dp)
+                                if (stars.isNotEmpty()) starRow(Modifier)
+                            }
                         }
                     } else {
                         item(key = "gap", span = { GridItemSpan(maxLineSpan) }) {
-                            Spacer(Modifier.animateItem().height(4.dp))
+                            Column(Modifier.animateItem()) {
+                                Spacer(Modifier.height(4.dp))
+                                if (stars.isNotEmpty()) starRow(Modifier)
+                            }
                         }
                     }
                     if (newVersion != null && query == null) {
@@ -287,9 +317,9 @@ private enum class ShelfKind { Loading, Books, NoMatch, Empty }
 
 private data class ShelfView(val kind: ShelfKind, val books: List<Book>, val query: String) {
     companion object {
-        fun of(books: List<Book>?, query: String?): ShelfView {
+        fun of(books: List<Book>?, query: String?, star: Star?): ShelfView {
             val q = query.orEmpty()
-            val found = books?.matching(q).orEmpty()
+            val found = books?.matching(q, star).orEmpty()
             val kind = when {
                 books == null -> ShelfKind.Loading
                 found.isNotEmpty() -> ShelfKind.Books
@@ -324,12 +354,7 @@ private fun ImportButton(importing: Boolean, onClick: () -> Unit) {
 private fun BookTile(book: Book, progress: Float, onOpen: () -> Unit, onDetails: () -> Unit, modifier: Modifier = Modifier) {
     val details = stringResource(R.string.book_details)
     // The name answers a finger just as the cover does.
-    val opens = Modifier.pressable(
-        label = stringResource(R.string.start_listening),
-        longPressLabel = details,
-        onLongPress = onDetails,
-        onClick = onOpen,
-    )
+    val opens = Modifier.pressable(label = stringResource(R.string.start_listening), onClick = onOpen)
     // Each line is held to its style's line height. Left to itself a line is as tall as
     // its font, and a Latin title and a Chinese one are a few pixels apart, so a row of
     // cards would not end level.
@@ -344,8 +369,8 @@ private fun BookTile(book: Book, progress: Float, onOpen: () -> Unit, onDetails:
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(2f / 3f)
-                .then(opens)
-                .clip(RoundedCornerShape(8.dp)),
+                .then(opens),
+            star = book.star,
         )
         Spacer(Modifier.height(10.dp))
         Row(verticalAlignment = Alignment.Top) {

@@ -12,7 +12,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
@@ -50,8 +50,6 @@ fun Modifier.pressable(
     enabled: Boolean = true,
     role: Role? = Role.Button,
     label: String? = null,
-    longPressLabel: String? = null,
-    onLongPress: (() -> Unit)? = null,
     onClick: () -> Unit,
 ): Modifier = composed {
     val source = remember { MutableInteractionSource() }
@@ -61,14 +59,12 @@ fun Modifier.pressable(
         animationSpec = if (pressed) snap() else tween(PRESS_FADE_MS),
         label = "press",
     )
-    combinedClickable(
+    clickable(
         interactionSource = source,
         indication = null,
         enabled = enabled,
         onClickLabel = label,
         role = role,
-        onLongClickLabel = longPressLabel,
-        onLongClick = onLongPress,
         onClick = onClick,
     ).graphicsLayer { this.alpha = alpha }
 }

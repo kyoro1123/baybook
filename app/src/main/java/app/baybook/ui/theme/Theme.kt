@@ -12,6 +12,7 @@ import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import app.baybook.domain.model.Star
 
 /**
  * The app's colours, in the dark and in the light: one set of roles, two sets of values.
@@ -45,6 +46,8 @@ class Colours(
     val Destructive: Color,
     /** Over the page while a sheet or an alert is up. */
     val Scrim: Color,
+    /** The marks a reader puts on books: one colour each, the rainbow several. */
+    val Stars: Map<Star, List<Color>>,
 ) {
     /**
      * What the glass is over an empty page: the page's own colour, a shade nearer the light.
@@ -68,6 +71,7 @@ val DarkColours = Color(0xFFDDD8CF).let { label ->
         OnAccent = Color(0xFF1A1206),
         Destructive = Color(0xFFF0857B),
         Scrim = Color.Black.copy(alpha = 0.45f),
+        Stars = stars(0xFFF0655C, 0xFFEFC03F, 0xFF5CC98A, 0xFF5AA9F2, 0xFFA98BF5, 0xFFF48FC0),
     )
 }
 
@@ -86,7 +90,14 @@ val LightColours = Color(0xFF2C2925).let { label ->
         OnAccent = Color(0xFFFFF9EF),
         Destructive = Color(0xFFB0382E),
         Scrim = Color.Black.copy(alpha = 0.28f),
+        Stars = stars(0xFFC93A32, 0xFFA87900, 0xFF23824C, 0xFF2468B8, 0xFF7048C8, 0xFFC23E84),
     )
+}
+
+/** In [Star]'s order; the rainbow is made of the rest. */
+private fun stars(vararg colours: Long): Map<Star, List<Color>> {
+    val each = colours.map { Color(it) }
+    return Star.entries.associateWith { if (it == Star.RAINBOW) each else listOf(each[it.ordinal]) }
 }
 
 private val LocalColours = staticCompositionLocalOf { DarkColours }

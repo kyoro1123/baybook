@@ -23,6 +23,15 @@ class PaletteTest {
         }
     }
 
+    /** Signs rather than words, so 3:1. */
+    @Test
+    fun `every star can be seen on every surface`() = everySurface { colours, surface, where ->
+        for ((star, inks) in colours.Stars) for (ink in inks) {
+            val ratio = contrast(ink, surface)
+            assertTrue("$star, $where: $ratio", ratio >= 3.0)
+        }
+    }
+
     @Test
     fun `words on solid amber can be read`() {
         for (colours in themes) assertTrue(contrast(colours.OnAccent, colours.Accent) >= 4.5)
