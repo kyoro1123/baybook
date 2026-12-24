@@ -55,7 +55,7 @@ Drop in an EPUB, MOBI, AZW3 or TXT file and hit play. Tables of contents, footno
 
 ### Easy on the eyes, day and night
 
-- Quiet frosted glass, dark or light, following your phone unless you choose. Warm grey on near-black doesn't glare at 1 a.m.; dark ink on warm paper holds up in daylight.
+- Quiet glass, smoked in the dark theme and clear in the light one, following your phone unless you choose. Warm grey on near-black doesn't glare at 1 a.m.; dark ink on warm paper holds up in daylight.
 - English books are set in Literata, a typeface designed for long reads on screens.
 - Text follows the book's own paragraphs.
 - Find a book on your shelf by title or author.

@@ -86,7 +86,8 @@ val DarkColours = Color(0xFFDDD8CF).let { label ->
 
 val LightColours = Color(0xFF2C2925).let { label ->
     val amber = Color(0xFF8A5510)
-    // On paper light cannot be seen on an edge; a darker hairline draws the panel instead.
+    // Clear glass: a white pane on paper is only a white card. The page shows through a thin
+    // tint, and the glass is told by its rim and the shade under it, see `panel`.
     Colours(
         isDark = false,
         Background = Color(0xFFF5F1E9),
@@ -100,9 +101,9 @@ val LightColours = Color(0xFF2C2925).let { label ->
         OnAccent = Color(0xFFFFF9EF),
         Destructive = Color(0xFFB0382E),
         Scrim = Color.Black.copy(alpha = 0.28f),
-        Glass = Pane(Color(0xFFFFFDF9).copy(alpha = 0.66f), label.copy(alpha = 0.13f)),
-        ThickGlass = Pane(Color(0xFFFDFAF4).copy(alpha = 0.90f), label.copy(alpha = 0.13f)),
-        AmberGlass = Pane(Color(0xFFF7E3BF).copy(alpha = 0.86f), amber.copy(alpha = 0.22f)),
+        Glass = Pane(Color(0xFFFFFDF9).copy(alpha = 0.30f), label.copy(alpha = 0.07f), Color.White),
+        ThickGlass = Pane(Color(0xFFFDFAF4).copy(alpha = 0.72f), label.copy(alpha = 0.10f), Color.White),
+        AmberGlass = Pane(Color(0xFFF6DFB4).copy(alpha = 0.78f), amber.copy(alpha = 0.18f), Color.White),
     )
 }
 
