@@ -366,19 +366,23 @@ private fun PlayerBar(
             else -> GlassStyle.Regular
         }
         Column(Modifier.fillMaxWidth().panel(style = glass)) {
-            AnimatedVisibility(
-                visible = settingsOpen,
-                enter = drawerEnter(Alignment.Bottom),
-                exit = drawerExit(Alignment.Bottom),
-            ) { settings() }
-            Column(Modifier.padding(horizontal = 12.dp).padding(bottom = 10.dp)) {
+            // In one place, standing on the controls: going from one to the other, the panel is
+            // as tall as the taller of the two and never as tall as both.
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
                 // Cleared the moment it is put away, but there must be something to fade.
                 val shown = rememberLastNonNull(translation)
-                AnimatedVisibility(
+                this@Column.AnimatedVisibility(
                     visible = translation != null,
                     enter = drawerEnter(Alignment.Bottom),
                     exit = drawerExit(Alignment.Bottom),
                 ) { shown?.let { Translation(it, prose, onModels) } }
+                this@Column.AnimatedVisibility(
+                    visible = settingsOpen,
+                    enter = drawerEnter(Alignment.Bottom),
+                    exit = drawerExit(Alignment.Bottom),
+                ) { settings() }
+            }
+            Column(Modifier.padding(horizontal = 12.dp).padding(bottom = 10.dp)) {
                 ScrubBar(
                     progress = state.progress,
                     enabled = state.chapter != null,
@@ -654,7 +658,7 @@ private fun Translation(state: TranslationState, prose: TextStyle, onModels: () 
         Modifier
             .fillMaxWidth()
             // In line with the progress bar under it.
-            .padding(start = 8.dp, end = 8.dp, top = 18.dp, bottom = 6.dp)
+            .padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 6.dp)
             .drawBehind {
                 drawRoundRect(rule, size = Size(RuleWidth.toPx(), size.height), cornerRadius = CornerRadius(RuleWidth.toPx() / 2))
             }
