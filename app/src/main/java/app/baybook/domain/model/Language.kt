@@ -1,9 +1,8 @@
 package app.baybook.domain.model
 
 /**
- * The only two languages Baybook supports. Set by the user on each book — never
- * detected from the text — and from there it decides the synthesis language and the
- * translation direction.
+ * The only two languages Baybook supports. Guessed from a book's text on import and the
+ * reader's to change; it decides the synthesis language and the translation direction.
  */
 enum class Language(val code: String, val label: String) {
     ZH("zh", "中文"),

@@ -1,5 +1,6 @@
 package app.baybook.data.book
 
+import app.baybook.domain.book.Block
 import app.baybook.domain.book.Cover
 import app.baybook.domain.book.SourceBook
 import app.baybook.domain.book.SourceChapter
@@ -59,30 +60,75 @@ object EpubReader {
             .filter { it.attr("linear") != "no" }
             .mapNotNull { it.attr("idref").takeIf(String::isNotEmpty) }
 
-        val titles = navTitles(zip, navHref).ifEmpty { ncxTitles(zip, opf, opfDir) }
+        val contents = navEntries(zip, navHref).ifEmpty { ncxEntries(zip, opf, opfDir) }.groupBy { it.path }
         val unspoken = landmarks(zip, navHref) + guide(opf, opfDir)
 
-        val chapters = spine.mapNotNull { idref ->
+        val pages = spine.mapNotNull { idref ->
             val path = manifest[idref]?.let { EpubPaths.resolve(opfDir, it) } ?: return@mapNotNull null
             val doc = parseXhtml(zip, path)
             val body = doc?.body()
             val skip = path == navHref || path in unspoken || body?.let(::declaresUnspoken) == true
-            val blocks = body?.let { HtmlBlocks.of(it) }.orEmpty()
-            SourceChapter(
-                id = idref,
-                title = titles[path] ?: blocks.firstOrNull()?.text?.take(TITLE_FALLBACK_CHARS) ?: "",
-                blocks = blocks,
-                skip = skip,
-            )
+            val entries = contents[path].orEmpty()
+            val listed = body?.let { entries.associateBy { entry -> heading(it, entry) } }.orEmpty()
+            val marks = mutableListOf<Mark>()
+            val blocks = body?.let {
+                HtmlBlocks.of(it) { heading, at ->
+                    listed[heading]?.let { entry -> marks += Mark(entry, heading.tagName(), at) }
+                }
+            }.orEmpty()
+            // A file holding several sections is named by its first entry, the chapter
+            // heading, not by the last subsection listed under it.
+            val title = entries.firstOrNull()?.title ?: blocks.firstOrNull()?.text?.take(TITLE_FALLBACK_CHARS) ?: ""
+            Page(SourceChapter(idref, title, blocks, skip), marks)
         }
-        if (chapters.isEmpty()) throw AppException(ErrorCode.BOOK_MALFORMED, "empty spine")
+        if (pages.isEmpty()) throw AppException(ErrorCode.BOOK_MALFORMED, "empty spine")
 
         return SourceBook(
             title = opf.selectFirst("metadata title")?.text().orEmpty(),
             author = opf.selectFirst("metadata creator")?.text()?.ifBlank { null },
             cover = cover(zip, opf, opfDir),
-            chapters = chapters,
+            chapters = chapters(pages),
         )
+    }
+
+    // ── Several chapters in one file ──────────────────────────────────────────
+
+    /** A line of the table of contents; [anchor] is the place inside the file, or empty. */
+    private class Entry(val path: String, val anchor: String, val title: String)
+
+    /** A heading the table of contents lists, with [at] blocks of its file before it. */
+    private class Mark(val entry: Entry, val level: String, val at: Int)
+
+    private class Page(val chapter: SourceChapter, val marks: List<Mark>)
+
+    private fun heading(body: Element, entry: Entry): Element? =
+        if (entry.anchor.isEmpty()) body.selectFirst(HEADING)
+        else body.getElementById(entry.anchor)?.let { it.closest(HEADING) ?: it.selectFirst(HEADING) }
+
+    /**
+     * Files are often cut by size (Project Gutenberg's are), a dozen chapters to each, and
+     * the table of contents points inside them. It may list a chapter's sections too, so a
+     * chapter is a listed heading of the highest level listed more than once: the title of
+     * the book stands alone above it, sections below.
+     */
+    private fun chapters(pages: List<Page>): List<SourceChapter> {
+        val level = pages.flatMap { it.marks }.groupingBy { it.level }.eachCount().filterValues { it > 1 }.keys.minOrNull()
+            ?: return pages.map { it.chapter }
+        return pages.flatMap { page ->
+            val whole = page.chapter
+            val out = mutableListOf<SourceChapter>()
+            var from = 0
+            var next = whole
+            for (mark in page.marks.filter { it.level <= level }) {
+                val before = whole.blocks.subList(from, mark.at)
+                // "BOOK ONE" right above "CHAPTER I" is that chapter's title too.
+                if (before.all { it is Block.Heading }) continue
+                out += next.copy(blocks = before)
+                from = mark.at
+                next = whole.copy(id = "${whole.id}#${mark.entry.anchor}", title = mark.entry.title)
+            }
+            out + next.copy(blocks = whole.blocks.drop(from))
+        }
     }
 
     // ── What the book says is not for reading aloud ───────────────────────────
@@ -137,37 +183,32 @@ object EpubReader {
 
     // ── Table of contents ─────────────────────────────────────────────────────
 
-    /** EPUB 3 navigation document. Titles are keyed by zip path: two chapters in different folders may share a file name. */
-    private fun navTitles(zip: ZipFile, navPath: String?): Map<String, String> {
-        navPath ?: return emptyMap()
-        val doc = parseXhtml(zip, navPath) ?: return emptyMap()
+    /** EPUB 3 navigation document. */
+    private fun navEntries(zip: ZipFile, navPath: String?): List<Entry> {
+        navPath ?: return emptyList()
+        val doc = parseXhtml(zip, navPath) ?: return emptyList()
         val navDir = navPath.substringBeforeLast('/', "")
-        val toc = doc.selectFirst("nav[epub:type~=toc]") ?: doc.selectFirst("nav") ?: return emptyMap()
-        // A file holding several sections is named by its first entry, the chapter
-        // heading, not by the last subsection listed under it.
-        val titles = LinkedHashMap<String, String>()
-        toc.select("a[href]").forEach {
-            if (it.text().isNotBlank()) titles.putIfAbsent(EpubPaths.resolve(navDir, it.attr("href")), it.text())
-        }
-        return titles
+        val toc = doc.selectFirst("nav[epub:type~=toc]") ?: doc.selectFirst("nav") ?: return emptyList()
+        return toc.select("a[href]").mapNotNull { entry(navDir, it.attr("href"), it.text()) }
     }
 
     /** EPUB 2 NCX, identified by its media type rather than its file extension. */
-    private fun ncxTitles(zip: ZipFile, opf: Document, opfDir: String): Map<String, String> {
+    private fun ncxEntries(zip: ZipFile, opf: Document, opfDir: String): List<Entry> {
         val href = opf.selectFirst("manifest > item[media-type=application/x-dtbncx+xml]")?.attr("href")
             ?: opf.select("manifest > item").firstOrNull { it.attr("href").endsWith(".ncx") }?.attr("href")
-            ?: return emptyMap()
+            ?: return emptyList()
         val ncxPath = EpubPaths.resolve(opfDir, href)
-        val doc = parseXml(zip, ncxPath) ?: return emptyMap()
+        val doc = parseXml(zip, ncxPath) ?: return emptyList()
         val ncxDir = ncxPath.substringBeforeLast('/', "")
-        val titles = LinkedHashMap<String, String>()
-        doc.select("navPoint").forEach { point ->
-            val src = point.selectFirst("content")?.attr("src").orEmpty()
-            val label = point.selectFirst("navLabel > text")?.text().orEmpty()
-            if (label.isNotBlank()) titles.putIfAbsent(EpubPaths.resolve(ncxDir, src), label)
+        return doc.select("navPoint").mapNotNull { point ->
+            entry(ncxDir, point.selectFirst("content")?.attr("src").orEmpty(), point.selectFirst("navLabel > text")?.text().orEmpty())
         }
-        return titles
     }
+
+    /** Known by its whole path: two chapters in different folders may share a file name. */
+    private fun entry(dir: String, href: String, title: String): Entry? =
+        if (title.isBlank()) null
+        else Entry(EpubPaths.resolve(dir, href), EpubPaths.percentDecode(href.substringAfter('#', "")), title)
 
     /** Tags without their namespace prefix, which is each file's own choice: `item` or `opf:item`. */
     private fun parseXml(zip: ZipFile, entryPath: String): Document? {
@@ -206,6 +247,7 @@ object EpubReader {
         "http://ns.adobe.com/pdf/enc#RC",
     )
 
+    private const val HEADING = "h1, h2, h3, h4, h5, h6"
     private const val CONTAINER_ENTRY = "META-INF/container.xml"
     private const val ENCRYPTION_ENTRY = "META-INF/encryption.xml"
     private const val TITLE_FALLBACK_CHARS = 40

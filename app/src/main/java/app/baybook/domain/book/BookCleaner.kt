@@ -143,7 +143,7 @@ object BookCleaner {
                 return@forEachIndexed
             }
             if (contents) {
-                if (looksLikeTitle(raw) && raw.length <= CONTENTS_ENTRY_CHARS) return@forEachIndexed
+                if (looksLikeTitle(raw)) return@forEachIndexed
                 contents = false
             }
             if (raw.isNotEmpty() && raw[0] in CIRCLED && raw[0] in markersInText) return@forEachIndexed
@@ -303,7 +303,6 @@ object BookCleaner {
 
     private const val TITLE_MAX_CHARS = 40
     private const val SHORT_TITLE_CHARS = 12
-    private const val CONTENTS_ENTRY_CHARS = 60
     private const val CREDIT_WINDOW = 8
     private const val CREDIT_MAX_CHARS = 40
     private const val AD_MAX_CHARS = 60

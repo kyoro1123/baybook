@@ -1,6 +1,6 @@
 package app.baybook.domain.reader
 
-/**
+/*
  * The reader's whole interaction model, as a pure function.
  *
  * Three rules, and every control on the reading screen follows from them:
@@ -30,6 +30,7 @@ package app.baybook.domain.reader
  * Being a plain function, every transition is testable on the JVM, including the ones
  * that are awkward to reach by hand on a device.
  */
+
 /** What the bars can open to hold: the top one the chapters, the player the other two. */
 enum class Drawer { Chapters, Translation, Settings }
 

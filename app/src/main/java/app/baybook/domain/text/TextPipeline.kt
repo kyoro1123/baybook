@@ -19,7 +19,8 @@ package app.baybook.domain.text
  * 4: straight quotation marks count as quotation marks, an apostrophe does not close
  *    one, and "Oh! what fun" and "那个……我想" are one sentence; self-closed tags no
  *    longer swallow a page.
+ * 5: an EPUB file holding several chapters is cut into them.
  */
 object TextPipeline {
-    const val VERSION = 4
+    const val VERSION = 5
 }

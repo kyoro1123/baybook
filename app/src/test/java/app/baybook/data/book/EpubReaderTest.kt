@@ -1,6 +1,7 @@
 package app.baybook.data.book
 
 import app.baybook.domain.book.Block
+import app.baybook.domain.book.SourceBook
 import app.baybook.domain.error.AppException
 import app.baybook.domain.error.ErrorCode
 import org.junit.Assert.assertEquals
@@ -195,6 +196,33 @@ class EpubReaderTest {
         assertEquals(listOf(false), result.chapters.map { it.skip })
     }
 
+    // ── Several chapters in one file ──────────────────────────────────────────
+
+    @Test
+    fun `a file holding several chapters is cut where the contents point at their headings`() {
+        val result = listed(
+            "c0.xhtml#t" to "Moby Dick", "c0.xhtml#a" to "One", "c0.xhtml#s" to "A section",
+            "c0.xhtml#p" to "A paragraph", "c0.xhtml#b" to "Two", "c1.xhtml" to "Three",
+            pages = arrayOf(
+                """<h1 id="t">Moby Dick</h1><p>By H.</p><h2><a id="a"/>1</h2><p>a</p><h3 id="s">S</h3><p>s</p>
+                   <p id="p">p</p><div id="b"><h2>2</h2><p>b</p></div>""",
+                "<h2>3</h2><p>c</p>",
+            ),
+        )
+        assertEquals(listOf("c0", "c0#a", "c0#b", "c1"), result.chapters.map { it.id })
+        assertEquals(listOf("Moby Dick", "One", "Two", "Three"), result.chapters.map { it.title })
+        assertEquals(listOf("1", "a", "S", "s", "p"), result.chapters[1].blocks.map { it.text })
+    }
+
+    @Test
+    fun `the sections of a chapter stay in it, and a part's title stays with its first chapter`() {
+        val result = listed(
+            "c0.xhtml#p" to "Book One", "c0.xhtml#a" to "Chapter 1", "c1.xhtml#b" to "Chapter 2", "c1.xhtml#s" to "Section",
+            pages = arrayOf("""<h1 id="p">I</h1><h1 id="a">1</h1><p>a</p>""", """<h1 id="b">2</h1><p>b</p><h2 id="s">S</h2><p>s</p>"""),
+        )
+        assertEquals(listOf("Book One", "Chapter 2"), result.chapters.map { it.title })
+    }
+
     // ── Refusing what it cannot read ──────────────────────────────────────────
 
     @Test
@@ -252,6 +280,20 @@ class EpubReaderTest {
             *extra,
         )
     )
+
+    /** A book whose table of contents has the given [entries], place to title. */
+    private fun listed(vararg entries: Pair<String, String>, pages: Array<String>): SourceBook {
+        val opf = opf(pages.size).replace("</manifest>", """<item id="nav" href="nav.xhtml" properties="nav"/></manifest>""")
+        val nav = entries.joinToString("", """<nav epub:type="toc"><ol>""", "</ol></nav>") { (href, title) ->
+            """<li><a href="$href">$title</a></li>"""
+        }
+        return EpubReader.read(
+            zip(
+                "META-INF/container.xml" to CONTAINER, "OEBPS/content.opf" to opf, "OEBPS/nav.xhtml" to chapter(nav),
+                *pages.mapIndexed { i, page -> "OEBPS/c$i.xhtml" to chapter(page) }.toTypedArray(),
+            )
+        )
+    }
 
     private fun opf(n: Int) = """<?xml version="1.0"?>
         <package xmlns="http://www.idpf.org/2007/opf" version="3.0">

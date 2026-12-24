@@ -18,7 +18,8 @@ import org.jsoup.select.NodeVisitor
  */
 object HtmlBlocks {
 
-    fun of(body: Element): List<Block> {
+    /** [atHeading] hears of each heading on the way, and how many blocks stand before it. */
+    fun of(body: Element, atHeading: (Element, Int) -> Unit = { _, _ -> }): List<Block> {
         body.select(UNSPEAKABLE).remove()
         body.select("sup").filter { isNoteMarker(it) }.forEach { it.remove() }
         body.select("a[href]").filter { isNoteLink(it) }.forEach { it.remove() }
@@ -60,6 +61,7 @@ object HtmlBlocks {
 
                     node is Element && node.tagName() in HEADINGS -> {
                         flush()
+                        atHeading(node, blocks.size)
                         inHeading++
                     }
 

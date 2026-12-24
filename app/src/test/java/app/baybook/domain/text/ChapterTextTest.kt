@@ -8,6 +8,8 @@ class ChapterTextTest {
 
     private fun text(vararg paragraphs: String) = ChapterText.of(paragraphs.toList())
 
+    private fun ChapterText.sentences() = List(sentenceCount) { sentence(it) }
+
     // ── Splitting ─────────────────────────────────────────────────────────────
 
     @Test

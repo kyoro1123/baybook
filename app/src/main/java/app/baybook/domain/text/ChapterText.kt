@@ -36,8 +36,6 @@ class ChapterText(
     fun span(from: Int, toExclusive: Int): String =
         text.substring(sentenceStarts[from], sentenceStarts[toExclusive])
 
-    fun sentences(): List<String> = List(sentenceCount) { sentence(it) }
-
     /**
      * Groups sentences into blocks of about [target] units, following the book's own
      * paragraphs. A block is what the wheel shows, what the voice speaks in one go and
