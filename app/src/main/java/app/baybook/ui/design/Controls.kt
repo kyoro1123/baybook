@@ -185,7 +185,6 @@ fun GlassSearchBar(
     onClose: () -> Unit,
 ) {
     val focus = remember { FocusRequester() }
-    val keyboard = LocalSoftwareKeyboardController.current
     // Only when the field first opens. Coming back from a book found through it, the
     // results are what is wanted, not the keyboard over them.
     var opened by rememberSaveable { mutableStateOf(false) }
@@ -204,6 +203,21 @@ fun GlassSearchBar(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         BackButton(onClose)
+        SearchField(query, onQuery, placeholder, Modifier.weight(1f).padding(start = 4.dp), Modifier.focusRequester(focus))
+    }
+}
+
+/** The words being looked for, and a cross that clears them once there are any. Flat: it lies on a panel. */
+@Composable
+fun SearchField(
+    query: String,
+    onQuery: (String) -> Unit,
+    placeholder: String,
+    modifier: Modifier = Modifier,
+    fieldModifier: Modifier = Modifier,
+) {
+    val keyboard = LocalSoftwareKeyboardController.current
+    Row(modifier.heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
         BasicTextField(
             value = query,
             onValueChange = onQuery,
@@ -212,7 +226,7 @@ fun GlassSearchBar(
             cursorBrush = SolidColor(Palette.Accent),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
-            modifier = Modifier.weight(1f).padding(start = 4.dp, end = 10.dp).focusRequester(focus),
+            modifier = Modifier.weight(1f).padding(end = 10.dp).then(fieldModifier),
             decorationBox = { field ->
                 Box(contentAlignment = Alignment.CenterStart) {
                     if (query.isEmpty()) {

@@ -36,6 +36,13 @@ class BookSearchTest {
         assertEquals(emptyList<Book>(), marked.matching("", Star.RED))
     }
 
+    @Test fun `chapters are found by words of their names`() {
+        val names = listOf("第30章 夜行", "第300章 愚者", "第301章 女巫")
+        assertEquals(listOf("第300章 愚者"), names.finding("300") { it })
+        assertEquals(listOf("第301章 女巫"), names.finding("女巫") { it })
+        assertEquals(names, names.finding(" ") { it })
+    }
+
     @Test fun `matches the author`() {
         assertEquals(listOf("三体"), titles("刘慈"))
         assertEquals(listOf("Kafka on the Shore"), titles("murakami"))

@@ -13,12 +13,14 @@ import java.util.Locale
  * order is the reader's own.
  */
 fun List<Book>.matching(query: String, star: Star? = null): List<Book> {
+    return finding(query) { it.title + " " + it.author.orEmpty() }.filter { star == null || it.star == star }
+}
+
+/** Those whose [text] has every word of [query]; all of them when nothing is typed. */
+fun <T> List<T>.finding(query: String, text: (T) -> String): List<T> {
     val words = fold(query).split(' ').filter { it.isNotEmpty() }
-    return filter { book ->
-        if (star != null && book.star != star) return@filter false
-        val text = fold(book.title + " " + book.author.orEmpty())
-        words.all { it in text }
-    }
+    if (words.isEmpty()) return this
+    return filter { item -> fold(text(item)).let { folded -> words.all { it in folded } } }
 }
 
 /** Lower case, full width folded to half width, punctuation read as a space. */

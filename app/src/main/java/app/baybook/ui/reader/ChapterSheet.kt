@@ -8,30 +8,44 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.baybook.R
+import app.baybook.domain.book.finding
 import app.baybook.ui.chapterTitle
 import app.baybook.ui.design.GlassSheet
 import app.baybook.ui.design.RowDivider
+import app.baybook.ui.design.SearchField
 import app.baybook.ui.design.pressable
 import app.baybook.ui.theme.Palette
 import kotlin.math.roundToInt
@@ -67,30 +81,60 @@ fun ChapterSheet(
     onOpen: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    GlassSheet(onDismiss = onDismiss, title = stringResource(R.string.chapters)) {
+        ChapterList(chapters, currentId, onOpen = { onOpen(it); close() }, Modifier.fillMaxHeight(SHEET_HEIGHT))
+    }
+}
+
+/** The sheet's contents. Too many chapters to scroll through can also be searched. */
+@Composable
+fun ChapterList(
+    chapters: List<ChapterRow>,
+    currentId: String?,
+    onOpen: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    initialQuery: String = "",
+) {
+    val context = LocalContext.current
+    var query by rememberSaveable { mutableStateOf(initialQuery) }
+    val shown = remember(chapters, query) { chapters.finding(query) { context.chapterTitle(it.title, it.index) } }
     val listState = rememberLazyListState()
 
-    // Opening onto chapter one of forty-eight when you are on twelve is not a list.
-    LaunchedEffect(chapters.isNotEmpty()) {
-        val index = chapters.indexOfFirst { it.id == currentId }
-        if (index > 2) listState.scrollToItem(index - 2)
+    // Opening onto chapter one of forty-eight when you are on twelve is not a list; what was
+    // looked for is read from the top.
+    LaunchedEffect(chapters.isNotEmpty(), query) {
+        val index = if (query.isBlank()) chapters.indexOfFirst { it.id == currentId } else 0
+        listState.scrollToItem((index - 2).coerceAtLeast(0))
     }
 
-    GlassSheet(onDismiss = onDismiss, title = stringResource(R.string.chapters)) {
-        LazyColumn(
-            state = listState,
-            modifier = Modifier.fillMaxHeight(SHEET_HEIGHT).fillMaxWidth(),
-        ) {
-            itemsIndexed(chapters, key = { _, row -> row.id }) { index, row ->
+    Column(modifier.fillMaxWidth().imePadding()) {
+        if (chapters.size >= SEARCHABLE) {
+            Row(Modifier.padding(start = 20.dp, end = 8.dp, top = 6.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.Search, null, tint = Palette.SecondaryLabel, modifier = Modifier.size(20.dp))
+                SearchField(query, { query = it }, stringResource(R.string.search_chapters_hint), Modifier.padding(start = 10.dp))
+            }
+            RowDivider(inset = 20.dp)
+        }
+        if (shown.isEmpty() && query.isNotBlank()) {
+            Text(
+                stringResource(R.string.search_books_none, query.trim()),
+                style = MaterialTheme.typography.bodyMedium,
+                color = Palette.SecondaryLabel,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 48.dp),
+            )
+        }
+        LazyColumn(state = listState, modifier = Modifier.weight(1f).fillMaxWidth()) {
+            itemsIndexed(shown, key = { _, row -> row.id }) { index, row ->
                 if (index > 0) RowDivider(inset = 20.dp)
-                ChapterRowItem(
-                    row = row,
-                    current = row.id == currentId,
-                    onClick = { onOpen(row.id); close() },
-                )
+                ChapterRowItem(row = row, current = row.id == currentId, onClick = { onOpen(row.id) })
             }
         }
     }
 }
+
+/** From here on scrolling to a chapter takes more than a few flicks. */
+private const val SEARCHABLE = 50
 
 /** Tall enough for a dozen chapters; short enough that the page still shows above it. */
 private const val SHEET_HEIGHT = 0.78f

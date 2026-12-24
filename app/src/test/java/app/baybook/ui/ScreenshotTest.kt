@@ -8,6 +8,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
@@ -34,6 +35,7 @@ import app.baybook.domain.model.ChapterInfo
 import app.baybook.domain.model.Language
 import app.baybook.domain.model.Star
 import app.baybook.domain.model.Release
+import app.baybook.domain.reader.Place
 import app.baybook.domain.reader.ReaderState
 import app.baybook.domain.text.ChapterText
 import app.baybook.ui.design.BackButton
@@ -52,6 +54,8 @@ import app.baybook.ui.design.TextAction
 import app.baybook.ui.error.describe
 import app.baybook.ui.library.BookDetails
 import app.baybook.ui.library.LibraryContent
+import app.baybook.ui.reader.ChapterList
+import app.baybook.ui.reader.ChapterRow
 import app.baybook.ui.reader.ReaderContent
 import app.baybook.ui.reader.ReaderUiState
 import app.baybook.ui.reader.TranslationState
@@ -225,6 +229,30 @@ class ScreenshotTest {
     @Test
     fun reader_no_translator() = shoot("reader_no_translator") {
         Reader(TranslationFixture.copy(translation = TranslationState(source = "…", loading = false, failure = R.string.error_model_missing, needsModel = true)))
+    }
+
+    @Test
+    fun reader_way_back() = shoot("reader_way_back") {
+        Reader(ReaderFixture.copy(reader = ReaderState(sentence = 4), wayBack = Place("a", 0, 0)))
+    }
+
+    @Test
+    fun chapters() = shoot("chapters") { Chapters("") }
+
+    @Test
+    fun chapters_found() = shoot("chapters_found") { Chapters("30") }
+
+    @Test
+    fun chapters_none() = shoot("chapters_none") { Chapters("无此章") }
+
+    @Composable
+    private fun Chapters(query: String) {
+        val rows = List(400) { ChapterRow("c$it", "第${it + 1}章 夜行", it, 40, if (it < 119) 40 else if (it == 119) 12 else 0) }
+        Box(Modifier.fillMaxSize().background(Palette.Background), contentAlignment = Alignment.BottomCenter) {
+            Box(Modifier.padding(8.dp).panel(style = GlassStyle.Thick)) {
+                ChapterList(rows, "c119", onOpen = {}, Modifier.fillMaxHeight(0.78f), initialQuery = query)
+            }
+        }
     }
 
     @Test

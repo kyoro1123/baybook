@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
@@ -40,6 +41,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
@@ -206,7 +208,6 @@ fun BoxScope.FeedbackOverlay(
     onDismiss: () -> Unit,
     padding: PaddingValues,
 ) {
-    val bottomBar = padding.calculateBottomPadding()
     // Cleared the moment it is dismissed, but the fade-out still needs words to fade.
     val shown = rememberLastNonNull(message)
     val dismiss by rememberUpdatedState(onDismiss)
@@ -221,17 +222,44 @@ fun BoxScope.FeedbackOverlay(
         }
     }
 
+    AboveBottomBar(visible = message != null, padding) { shown?.let { Notice(it) } }
+}
+
+/**
+ * An offer to undo what the reader just did, in the notice's place and shape but the whole
+ * of it a button, so its words are amber. Ignored, it leaves by itself like a notice does.
+ */
+@Composable
+fun BoxScope.OfferOverlay(visible: Boolean, text: String, icon: ImageVector, onAccept: () -> Unit, padding: PaddingValues) {
+    AboveBottomBar(visible, padding) {
+        Row(
+            Modifier
+                .widthIn(max = 360.dp)
+                .panel(RoundedCornerShape(24.dp))
+                .pressable(enabled = visible, onClick = onAccept)
+                .heightIn(min = 48.dp)
+                .padding(horizontal = 20.dp, vertical = 13.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(icon, null, tint = Palette.Accent, modifier = Modifier.size(18.dp))
+            Text(text, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium), color = Palette.Accent)
+        }
+    }
+}
+
+@Composable
+private fun BoxScope.AboveBottomBar(visible: Boolean, padding: PaddingValues, content: @Composable () -> Unit) {
+    val bottomBar = padding.calculateBottomPadding()
     AnimatedVisibility(
-        visible = message != null,
+        visible = visible,
         enter = panelEnter(fromTop = false),
         exit = panelExit(toTop = false),
         modifier = Modifier
             .align(Alignment.BottomCenter)
             .then(if (bottomBar > 0.dp) Modifier.padding(bottom = bottomBar) else Modifier.navigationBarsPadding())
             .padding(bottom = 12.dp, start = PanelInset, end = PanelInset),
-    ) {
-        shown?.let { Notice(it) }
-    }
+    ) { content() }
 }
 
 /** What [FeedbackOverlay] shows, apart from its coming and going. */
