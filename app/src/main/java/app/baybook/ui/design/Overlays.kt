@@ -20,8 +20,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -39,8 +41,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -88,10 +88,9 @@ fun GlassSheet(
     ) {
         // Never the whole screen: a strip of the page always shows above the sheet, to tap
         // or to pull the sheet down by. Taller content scrolls inside it.
-        val tallest = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() } * SHEET_MAX_FRACTION
         Column(
             Modifier
-                .heightIn(max = tallest)
+                .heightIn(max = windowHeight(SHEET_MAX_SHARE))
                 // A tall sheet stops short of the status bar: the clock, signal and battery
                 // stay visible, and the panel keeps the same margin at the top as below.
                 .statusBarsPadding()
@@ -115,10 +114,10 @@ fun GlassSheet(
                 Text(
                     title,
                     style = MaterialTheme.typography.titleLarge,
-                    modifier = Modifier.padding(horizontal = 20.dp).padding(top = 4.dp),
+                    modifier = Modifier.padding(horizontal = PageInset).padding(top = 4.dp),
                 )
             }
-            Column(Modifier.padding(bottom = 8.dp)) { SheetScope(this, close).content() }
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 8.dp)) { SheetScope(this, close).content() }
         }
     }
 }
@@ -149,7 +148,7 @@ fun GlassAlert(title: String, message: String, confirm: String, onConfirm: () ->
                 .panel(style = GlassStyle.Thick),
         ) {
             Column(
-                Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(top = 20.dp, bottom = 18.dp),
+                Modifier.fillMaxWidth().padding(PageInset),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
@@ -271,7 +270,7 @@ private class LastValue<T : Any> {
 }
 
 /** How much of the screen a sheet may take at most. */
-private const val SHEET_MAX_FRACTION = 0.85f
+private const val SHEET_MAX_SHARE = 0.85f
 
 /** Long enough to read a sentence, short enough not to become part of the furniture. */
 private const val DWELL_MS = 2800L

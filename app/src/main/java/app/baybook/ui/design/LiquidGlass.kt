@@ -1,13 +1,13 @@
 package app.baybook.ui.design
 
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.animateDpAsState
 import android.graphics.RenderEffect
 import android.graphics.RuntimeShader
 import android.graphics.Shader
 import android.os.Build
 import androidx.annotation.RequiresApi
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -93,6 +93,9 @@ val PanelShape = RoundedCornerShape(28.dp)
 
 /** How far a panel stands off the screen's edges. */
 val PanelInset = 12.dp
+
+/** How far in from the edge of a page or a panel everything on it starts: words, covers, hairlines, glyphs. */
+val PageInset = 20.dp
 
 /** The one shape of anything that floats: top bar, player, translation, notice, sheet, alert. */
 fun Modifier.panel(shape: RoundedCornerShape = PanelShape, style: GlassStyle = GlassStyle.Regular): Modifier = composed {

@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -35,10 +34,12 @@ import app.baybook.ui.bookTitle
 import app.baybook.ui.design.CoverArt
 import app.baybook.ui.design.GlassAlert
 import app.baybook.ui.design.GlassSheet
+import app.baybook.ui.design.PageInset
 import app.baybook.ui.design.RowDivider
 import app.baybook.ui.design.Section
 import app.baybook.ui.design.SegmentedControl
 import app.baybook.ui.design.StarRow
+import app.baybook.ui.design.outset
 import app.baybook.ui.design.pressable
 import app.baybook.ui.theme.Palette
 
@@ -75,7 +76,7 @@ fun BookSheet(
 @Composable
 fun BookDetails(book: Book, onStar: (Star?) -> Unit, onLanguage: (Language) -> Unit, onDelete: () -> Unit) {
     Column {
-        Row(Modifier.padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(horizontal = PageInset, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             CoverArt(
                 title = bookTitle(book.title),
                 path = book.coverImagePath,
@@ -104,8 +105,7 @@ fun BookDetails(book: Book, onStar: (Star?) -> Unit, onLanguage: (Language) -> U
         }
 
         Section(header = stringResource(R.string.book_star)) {
-            // Each star has a full target around it: starting further out puts its points in line with the words.
-            StarRow(book.star, onStar, Modifier.fillMaxWidth().padding(horizontal = 4.dp))
+            StarRow(book.star, onStar, Modifier.padding(horizontal = PageInset))
         }
 
         // The language decides how the voice reads and which way a translation goes.
@@ -121,20 +121,19 @@ fun BookDetails(book: Book, onStar: (Star?) -> Unit, onLanguage: (Language) -> U
         // an action rather than one more setting. No fill: a red patch on the glass
         // was the loudest thing in the sheet, for the thing least often wanted.
         Spacer(Modifier.height(12.dp))
-        RowDivider(inset = 20.dp)
+        RowDivider()
         Row(
             Modifier
                 .fillMaxWidth()
                 .heightIn(min = 52.dp)
                 .pressable(onClick = onDelete)
-                .padding(horizontal = 20.dp),
+                .padding(horizontal = PageInset),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            // The bin is narrower than its box; moved over, it stands in line with the words above.
             Icon(
                 Icons.Rounded.DeleteOutline, null, tint = Palette.Destructive,
-                modifier = Modifier.offset(x = (-4).dp).size(22.dp),
+                modifier = Modifier.outset(start = 4.dp).size(22.dp),
             )
             Text(stringResource(R.string.delete_book), style = MaterialTheme.typography.bodyLarge, color = Palette.Destructive)
         }

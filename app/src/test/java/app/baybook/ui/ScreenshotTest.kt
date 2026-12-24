@@ -1,10 +1,5 @@
 package app.baybook.ui
 
-import app.baybook.ui.reader.SleepOption
-import app.baybook.ui.voice.VoiceUiState
-import app.baybook.ui.voice.VoiceSection
-import app.baybook.ui.reader.ReadingSettings
-import app.baybook.domain.reader.Drawer
 import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -28,25 +23,24 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import app.baybook.R
+import app.baybook.data.model.DownloadState
 import app.baybook.data.model.ModelPack
 import app.baybook.data.model.ModelSource
-import app.baybook.data.model.DownloadState
 import app.baybook.data.update.AppUpdate
 import app.baybook.domain.error.ErrorCode
 import app.baybook.domain.model.Book
 import app.baybook.domain.model.Chapter
 import app.baybook.domain.model.ChapterInfo
 import app.baybook.domain.model.Language
-import app.baybook.domain.model.Star
 import app.baybook.domain.model.Release
+import app.baybook.domain.model.Star
+import app.baybook.domain.reader.Drawer
 import app.baybook.domain.reader.ReaderState
 import app.baybook.domain.text.ChapterText
-import app.baybook.ui.design.BackButton
 import app.baybook.ui.design.GlassScaffold
+import app.baybook.ui.design.GlassStyle
 import app.baybook.ui.design.GlassTopBar
 import app.baybook.ui.design.ListRow
-import app.baybook.ui.design.GlassStyle
-import app.baybook.ui.design.panel
 import app.baybook.ui.design.Notice
 import app.baybook.ui.design.PillButton
 import app.baybook.ui.design.RowDivider
@@ -54,6 +48,7 @@ import app.baybook.ui.design.Section
 import app.baybook.ui.design.SegmentedControl
 import app.baybook.ui.design.Stepper
 import app.baybook.ui.design.TextAction
+import app.baybook.ui.design.panel
 import app.baybook.ui.error.describe
 import app.baybook.ui.library.BookDetails
 import app.baybook.ui.library.LibraryContent
@@ -61,12 +56,17 @@ import app.baybook.ui.reader.ChapterList
 import app.baybook.ui.reader.ChapterRow
 import app.baybook.ui.reader.ReaderContent
 import app.baybook.ui.reader.ReaderUiState
+import app.baybook.ui.reader.ReadingSettings
+import app.baybook.ui.reader.SleepOption
 import app.baybook.ui.reader.TranslationState
 import app.baybook.ui.settings.Appearance
 import app.baybook.ui.settings.SettingsContent
 import app.baybook.ui.settings.SourceList
 import app.baybook.ui.theme.BaybookTheme
 import app.baybook.ui.theme.Palette
+import app.baybook.ui.voice.VoiceSection
+import app.baybook.ui.voice.VoiceUiState
+import java.io.File
 import kotlinx.coroutines.awaitCancellation
 import org.junit.Rule
 import org.junit.Test
@@ -74,7 +74,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import java.io.File
 
 /**
  * Screens rendered on the JVM and written to `app/build/screenshots/`.
@@ -386,14 +385,14 @@ class ScreenshotTest {
     fun components() = shoot("components") {
         GlassScaffold(topBar = {
             Column {
-                GlassTopBar(title = "组件", subtitle = "样张", navigation = { BackButton {} })
+                GlassTopBar(title = "组件", subtitle = "样张", onBack = {})
                 // Listening: the bar drawn in to the title alone.
-                GlassTopBar(title = "魍魉之匣", subtitle = "第一章 · 8/163", navigation = { BackButton {} }, quiet = true)
+                GlassTopBar(title = "魍魉之匣", subtitle = "第一章 · 8/163", onBack = {}, quiet = true)
             }
         }) { padding ->
             Column(Modifier.padding(padding)) {
                 Section(header = "分段控件") {
-                    SegmentedControl(listOf("中文", "English"), 0, {}, Modifier.padding(12.dp))
+                    SegmentedControl(listOf("中文", "English"), 0, {})
                 }
                 Section(header = "行", footer = "注释文字落在卡片下方。") {
                     ListRow("朗读模型", subtitle = "已就绪 · 1063 MB")

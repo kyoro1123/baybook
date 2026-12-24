@@ -1,21 +1,16 @@
 package app.baybook.ui.settings
 
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -33,22 +28,24 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.baybook.R
-import app.baybook.data.model.ModelPack
 import app.baybook.data.model.DownloadState
+import app.baybook.data.model.ModelPack
 import app.baybook.data.update.AppUpdate
 import app.baybook.domain.model.Language
 import app.baybook.domain.model.megabytes
-import app.baybook.ui.design.BackButton
 import app.baybook.ui.design.CornerButtons
 import app.baybook.ui.design.GlassAlert
 import app.baybook.ui.design.GlassScaffold
 import app.baybook.ui.design.LargeTitle
 import app.baybook.ui.design.ListRow
 import app.baybook.ui.design.MOTION_MS
+import app.baybook.ui.design.PageInset
 import app.baybook.ui.design.RowDivider
 import app.baybook.ui.design.Section
 import app.baybook.ui.design.SegmentedControl
 import app.baybook.ui.design.TextAction
+import app.baybook.ui.design.Tick
+import app.baybook.ui.design.crossFade
 import app.baybook.ui.theme.Palette
 
 @Composable
@@ -127,7 +124,7 @@ fun SettingsContent(
     }
 
     GlassScaffold(
-        topBar = { CornerButtons(navigation = { BackButton(onBack) }) },
+        topBar = { CornerButtons(onBack) },
     ) { padding ->
         LazyColumn(
             contentPadding = PaddingValues(
@@ -136,7 +133,7 @@ fun SettingsContent(
             ),
             modifier = Modifier.fillMaxSize(),
         ) {
-            item { LargeTitle(stringResource(R.string.settings)) }
+            item { LargeTitle(stringResource(R.string.settings), Modifier.padding(horizontal = PageInset)) }
 
             // First: a reader who cannot read the rest of the page has to find this.
             // Each option is written in its own language for the same reason.
@@ -300,7 +297,7 @@ private fun DownloadRow(
             AnimatedContent(
                 targetState = state,
                 contentKey = { it::class },
-                transitionSpec = { fadeIn(tween(MOTION_MS)) togetherWith fadeOut(tween(MOTION_MS)) },
+                transitionSpec = { crossFade() },
                 contentAlignment = Alignment.CenterEnd,
                 label = "pack",
             ) { shown ->
@@ -324,12 +321,7 @@ private fun DownloadRow(
                     }
                     DownloadState.Verifying ->
                         CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = Palette.Accent)
-                    DownloadState.Ready -> if (ticked) {
-                        Icon(
-                            Icons.Rounded.Check, stringResource(R.string.model_ready),
-                            tint = Palette.SecondaryLabel, modifier = Modifier.size(20.dp),
-                        )
-                    }
+                    DownloadState.Ready -> if (ticked) Tick(stringResource(R.string.model_ready), Palette.SecondaryLabel)
                 }
             }
         },

@@ -52,6 +52,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.baybook.R
 import app.baybook.ui.design.Haptic
+import app.baybook.ui.design.PageInset
+import app.baybook.ui.design.PanelInset
 import app.baybook.ui.design.perform
 import app.baybook.ui.theme.Palette
 import kotlin.math.abs
@@ -281,7 +283,8 @@ fun ChunkWheel(
                             // point on every return sweep and nothing to aim at.
                             textAlign = TextAlign.Start,
                             modifier = Modifier
-                                .padding(horizontal = 32.dp)
+                                // In line with the words on the panels over it.
+                                .padding(horizontal = PanelInset + PageInset)
                                 // The voice speaks a paragraph at a time, so a tap anywhere in
                                 // one reads it from the top.
                                 .pointerInput(index) { detectTapGestures(onTap = { read(index) }) }

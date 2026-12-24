@@ -2,7 +2,6 @@ package app.baybook.ui.settings
 
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -43,21 +42,19 @@ fun SourceSheet(
  */
 @Composable
 fun SourceList(measure: suspend (ModelSource) -> Long, onPick: (ModelSource) -> Unit) {
-    Column(Modifier.padding(bottom = 20.dp)) {
-        Section(footer = stringResource(R.string.source_footer)) {
-            ModelSource.entries.forEachIndexed { index, source ->
-                if (index > 0) RowDivider()
-                val speed by produceState<Long?>(null, source) { value = measure(source) }
-                ListRow(
-                    title = stringResource(source.label),
-                    trailing = {
-                        Crossfade(speed, animationSpec = tween(MOTION_MS), label = "speed") { shown ->
-                            Text(speedText(shown), style = MaterialTheme.typography.bodyMedium, color = Palette.SecondaryLabel)
-                        }
-                    },
-                    onClick = { onPick(source) },
-                )
-            }
+    Section(Modifier.padding(bottom = 12.dp), footer = stringResource(R.string.source_footer)) {
+        ModelSource.entries.forEachIndexed { index, source ->
+            if (index > 0) RowDivider()
+            val speed by produceState<Long?>(null, source) { value = measure(source) }
+            ListRow(
+                title = stringResource(source.label),
+                trailing = {
+                    Crossfade(speed, animationSpec = tween(MOTION_MS), label = "speed") { shown ->
+                        Text(speedText(shown), style = MaterialTheme.typography.bodyMedium, color = Palette.SecondaryLabel)
+                    }
+                },
+                onClick = { onPick(source) },
+            )
         }
     }
 }

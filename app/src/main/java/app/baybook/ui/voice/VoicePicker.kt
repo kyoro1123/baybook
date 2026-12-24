@@ -1,18 +1,15 @@
 package app.baybook.ui.voice
 
-import androidx.compose.runtime.DisposableEffect
 import android.content.Context
 import androidx.annotation.OptIn
 import androidx.annotation.StringRes
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -40,16 +37,18 @@ import app.baybook.ui.design.ListRow
 import app.baybook.ui.design.MOTION_MS
 import app.baybook.ui.design.RowDivider
 import app.baybook.ui.design.Section
+import app.baybook.ui.design.TightSectionGap
+import app.baybook.ui.design.outset
 import app.baybook.ui.design.rememberHaptics
 import app.baybook.ui.theme.Palette
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import javax.inject.Inject
 
 data class VoiceUiState(
     val language: Language = Language.ZH,
@@ -156,7 +155,7 @@ fun VoiceSection(viewModel: VoicePickerViewModel) {
 /** The voices as a function of their state, so they can be rendered without a device. */
 @Composable
 fun VoiceSection(state: VoiceUiState, onVoice: (Speaker) -> Unit, onPreview: (Speaker) -> Unit) {
-    Section(header = stringResource(R.string.voices), gap = 14.dp) {
+    Section(header = stringResource(R.string.voices), gap = TightSectionGap) {
         state.options.forEachIndexed { index, speaker ->
             if (index > 0) RowDivider()
             VoiceRow(
@@ -209,25 +208,22 @@ private fun VoiceRow(
         title = name,
         subtitle = detail,
         leading = {
-            // Takes the glyph's room in the row, while the button round it is a fingertip wide.
-            Box(Modifier.size(24.dp).wrapContentSize(unbounded = true)) {
-                // Play and stop fade into each other; nothing around them moves.
-                Crossfade(previewing, animationSpec = tween(MOTION_MS), label = "preview") { on ->
-                    GlassIconButton(
-                        if (on) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
-                        if (on) stringResource(R.string.stop_preview) else stringResource(R.string.preview_voice, name),
-                        {
-                            haptic(if (on) Haptic.ToggleOff else Haptic.ToggleOn)
-                            onPreview()
-                        },
-                        tint = Palette.Accent,
-                    )
-                }
+            // Play and stop fade into each other; nothing around them moves.
+            Crossfade(
+                previewing, Modifier.outset(start = 18.dp, end = 10.dp), animationSpec = tween(MOTION_MS), label = "preview",
+            ) { on ->
+                GlassIconButton(
+                    if (on) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
+                    if (on) stringResource(R.string.stop_preview) else stringResource(R.string.preview_voice, name),
+                    {
+                        haptic(if (on) Haptic.ToggleOff else Haptic.ToggleOn)
+                        onPreview()
+                    },
+                    tint = Palette.Accent,
+                )
             }
         },
-        trailing = {
-            ChosenTick(selected)
-        },
+        trailing = { ChosenTick(selected) },
         onClick = {
             if (!selected) {
                 haptic(Haptic.Tick)

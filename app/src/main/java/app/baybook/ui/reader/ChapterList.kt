@@ -1,21 +1,18 @@
 package app.baybook.ui.reader
 
-import app.baybook.ui.design.PanelInset
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.platform.LocalWindowInfo
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -38,18 +35,24 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.baybook.R
 import app.baybook.domain.book.finding
 import app.baybook.ui.chapterTitle
+import app.baybook.ui.design.PageInset
+import app.baybook.ui.design.PanelInset
 import app.baybook.ui.design.RowDivider
 import app.baybook.ui.design.SearchField
+import app.baybook.ui.design.outset
 import app.baybook.ui.design.pressable
 import app.baybook.ui.theme.Palette
 import kotlin.math.roundToInt
@@ -81,7 +84,6 @@ fun ChapterList(
     chapters: List<ChapterRow>,
     currentId: String?,
     onOpen: (String) -> Unit,
-    modifier: Modifier = Modifier,
     initialQuery: String = "",
 ) {
     val context = LocalContext.current
@@ -95,25 +97,31 @@ fun ChapterList(
     LaunchedEffect(chapters.isNotEmpty(), query) { listState.scrollToItem(if (query.isBlank()) here else 0) }
 
     // The same height whatever a search finds: a panel that jumped at every letter would be worse.
-    Column(modifier.fillMaxWidth().height(roomForList())) {
-        Row(Modifier.padding(start = 20.dp, end = 8.dp, top = 6.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Rounded.Search, null, tint = Palette.SecondaryLabel, modifier = Modifier.size(20.dp))
+    Column(Modifier.fillMaxWidth().height(roomForList())) {
+        Row(Modifier.padding(horizontal = PageInset).padding(top = 6.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.Search, null, tint = Palette.SecondaryLabel, modifier = Modifier.outset(start = 2.5.dp).size(20.dp))
             SearchField(query, { query = it }, stringResource(R.string.search_chapters_hint), Modifier.padding(start = 10.dp))
         }
-        RowDivider(inset = 20.dp)
+        RowDivider()
         if (shown.isEmpty() && query.isNotBlank()) {
             Text(
                 stringResource(R.string.search_books_none, query.trim()),
                 style = MaterialTheme.typography.bodyMedium,
                 color = Palette.SecondaryLabel,
                 textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 48.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = PageInset, vertical = 48.dp),
             )
         }
-        LazyColumn(state = listState, modifier = Modifier.weight(1f).fillMaxWidth()) {
+        LazyColumn(
+            state = listState,
+            // The last row ends above the panel's round corners, which cut into its amber bar.
+            contentPadding = PaddingValues(bottom = 12.dp),
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+        ) {
             itemsIndexed(shown, key = { _, row -> row.id }) { index, row ->
-                if (index > 0) RowDivider(inset = 20.dp)
                 ChapterRowItem(row = row, current = row.id == currentId, onClick = { onOpen(row.id) })
+                // Under the row, not over it: the list opens on a row, right below the field's own line.
+                if (index < shown.lastIndex) RowDivider()
             }
         }
     }
@@ -147,7 +155,7 @@ private fun ChapterRowItem(
             .heightIn(min = 56.dp)
             .then(if (row.isEmpty) Modifier else Modifier.pressable(onClick = onClick))
             .semantics { if (current) stateDescription = listening }
-            .padding(end = 20.dp, top = 8.dp, bottom = 8.dp),
+            .padding(end = PageInset, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // The chapter being read is marked, not merely bolder: in a list of fifty,
@@ -160,7 +168,7 @@ private fun ChapterRowItem(
                 .clip(RoundedCornerShape(topEnd = 2.dp, bottomEnd = 2.dp))
                 .background(if (current) Palette.Accent else Color.Transparent),
         )
-        Column(Modifier.weight(1f).padding(start = 17.dp)) {
+        Column(Modifier.weight(1f).padding(start = PageInset - 3.dp)) {
             Text(
                 chapterTitle(row.title, row.index),
                 style = MaterialTheme.typography.bodyLarge.copy(

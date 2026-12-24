@@ -1,6 +1,5 @@
 package app.baybook.ui.settings
 
-import kotlinx.coroutines.flow.StateFlow
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.baybook.BuildConfig
@@ -12,15 +11,16 @@ import app.baybook.data.repository.SettingsStore
 import app.baybook.data.speech.SpeechCache
 import app.baybook.data.update.UpdateStore
 import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import javax.inject.Inject
 
 /**
  * Global settings: the models on the phone, the space spoken audio takes, and which

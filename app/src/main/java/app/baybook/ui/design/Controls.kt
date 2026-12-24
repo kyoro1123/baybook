@@ -72,8 +72,8 @@ import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -104,7 +104,7 @@ fun GlassTopBar(
     subtitle: String = "",
     /** Said after [subtitle] and never cut short, however long the subtitle: a position. */
     subtitleEnd: String = "",
-    navigation: @Composable () -> Unit,
+    onBack: () -> Unit,
     onTitleClick: () -> Unit = {},
     /** What tapping the title does, for TalkBack: "Chapters". */
     titleClickLabel: String? = null,
@@ -135,7 +135,7 @@ fun GlassTopBar(
             .padding(horizontal = inset, vertical = PillShrink * (1f - presence))
         Box(glass.panel(style = if (open) GlassStyle.Thick else GlassStyle.Regular))
         Column {
-            BarContent(title, subtitle, subtitleEnd, navigation, onTitleClick, titleClickLabel, presence, quiet, open) { titleWidth = it }
+            BarContent(title, subtitle, subtitleEnd, onBack, onTitleClick, titleClickLabel, presence, quiet, open) { titleWidth = it }
             AnimatedVisibility(open, enter = drawerEnter(Alignment.Top), exit = drawerExit(Alignment.Top)) {
                 // Kept inside the panel's lower corners.
                 Box(Modifier.clip(PanelShape)) { drawer() }
@@ -159,10 +159,10 @@ fun GlassTopBar(
  * button looked like a strip of button that mostly did nothing when pressed.
  */
 @Composable
-fun CornerButtons(navigation: (@Composable () -> Unit)? = null, actions: (@Composable RowScope.() -> Unit)? = null) {
+fun CornerButtons(onBack: (() -> Unit)? = null, actions: (@Composable RowScope.() -> Unit)? = null) {
     Row(Modifier.barPlace(), verticalAlignment = Alignment.CenterVertically) {
-        if (navigation != null) {
-            Box(Modifier.size(SmallPanel).panel(CircleShape), contentAlignment = Alignment.Center) { navigation() }
+        if (onBack != null) {
+            Box(Modifier.size(SmallPanel).panel(CircleShape), contentAlignment = Alignment.Center) { BackButton(onBack) }
         }
         Spacer(Modifier.weight(1f))
         if (actions != null) {
@@ -208,7 +208,7 @@ fun GlassSearchBar(
             .barPlace()
             .height(SmallPanel)
             .panel(CircleShape)
-            .padding(horizontal = 4.dp),
+            .padding(start = 4.dp, end = PageInset),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         BackButton(onClose)
@@ -255,7 +255,7 @@ fun SearchField(
         AnimatedVisibility(query.isNotEmpty(), enter = fadeIn(tween(MOTION_MS)), exit = fadeOut(tween(MOTION_MS))) {
             GlassIconButton(
                 Icons.Rounded.Close, stringResource(R.string.clear), { onQuery("") },
-                size = 40.dp, tint = Palette.SecondaryLabel, iconSize = 18.dp,
+                Modifier.outset(end = 15.dp), size = 40.dp, tint = Palette.SecondaryLabel, iconSize = 18.dp,
             )
         }
     }
@@ -275,7 +275,7 @@ private fun BarContent(
     title: String,
     subtitle: String,
     subtitleEnd: String,
-    navigation: @Composable () -> Unit,
+    onBack: () -> Unit,
     onTitleClick: () -> Unit,
     titleClickLabel: String?,
     presence: Float,
@@ -284,7 +284,7 @@ private fun BarContent(
     onTitleWidth: (Int) -> Unit,
 ) {
     Box(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 4.dp)) {
-        Box(Modifier.align(Alignment.CenterStart).graphicsLayer { alpha = presence }) { navigation() }
+        Box(Modifier.align(Alignment.CenterStart).graphicsLayer { alpha = presence }) { BackButton(onBack) }
         Column(
             modifier = Modifier
                 .align(Alignment.Center)
@@ -343,12 +343,8 @@ private fun BarContent(
 
 /** The title that sits in the scroll, as iOS does, rather than in the bar. */
 @Composable
-fun LargeTitle(text: String, modifier: Modifier = Modifier, inset: Dp = 20.dp) {
-    Text(
-        text,
-        style = MaterialTheme.typography.displaySmall,
-        modifier = modifier.padding(horizontal = inset).padding(top = 4.dp, bottom = 8.dp),
-    )
+fun LargeTitle(text: String, modifier: Modifier = Modifier) {
+    Text(text, style = MaterialTheme.typography.displaySmall, modifier = modifier.padding(top = 4.dp, bottom = 8.dp))
 }
 
 /**
@@ -443,10 +439,9 @@ fun SegmentedControl(
     options: List<String>,
     selected: Int,
     onSelect: (Int) -> Unit,
-    modifier: Modifier = Modifier,
 ) {
     val haptic = rememberHaptics()
-    BoxWithConstraints(modifier.fillMaxWidth().height(44.dp).padding(horizontal = 16.dp)) {
+    BoxWithConstraints(Modifier.fillMaxWidth().height(44.dp).padding(horizontal = PageInset)) {
         val width = maxWidth / options.size
         val offset by animateDpAsState(
             targetValue = width * selected.coerceIn(0, options.lastIndex) + (width - MarkWidth) / 2,
@@ -504,12 +499,8 @@ fun Stepper(
     onIncrease: () -> Unit,
     canDecrease: Boolean,
     canIncrease: Boolean,
-    modifier: Modifier = Modifier,
 ) {
-    Row(
-        modifier.height(44.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+    Row(Modifier.outset(end = 17.dp).height(44.dp), verticalAlignment = Alignment.CenterVertically) {
         StepHalf(Icons.Rounded.Remove, stringResource(R.string.decrease), canDecrease, onDecrease)
         Box(Modifier.width(0.5.dp).height(18.dp).background(Palette.Separator))
         StepHalf(Icons.Rounded.Add, stringResource(R.string.increase), canIncrease, onIncrease)
@@ -555,11 +546,17 @@ private fun StepHalf(icon: ImageVector, label: String, enabled: Boolean, onClick
  */
 @Composable
 fun ChosenTick(chosen: Boolean) {
-    Box(Modifier.size(24.dp), contentAlignment = Alignment.CenterEnd) {
+    Box(Modifier.width(20.dp)) {
         AnimatedVisibility(chosen, enter = fadeIn(tween(MOTION_MS)), exit = fadeOut(tween(MOTION_MS))) {
-            Icon(Icons.Rounded.Check, stringResource(R.string.chosen), tint = Palette.Accent, modifier = Modifier.size(20.dp))
+            Tick(stringResource(R.string.chosen), Palette.Accent)
         }
     }
+}
+
+/** A tick at the end of a row, ending where the row's words do. */
+@Composable
+fun Tick(description: String, tint: Color) {
+    Icon(Icons.Rounded.Check, description, tint = tint, modifier = Modifier.offset(x = 2.5.dp).size(20.dp))
 }
 
 // ── Grouped lists ─────────────────────────────────────────────────────────────
@@ -574,17 +571,16 @@ fun Section(
     header: String? = null,
     footer: String? = null,
     /** The space that parts it from the group above; less where a panel has to fit the screen. */
-    gap: Dp = 26.dp,
+    gap: Dp = SectionGap,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    // With the rows' own 16dp, words start 20dp in: in line with the titles above them.
-    Column(modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
+    Column(modifier.fillMaxWidth()) {
         if (header != null) {
             Text(
                 header,
                 style = MaterialTheme.typography.bodySmall,
                 color = Palette.SecondaryLabel,
-                modifier = Modifier.padding(start = 16.dp, top = gap, bottom = 7.dp),
+                modifier = Modifier.padding(horizontal = PageInset).padding(top = gap, bottom = 7.dp),
             )
         } else {
             Spacer(Modifier.height(gap - 6.dp))
@@ -595,29 +591,33 @@ fun Section(
                 footer,
                 style = MaterialTheme.typography.bodySmall,
                 color = Palette.SecondaryLabel,
-                modifier = Modifier.padding(horizontal = 16.dp).padding(top = 7.dp),
+                modifier = Modifier.padding(horizontal = PageInset).padding(top = 7.dp),
             )
         }
     }
 }
 
+private val SectionGap = 26.dp
+
+/** Between the groups in the player: close enough that all of them show at once on an ordinary phone. */
+val TightSectionGap = 14.dp
+
 /** The hairline between rows, as wide as their words. */
 @Composable
-fun RowDivider(inset: Dp = 16.dp) {
+fun RowDivider() {
     Box(
         Modifier
-            .padding(horizontal = inset)
+            .padding(horizontal = PageInset)
             .fillMaxWidth()
             .height(0.5.dp)
             .background(Palette.Separator)
     )
 }
 
-/** One row. [onClick] makes it pressable. */
+/** One row, as tall as its words and never shorter than a finger needs. [onClick] makes it pressable. */
 @Composable
 fun ListRow(
     title: String,
-    modifier: Modifier = Modifier,
     /** Plain, or an [AnnotatedString] with a word in it styled as a link. */
     subtitle: CharSequence? = null,
     leading: (@Composable () -> Unit)? = null,
@@ -626,16 +626,16 @@ fun ListRow(
     onClick: (() -> Unit)? = null,
 ) {
     Row(
-        modifier = modifier
+        modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 52.dp)
             .then(if (onClick != null) Modifier.pressable(onClick = onClick) else Modifier)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(horizontal = PageInset),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         leading?.invoke()
-        Column(Modifier.weight(1f)) {
+        Column(Modifier.weight(1f).padding(vertical = 10.dp)) {
             Text(
                 title,
                 style = MaterialTheme.typography.bodyLarge,

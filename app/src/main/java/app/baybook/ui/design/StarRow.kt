@@ -6,6 +6,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Star
@@ -41,8 +42,8 @@ fun StarRow(
     modifier: Modifier = Modifier,
 ) {
     val haptic = rememberHaptics()
-    // Given the whole width, they share it out; otherwise they stand close together.
-    Row(modifier, horizontalArrangement = Arrangement.SpaceBetween) {
+    // They share the width out, the first and the last star at its very ends.
+    Row(modifier.outset(12.5.dp, 12.5.dp).fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         Star.entries.forEach { star ->
             val name = stringResource(star.label)
             Box(

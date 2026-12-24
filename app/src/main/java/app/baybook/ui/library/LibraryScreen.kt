@@ -1,8 +1,5 @@
 package app.baybook.ui.library
 
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import app.baybook.ui.design.rememberLastNonNull
-import androidx.compose.foundation.background
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.OpenDocument
@@ -10,10 +7,8 @@ import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -25,16 +20,17 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
@@ -63,10 +59,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.layout.layout
-import androidx.compose.ui.unit.Dp
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -83,11 +77,15 @@ import app.baybook.ui.design.GlassScaffold
 import app.baybook.ui.design.GlassSearchBar
 import app.baybook.ui.design.LargeTitle
 import app.baybook.ui.design.MOTION_MS
+import app.baybook.ui.design.PageInset
 import app.baybook.ui.design.PillButton
 import app.baybook.ui.design.ShadeReach
 import app.baybook.ui.design.StarRow
-import app.baybook.ui.design.shadeRoom
+import app.baybook.ui.design.crossFade
+import app.baybook.ui.design.outset
 import app.baybook.ui.design.pressable
+import app.baybook.ui.design.rememberLastNonNull
+import app.baybook.ui.design.shadeRoom
 import app.baybook.ui.theme.Palette
 
 /**
@@ -198,7 +196,7 @@ fun LibraryContent(
             AnimatedContent(
                 targetState = query != null,
                 modifier = Modifier.shadeRoom(),
-                transitionSpec = { fadeIn(tween(MOTION_MS)) togetherWith fadeOut(tween(MOTION_MS)) },
+                transitionSpec = { crossFade() },
                 label = "search",
             ) { searching ->
                 Box(Modifier.padding(ShadeReach)) {
@@ -235,13 +233,10 @@ fun LibraryContent(
         },
     ) { padding ->
         val view = remember(books, query, star) { ShelfView.of(books, query, star) }
-        // All seven, always: the row looks the same whichever books have one. The first and
-        // last line up with the title and the covers, not their targets' edges.
-        val starRow = @Composable { StarRow(star, onStar, Modifier.outset(9.dp).widthIn(max = 420.dp).fillMaxWidth()) }
         AnimatedContent(
             targetState = view,
             contentKey = { it.kind },
-            transitionSpec = { fadeIn(tween(MOTION_MS)) togetherWith fadeOut(tween(MOTION_MS)) },
+            transitionSpec = { crossFade() },
             label = "shelf",
         ) { shown ->
             val shelf = shown.books
@@ -260,7 +255,7 @@ fun LibraryContent(
                     state = grid,
                     columns = GridCells.Adaptive(minSize = 150.dp),
                     contentPadding = PaddingValues(
-                        start = 20.dp, end = 20.dp,
+                        start = PageInset, end = PageInset,
                         top = padding.calculateTopPadding(),
                         bottom = padding.calculateBottomPadding() + 40.dp,
                     ),
@@ -268,24 +263,14 @@ fun LibraryContent(
                     verticalArrangement = Arrangement.spacedBy(28.dp),
                     modifier = Modifier.fillMaxSize(),
                 ) {
-                    // The stars share the heading's item: they belong to it, not to the grid's spacing.
                     // Searching, the field is the heading: a large title would push the
                     // results down under the keyboard. Keyed and animated like the books, so
                     // opening the search fades the title out and the covers slide up after it.
-                    if (query == null) {
-                        item(key = "title", span = { GridItemSpan(maxLineSpan) }) {
-                            // The grid already insets its content; the title lines up with the covers.
-                            Column(Modifier.animateItem()) {
-                                LargeTitle(stringResource(R.string.library), inset = 0.dp)
-                                starRow()
-                            }
-                        }
-                    } else {
-                        item(key = "gap", span = { GridItemSpan(maxLineSpan) }) {
-                            Column(Modifier.animateItem()) {
-                                Spacer(Modifier.height(4.dp))
-                                starRow()
-                            }
+                    item(key = if (query == null) "title" else "search", span = { GridItemSpan(maxLineSpan) }) {
+                        Column(Modifier.animateItem()) {
+                            if (query == null) LargeTitle(stringResource(R.string.library)) else Spacer(Modifier.height(4.dp))
+                            // All seven, always: the row looks the same whichever books have one.
+                            StarRow(star, onStar, Modifier.widthIn(max = 400.dp))
                         }
                     }
                     if (newVersion != null && query == null) {
@@ -357,7 +342,6 @@ private fun ImportButton(importing: Boolean, onClick: () -> Unit) {
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun BookTile(book: Book, progress: Float, onOpen: () -> Unit, onDetails: () -> Unit, modifier: Modifier = Modifier) {
-    val details = stringResource(R.string.book_details)
     // The name answers a finger just as the cover does.
     val opens = Modifier.pressable(label = stringResource(R.string.start_listening), onClick = onOpen)
     // Each line is held to its style's line height. Left to itself a line is as tall as
@@ -378,54 +362,49 @@ private fun BookTile(book: Book, progress: Float, onOpen: () -> Unit, onDetails:
             star = book.star,
         )
         Spacer(Modifier.height(10.dp))
-        Row(verticalAlignment = Alignment.Top) {
-            Column(Modifier.weight(1f).then(opens)) {
-                // One line, so every card in a row ends at the same height whatever its
-                // title; a title too long for it scrolls through once in a while instead
-                // of being cut to "…".
-                Text(
-                    bookTitle(book.title),
-                    style = titleStyle,
-                    maxLines = 1,
-                    modifier = Modifier
-                        .height(titleLine)
-                        .wrapContentHeight(Alignment.CenterVertically, unbounded = true)
-                        .basicMarquee(repeatDelayMillis = 2_000, initialDelayMillis = 1_500),
-                )
-                // Where the book was left is the one thing worth saying on a shelf: how
-                // far through the whole of it, and which chapter that is.
-                Text(
-                    if (book.chapterInProgress > 0) {
-                        stringResource(R.string.book_progress, (progress * 100).toInt(), book.chapterInProgress, book.chapterCount)
-                    } else {
-                        pluralStringResource(R.plurals.book_not_started, book.chapterCount, book.chapterCount)
-                    },
-                    style = captionStyle,
-                    color = Palette.SecondaryLabel,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .padding(top = 2.dp)
-                        .height(captionLine)
-                        .wrapContentHeight(Alignment.CenterVertically, unbounded = true),
-                )
-            }
-            Box(
-                Modifier
-                    // The dots, not the room around them, end where the cover does.
-                    .offset(x = 7.dp)
-                    .padding(start = 4.dp)
-                    .size(28.dp)
-                    // A full target for the finger around the same small mark: a near miss
-                    // used to open the book.
-                    .requiredSize(44.dp)
-                    .pressable(label = details, onClick = onDetails)
-                    .semantics { contentDescription = details },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(Icons.Rounded.MoreHoriz, null, tint = Palette.SecondaryLabel, modifier = Modifier.size(20.dp))
-            }
+        // On top, so that the dots have their whole target and the line below does not take half of it.
+        Row(Modifier.zIndex(1f), verticalAlignment = Alignment.CenterVertically) {
+            // One line, so every card in a row ends at the same height whatever its
+            // title; a title too long for it scrolls through once in a while instead
+            // of being cut to "…".
+            Text(
+                bookTitle(book.title),
+                style = titleStyle,
+                maxLines = 1,
+                modifier = Modifier
+                    .weight(1f)
+                    .then(opens)
+                    .height(titleLine)
+                    .wrapContentHeight(Alignment.CenterVertically, unbounded = true)
+                    .basicMarquee(repeatDelayMillis = 2_000, initialDelayMillis = 1_500),
+            )
+            GlassIconButton(
+                Icons.Rounded.MoreHoriz, stringResource(R.string.book_details), onDetails,
+                // No taller than the title it stands beside, though a finger has the full 44dp.
+                Modifier.padding(start = 8.dp).outset(end = 3.dp).size(20.dp).wrapContentSize(unbounded = true),
+                tint = Palette.SecondaryLabel, iconSize = 20.dp,
+            )
         }
+        // Where the book was left is the one thing worth saying on a shelf: how far through
+        // the whole of it, and which chapter that is. The card's full width, under the dots
+        // as well: with large type the chapter was cut off.
+        Text(
+            if (book.chapterInProgress > 0) {
+                stringResource(R.string.book_progress, (progress * 100).toInt(), book.chapterInProgress, book.chapterCount)
+            } else {
+                pluralStringResource(R.plurals.book_not_started, book.chapterCount, book.chapterCount)
+            },
+            style = captionStyle,
+            color = Palette.SecondaryLabel,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .padding(top = 2.dp)
+                .fillMaxWidth()
+                .then(opens)
+                .height(captionLine)
+                .wrapContentHeight(Alignment.CenterVertically, unbounded = true),
+        )
     }
 }
 
@@ -471,7 +450,7 @@ private fun ShelfNotice(
             .clip(RoundedCornerShape(20.dp))
             .background(Palette.TertiaryFill)
             .pressable(label = title, onClick = onClick)
-            .padding(start = 18.dp, end = if (onDismiss == null) 18.dp else 6.dp),
+            .padding(horizontal = 18.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f).padding(vertical = 14.dp)) {
@@ -484,7 +463,7 @@ private fun ShelfNotice(
             )
         }
         if (onDismiss != null) {
-            GlassIconButton(Icons.Rounded.Close, stringResource(R.string.update_dismiss), onDismiss)
+            GlassIconButton(Icons.Rounded.Close, stringResource(R.string.update_dismiss), onDismiss, Modifier.outset(end = 15.dp))
         }
     }
 }
@@ -496,15 +475,8 @@ private fun NoMatch(query: String, modifier: Modifier = Modifier) {
         style = MaterialTheme.typography.bodyMedium,
         color = Palette.SecondaryLabel,
         textAlign = TextAlign.Center,
-        modifier = modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 48.dp),
+        modifier = modifier.fillMaxWidth().padding(vertical = 48.dp),
     )
-}
-
-/** Lets what follows reach past its place by this much on either side. */
-private fun Modifier.outset(by: Dp) = layout { measurable, constraints ->
-    val edge = by.roundToPx()
-    val placed = measurable.measure(constraints.copy(minWidth = 0, maxWidth = constraints.maxWidth + 2 * edge))
-    layout(placed.width - 2 * edge, placed.height) { placed.place(-edge, 0) }
 }
 
 @Composable
@@ -517,14 +489,12 @@ private fun EmptyLibrary(
     onSetup: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(modifier.fillMaxSize()) {
+    Column(modifier.fillMaxSize().padding(horizontal = PageInset)) {
         LargeTitle(stringResource(R.string.library))
-        if (newVersion != null) {
-            UpdateRow(newVersion, onSetup, onUpdateDismiss, Modifier.padding(horizontal = 20.dp).padding(bottom = 12.dp))
-        }
-        if (needsVoice) VoiceSetupRow(voiceDownload, onSetup, Modifier.padding(horizontal = 20.dp))
+        if (newVersion != null) UpdateRow(newVersion, onSetup, onUpdateDismiss, Modifier.padding(bottom = 12.dp))
+        if (needsVoice) VoiceSetupRow(voiceDownload, onSetup)
         Column(
-            Modifier.fillMaxWidth().weight(1f).padding(horizontal = 40.dp),
+            Modifier.fillMaxWidth().weight(1f),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {

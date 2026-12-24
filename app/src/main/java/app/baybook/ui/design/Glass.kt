@@ -1,23 +1,22 @@
 package app.baybook.ui.design
 
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.layout.padding
-import androidx.compose.ui.layout.layout
-import androidx.compose.ui.unit.offset
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -27,6 +26,7 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -36,10 +36,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.offset
 import app.baybook.ui.theme.Palette
 
 /**
@@ -141,8 +145,28 @@ fun drawerEnter(from: Alignment.Vertical): EnterTransition =
 fun drawerExit(from: Alignment.Vertical): ExitTransition =
     fadeOut(tween(PANEL_EXIT_MS)) + shrinkVertically(tween(PANEL_EXIT_MS, easing = FastOutSlowInEasing), shrinkTowards = from)
 
+/** One thing giving way to another in the same place. */
+fun crossFade(): ContentTransform = fadeIn(tween(MOTION_MS)) togetherWith fadeOut(tween(MOTION_MS))
+
 /** What comes and goes on its own, unasked: the reader's bar dimming while you read. */
 const val AMBIENT_MOTION_MS = 400
+
+/**
+ * Lets this reach past its place at either side. A glyph has air round it, in its own box and
+ * in the target a finger needs; let out by that much, it lines up with the words by what is
+ * seen of it, and the target stays whole.
+ */
+fun Modifier.outset(start: Dp = 0.dp, end: Dp = 0.dp): Modifier = layout { measurable, constraints ->
+    val before = start.roundToPx()
+    val both = before + end.roundToPx()
+    val placed = measurable.measure(constraints.offset(horizontal = both))
+    layout((placed.width - both).coerceAtLeast(0), placed.height) { placed.place(-before, 0) }
+}
+
+/** This much of the window's height. The window's, not the configuration's: right in split screen and on foldables. */
+@Composable
+fun windowHeight(share: Float): Dp =
+    with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() } * share
 
 /**
  * A screen: the ground, content that the glass can see, and bars over it.
@@ -154,7 +178,6 @@ const val AMBIENT_MOTION_MS = 400
  */
 @Composable
 fun GlassScaffold(
-    modifier: Modifier = Modifier,
     topBar: @Composable () -> Unit = {},
     bottomBar: @Composable () -> Unit = {},
     overlay: @Composable BoxScope.(PaddingValues) -> Unit = {},
@@ -165,7 +188,7 @@ fun GlassScaffold(
     val density = LocalDensity.current
     val padding = with(density) { PaddingValues(top = top.toDp(), bottom = bottom.toDp()) }
 
-    Box(modifier.fillMaxSize()) {
+    Box(Modifier.fillMaxSize()) {
         // The ground is part of what the glass sees: without it there is nothing behind the
         // text for the blur to mix with.
         Box(Modifier.fillMaxSize().backdropSource(LocalBackdrop.current).background(Palette.Background)) {

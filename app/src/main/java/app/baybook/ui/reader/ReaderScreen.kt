@@ -1,7 +1,5 @@
 package app.baybook.ui.reader
 
-import app.baybook.domain.reader.Drawer
-import app.baybook.ui.design.PanelShape
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -40,8 +38,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Translate
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -56,15 +54,13 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -77,28 +73,33 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.baybook.R
+import app.baybook.domain.reader.Drawer
 import app.baybook.ui.bookTitle
 import app.baybook.ui.chapterTitle
-import app.baybook.ui.design.BackButton
 import app.baybook.ui.design.FeedbackOverlay
 import app.baybook.ui.design.GlassScaffold
 import app.baybook.ui.design.GlassStyle
 import app.baybook.ui.design.GlassTopBar
+import app.baybook.ui.design.Haptic
+import app.baybook.ui.design.ListRow
 import app.baybook.ui.design.MOTION_MS
 import app.baybook.ui.design.PANEL_MOTION_MS
-import app.baybook.ui.design.ListRow
-import app.baybook.ui.design.drawerEnter
-import app.baybook.ui.design.drawerExit
+import app.baybook.ui.design.PageInset
 import app.baybook.ui.design.PanelInset
+import app.baybook.ui.design.PanelShape
 import app.baybook.ui.design.Section
 import app.baybook.ui.design.SegmentedControl
 import app.baybook.ui.design.Stepper
+import app.baybook.ui.design.TightSectionGap
+import app.baybook.ui.design.crossFade
+import app.baybook.ui.design.drawerEnter
+import app.baybook.ui.design.drawerExit
 import app.baybook.ui.design.panel
+import app.baybook.ui.design.perform
 import app.baybook.ui.design.pressable
 import app.baybook.ui.design.rememberHaptics
-import app.baybook.ui.design.Haptic
-import app.baybook.ui.design.perform
 import app.baybook.ui.design.rememberLastNonNull
+import app.baybook.ui.design.windowHeight
 import app.baybook.ui.theme.Palette
 import app.baybook.ui.theme.proseStyle
 import app.baybook.ui.theme.translationSize
@@ -217,7 +218,7 @@ fun ReaderContent(
                 subtitle = state.chapter?.let { chapterTitle(it.title, it.index) }.orEmpty(),
                 subtitleEnd = state.positionLabel,
                 // As the back gesture does: out of what is open first, then out of the book.
-                navigation = { BackButton(if (open != null) onClose else onBack) },
+                onBack = if (open != null) onClose else onBack,
                 onTitleClick = { onToggle(Drawer.Chapters) },
                 titleClickLabel = stringResource(R.string.chapters),
                 quiet = !barAwake,
@@ -252,7 +253,7 @@ fun ReaderContent(
             targetState = if (state.isLoading) null else state.chapter,
             // By id: comparing whole chapters, text and all, on every frame would be waste.
             contentKey = { it?.id },
-            transitionSpec = { fadeIn(tween(MOTION_MS)) togetherWith fadeOut(tween(MOTION_MS)) },
+            transitionSpec = { crossFade() },
             label = "chapter",
             modifier = Modifier.fillMaxSize(),
         ) { chapter ->
@@ -556,8 +557,8 @@ private fun ScrubBar(
     val scrub by rememberUpdatedState(onScrub)
     val end by rememberUpdatedState(onEnd)
     val current by rememberUpdatedState(progress)
-    val thickness by animateDpAsState(if (dragging) 6.dp else 3.dp, tween(150), label = "rule")
-    val knob by animateDpAsState(if (dragging) 16.dp else 10.dp, tween(150), label = "knob")
+    val thickness by animateDpAsState(if (dragging) 6.dp else 3.dp, tween(MOTION_MS), label = "rule")
+    val knob by animateDpAsState(if (dragging) 16.dp else 10.dp, tween(MOTION_MS), label = "knob")
     val inset = 8.dp
     val description = stringResource(R.string.chapter_progress)
 
@@ -633,14 +634,12 @@ private fun rateLabel(rate: Float): String {
  */
 @Composable
 private fun Translation(state: TranslationState, prose: TextStyle, onModels: () -> Unit) {
-    // The window's height, not the configuration's: right in split screen and on foldables.
-    val tallest = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() } * 0.5f
     val rule = Palette.Accent
     Column(
         Modifier
             .fillMaxWidth()
             // In line with the progress bar under it.
-            .padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 6.dp)
+            .padding(horizontal = PageInset).padding(top = 18.dp, bottom = 6.dp)
             .drawBehind {
                 drawRoundRect(rule, size = Size(RuleWidth.toPx(), size.height), cornerRadius = CornerRadius(RuleWidth.toPx() / 2))
             }
@@ -658,7 +657,7 @@ private fun Translation(state: TranslationState, prose: TextStyle, onModels: () 
             },
             label = "translation",
         ) { shown ->
-            Box(Modifier.heightIn(max = tallest).verticalScroll(rememberScrollState())) {
+            Box(Modifier.heightIn(max = windowHeight(0.5f)).verticalScroll(rememberScrollState())) {
                 val style = MaterialTheme.typography.bodyLarge
                 when {
                     shown.loading -> Text(stringResource(R.string.translating), style = style, color = Palette.SecondaryLabel)
@@ -692,16 +691,15 @@ fun ReadingSettings(
     onSleep: (SleepOption) -> Unit,
     voices: @Composable () -> Unit,
 ) {
-    val tallest = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() } * 0.65f
     Column(
         Modifier
-            .heightIn(max = tallest)
+            .heightIn(max = windowHeight(0.65f))
             // Kept inside the panel's upper corners.
             .clip(PanelShape)
             .verticalScroll(rememberScrollState())
             .padding(bottom = 4.dp),
     ) {
-        Section(gap = SettingsGap) {
+        Section(gap = TightSectionGap) {
             ListRow(
                 title = stringResource(R.string.font_size),
                 value = "$fontSize",
@@ -715,17 +713,16 @@ fun ReadingSettings(
                 },
             )
         }
-        Section(header = stringResource(R.string.speed), gap = SettingsGap) {
+        Section(header = stringResource(R.string.speed), gap = TightSectionGap) {
             SegmentedControl(
                 options = RATES.map(::rateLabel),
-                // Stored in permille, so compare there rather than on floats.
-                selected = RATES.indexOfFirst { (it * 1000).toInt() == (rate * 1000).toInt() },
+                selected = RATES.indexOf(rate),
                 onSelect = { onRate(RATES[it]) },
             )
         }
         voices()
         // One row of segments, like speed: as a list of five rows it took half the panel.
-        Section(header = stringResource(R.string.sleep_timer), gap = SettingsGap) {
+        Section(header = stringResource(R.string.sleep_timer), gap = TightSectionGap) {
             val options = SleepOption.entries
             SegmentedControl(
                 options = options.map { it.label() },
@@ -735,9 +732,6 @@ fun ReadingSettings(
         }
     }
 }
-
-/** Close enough that all four groups show at once on an ordinary phone. */
-private val SettingsGap = 14.dp
 
 /** Slower for a foreign language, and the two faster steps a story can still be followed at. */
 private val RATES = listOf(0.75f, 1f, 1.25f, 1.5f)

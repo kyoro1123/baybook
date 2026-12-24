@@ -4,9 +4,9 @@ import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.baybook.data.device.DeviceProfile
+import app.baybook.data.model.DownloadState
 import app.baybook.data.model.ModelPack
 import app.baybook.data.model.ModelStore
-import app.baybook.data.model.DownloadState
 import app.baybook.data.repository.BookRepository
 import app.baybook.data.repository.ProgressStore
 import app.baybook.data.update.UpdateStore
@@ -15,6 +15,7 @@ import app.baybook.domain.model.Language
 import app.baybook.domain.model.Star
 import app.baybook.ui.error.describe
 import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -25,7 +26,6 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import javax.inject.Inject
 
 @HiltViewModel
 class LibraryViewModel @Inject constructor(

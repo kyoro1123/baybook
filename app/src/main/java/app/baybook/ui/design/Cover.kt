@@ -3,6 +3,7 @@ package app.baybook.ui.design
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
+import android.graphics.Color as AndroidColor
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Shader
@@ -37,13 +38,12 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.createBitmap
 import app.baybook.domain.model.Star
 import app.baybook.ui.theme.Palette
-import androidx.core.graphics.createBitmap
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import android.graphics.Color as AndroidColor
-import java.io.File
 
 /**
  * A book's cover, or a cover made for it.

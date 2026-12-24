@@ -17,8 +17,8 @@ import app.baybook.data.speech.SpeechRequest
 import app.baybook.data.speech.cleanForTts
 import app.baybook.domain.model.Chapter
 import app.baybook.domain.model.VoiceSpec
-import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
+import kotlinx.coroutines.suspendCancellableCoroutine
 
 /** What the player has to say for itself. Everything else it does, it is told to do. */
 sealed interface PlaybackEvent {
