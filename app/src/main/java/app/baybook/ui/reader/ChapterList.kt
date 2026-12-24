@@ -73,8 +73,8 @@ data class ChapterRow(
 
 /**
  * The chapters, in the top bar grown to hold them. Going to another is something done while
- * listening, and leaving the page would end that, so the list comes to the page. Too many to
- * scroll through can also be searched.
+ * listening, and leaving the page would end that, so the list comes to the page, and
+ * can be searched.
  */
 @Composable
 fun ChapterList(
@@ -94,17 +94,13 @@ fun ChapterList(
     // What was looked for is read from the top.
     LaunchedEffect(chapters.isNotEmpty(), query) { listState.scrollToItem(if (query.isBlank()) here else 0) }
 
-    val searchable = chapters.size >= SEARCHABLE
-    val tallest = roomForList()
-    // A long list keeps its height while a search narrows it: the field must not move.
-    Column(modifier.fillMaxWidth().then(if (searchable) Modifier.height(tallest) else Modifier.heightIn(max = tallest))) {
-        if (searchable) {
-            Row(Modifier.padding(start = 20.dp, end = 8.dp, top = 6.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Rounded.Search, null, tint = Palette.SecondaryLabel, modifier = Modifier.size(20.dp))
-                SearchField(query, { query = it }, stringResource(R.string.search_chapters_hint), Modifier.padding(start = 10.dp))
-            }
-            RowDivider(inset = 20.dp)
+    // The same height whatever a search finds: a panel that jumped at every letter would be worse.
+    Column(modifier.fillMaxWidth().height(roomForList())) {
+        Row(Modifier.padding(start = 20.dp, end = 8.dp, top = 6.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.Search, null, tint = Palette.SecondaryLabel, modifier = Modifier.size(20.dp))
+            SearchField(query, { query = it }, stringResource(R.string.search_chapters_hint), Modifier.padding(start = 10.dp))
         }
+        RowDivider(inset = 20.dp)
         if (shown.isEmpty() && query.isNotBlank()) {
             Text(
                 stringResource(R.string.search_books_none, query.trim()),
@@ -114,7 +110,7 @@ fun ChapterList(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 48.dp),
             )
         }
-        LazyColumn(state = listState, modifier = Modifier.weight(1f, fill = searchable).fillMaxWidth()) {
+        LazyColumn(state = listState, modifier = Modifier.weight(1f).fillMaxWidth()) {
             itemsIndexed(shown, key = { _, row -> row.id }) { index, row ->
                 if (index > 0) RowDivider(inset = 20.dp)
                 ChapterRowItem(row = row, current = row.id == currentId, onClick = { onOpen(row.id) })
@@ -137,9 +133,6 @@ private fun roomForList(): Dp {
 
 /** The bar the list hangs from. */
 private val BarHeight = 60.dp
-
-/** From here on scrolling to a chapter takes more than a few flicks. */
-private const val SEARCHABLE = 50
 
 @Composable
 private fun ChapterRowItem(
