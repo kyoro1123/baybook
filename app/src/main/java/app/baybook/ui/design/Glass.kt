@@ -154,13 +154,14 @@ const val AMBIENT_MOTION_MS = 400
 /**
  * Lets this reach past its place at either side. A glyph has air round it, in its own box and
  * in the target a finger needs; let out by that much, it lines up with the words by what is
- * seen of it, and the target stays whole.
+ * seen of it, and the target stays whole. The same goes for [bottom]: what comes next is
+ * spaced from the glyph, not from its target.
  */
-fun Modifier.outset(start: Dp = 0.dp, end: Dp = 0.dp): Modifier = layout { measurable, constraints ->
+fun Modifier.outset(start: Dp = 0.dp, end: Dp = 0.dp, bottom: Dp = 0.dp): Modifier = layout { measurable, constraints ->
     val before = start.roundToPx()
     val both = before + end.roundToPx()
     val placed = measurable.measure(constraints.offset(horizontal = both))
-    layout((placed.width - both).coerceAtLeast(0), placed.height) { placed.place(-before, 0) }
+    layout((placed.width - both).coerceAtLeast(0), (placed.height - bottom.roundToPx()).coerceAtLeast(0)) { placed.place(-before, 0) }
 }
 
 /** This much of the window's height. The window's, not the configuration's: right in split screen and on foldables. */

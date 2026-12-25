@@ -208,7 +208,7 @@ fun GlassSearchBar(
             .barPlace()
             .height(SmallPanel)
             .panel(CircleShape)
-            .padding(start = 4.dp, end = PageInset),
+            .padding(start = BackInset, end = PageInset),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         BackButton(onClose)
@@ -267,6 +267,9 @@ private val PillMargin = 20.dp
 /** How much shorter the quiet pill is at top and bottom: 56dp becomes 40dp. */
 private val PillShrink = 8.dp
 
+/** Puts the back arrow, as it is seen, on [PageInset], in line with whatever the bar holds or lies over. */
+private val BackInset = 3.dp
+
 /** A standalone control's panel: just larger than its 44dp button, so the whole disc is the button. */
 private val SmallPanel = 48.dp
 
@@ -283,7 +286,7 @@ private fun BarContent(
     open: Boolean,
     onTitleWidth: (Int) -> Unit,
 ) {
-    Box(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 4.dp)) {
+    Box(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = BackInset)) {
         Box(Modifier.align(Alignment.CenterStart).graphicsLayer { alpha = presence }) { BackButton(onBack) }
         Column(
             modifier = Modifier
@@ -333,7 +336,8 @@ private fun BarContent(
                     Icon(
                         Icons.Rounded.KeyboardArrowDown, null,
                         tint = Palette.SecondaryLabel,
-                        modifier = Modifier.padding(start = 2.dp).size(16.dp).graphicsLayer { rotationZ = turn },
+                        // Without the air in its box, which pushed the whole line off the middle.
+                        modifier = Modifier.padding(start = 2.dp).outset(end = 4.dp).size(16.dp).graphicsLayer { rotationZ = turn },
                     )
                 }
             }
@@ -563,7 +567,8 @@ fun Tick(description: String, tint: Color) {
 
 /**
  * A group: a caption above, rows parted by hairlines, an optional note below. Nothing is
- * drawn round it: inside a sheet an outline is a box in a box, and space does the grouping.
+ * drawn round it: inside a sheet an outline is a box in a box, and space does the grouping,
+ * so a caption always stands nearer to its own rows than to the group above.
  */
 @Composable
 fun Section(
@@ -580,10 +585,10 @@ fun Section(
                 header,
                 style = MaterialTheme.typography.bodySmall,
                 color = Palette.SecondaryLabel,
-                modifier = Modifier.padding(horizontal = PageInset).padding(top = gap, bottom = 7.dp),
+                modifier = Modifier.padding(horizontal = PageInset).padding(top = gap, bottom = 2.dp),
             )
         } else {
-            Spacer(Modifier.height(gap - 6.dp))
+            Spacer(Modifier.height(gap - 11.dp))
         }
         Column(Modifier.fillMaxWidth(), content = content)
         if (footer != null) {
@@ -600,7 +605,7 @@ fun Section(
 private val SectionGap = 26.dp
 
 /** Between the groups in the player: close enough that all of them show at once on an ordinary phone. */
-val TightSectionGap = 14.dp
+val TightSectionGap = 19.dp
 
 /** The hairline between rows, as wide as their words. */
 @Composable

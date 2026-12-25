@@ -50,7 +50,7 @@ fun SourceList(measure: suspend (ModelSource) -> Long, onPick: (ModelSource) -> 
                 title = stringResource(source.label),
                 trailing = {
                     Crossfade(speed, animationSpec = tween(MOTION_MS), label = "speed") { shown ->
-                        Text(speedText(shown), style = MaterialTheme.typography.bodyMedium, color = Palette.SecondaryLabel)
+                        Text(speedText(shown), style = MaterialTheme.typography.bodyLarge, color = Palette.SecondaryLabel)
                     }
                 },
                 onClick = { onPick(source) },

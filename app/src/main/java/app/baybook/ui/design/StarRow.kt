@@ -43,7 +43,7 @@ fun StarRow(
 ) {
     val haptic = rememberHaptics()
     // They share the width out, the first and the last star at its very ends.
-    Row(modifier.outset(12.5.dp, 12.5.dp).fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+    Row(modifier.outset(12.5.dp, 12.5.dp, bottom = 13.dp).fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         Star.entries.forEach { star ->
             val name = stringResource(star.label)
             Box(

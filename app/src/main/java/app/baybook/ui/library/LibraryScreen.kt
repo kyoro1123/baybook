@@ -507,7 +507,7 @@ private fun ShelfNotice(
             .clip(RoundedCornerShape(20.dp))
             .background(Palette.TertiaryFill)
             .pressable(label = title, onClick = onClick)
-            .padding(horizontal = 18.dp),
+            .padding(horizontal = PageInset),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f).padding(vertical = 14.dp)) {
@@ -520,7 +520,10 @@ private fun ShelfNotice(
             )
         }
         if (onDismiss != null) {
-            GlassIconButton(Icons.Rounded.Close, stringResource(R.string.update_dismiss), onDismiss, Modifier.outset(end = 15.dp))
+            GlassIconButton(
+                Icons.Rounded.Close, stringResource(R.string.update_dismiss), onDismiss,
+                Modifier.outset(end = 17.dp), tint = Palette.SecondaryLabel, iconSize = 18.dp,
+            )
         }
     }
 }
