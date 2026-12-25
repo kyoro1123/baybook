@@ -68,6 +68,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -657,7 +658,7 @@ private fun Translation(state: TranslationState, prose: TextStyle, onModels: () 
             },
             label = "translation",
         ) { shown ->
-            Box(Modifier.heightIn(max = windowHeight(0.5f)).verticalScroll(rememberScrollState())) {
+            Box(Modifier.heightIn(max = drawerHeight(0.5f)).verticalScroll(rememberScrollState())) {
                 val style = MaterialTheme.typography.bodyLarge
                 when {
                     shown.loading -> Text(stringResource(R.string.translating), style = style, color = Palette.SecondaryLabel)
@@ -693,7 +694,7 @@ fun ReadingSettings(
 ) {
     Column(
         Modifier
-            .heightIn(max = windowHeight(0.65f))
+            .heightIn(max = drawerHeight(0.65f))
             // Kept inside the panel's upper corners.
             .clip(PanelShape)
             .verticalScroll(rememberScrollState())
@@ -732,6 +733,13 @@ fun ReadingSettings(
         }
     }
 }
+
+/**
+ * As tall as the player may grow for what it holds: this much of the window, but on a phone
+ * lying down only what its own controls and the status bar leave.
+ */
+@Composable
+private fun drawerHeight(share: Float): Dp = minOf(windowHeight(share), windowHeight(1f) - 240.dp)
 
 /** Slower for a foreign language, and the two faster steps a story can still be followed at. */
 private val RATES = listOf(0.75f, 1f, 1.25f, 1.5f)

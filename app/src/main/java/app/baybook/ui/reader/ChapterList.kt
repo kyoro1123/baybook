@@ -135,12 +135,16 @@ private fun roomForList(): Dp {
     val status = WindowInsets.statusBars.getTop(density)
     val keyboard = WindowInsets.ime.getBottom(density)
     return with(density) {
-        minOf(window * 0.6f, window - keyboard - status - (BarHeight + PanelInset * 2).toPx()).coerceAtLeast(0f).toDp()
+        val below = maxOf(keyboard.toFloat(), PlayerRoom.toPx())
+        minOf(window * 0.6f, window - below - status - (BarHeight + PanelInset * 2).toPx()).coerceAtLeast(0f).toDp()
     }
 }
 
 /** The bar the list hangs from. */
 private val BarHeight = 60.dp
+
+/** The player with the navigation bar under it: on a phone lying down the list would run beneath it. */
+private val PlayerRoom = 166.dp
 
 @Composable
 private fun ChapterRowItem(
