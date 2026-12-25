@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -84,10 +85,11 @@ fun LetterBar(onLetter: (Int) -> Unit) {
         ) {
             val row = with(LocalDensity.current) { 18.sp.toDp() }
             LETTERS.forEachIndexed { i, letter ->
-                // Closer together where they would not all fit.
+                // Closer together where they would not all fit, on a phone lying down; none is cut off.
                 Box(Modifier.weight(1f, fill = false).height(row).fillMaxWidth(), contentAlignment = Alignment.Center) {
                     Text(
                         letter.toString(),
+                        Modifier.wrapContentHeight(unbounded = true),
                         style = MaterialTheme.typography.labelSmall,
                         color = if (i == touched) Palette.Accent else Palette.SecondaryLabel,
                     )
