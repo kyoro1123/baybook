@@ -9,11 +9,13 @@ import app.baybook.data.model.ModelPack
 import app.baybook.data.model.ModelStore
 import app.baybook.data.repository.BookRepository
 import app.baybook.data.repository.ProgressStore
+import app.baybook.data.repository.SettingsStore
 import app.baybook.data.update.UpdateStore
+import app.baybook.domain.error.AppException
+import app.baybook.domain.error.ErrorCode
 import app.baybook.domain.model.Book
 import app.baybook.domain.model.Language
 import app.baybook.domain.model.Star
-import app.baybook.ui.error.describe
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
@@ -33,6 +35,7 @@ class LibraryViewModel @Inject constructor(
     progressStore: ProgressStore,
     models: ModelStore,
     private val updates: UpdateStore,
+    private val settings: SettingsStore,
 ) : ViewModel() {
 
     /**
@@ -61,11 +64,15 @@ class LibraryViewModel @Inject constructor(
             }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
-    private val _importing = MutableStateFlow(false)
+    val byTitle: StateFlow<Boolean> = settings.shelfByTitle
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
+    /** Null while nothing is being imported. */
+    private val _importing = MutableStateFlow<ImportProgress?>(null)
     val importing = _importing.asStateFlow()
 
-    private val _error = MutableStateFlow<Int?>(null)
-    val error = _error.asStateFlow()
+    private val _notice = MutableStateFlow<ImportNotice?>(null)
+    val notice = _notice.asStateFlow()
 
     init {
         // Books on disk without a row come back, and books cleaned by an older pipeline
@@ -92,22 +99,30 @@ class LibraryViewModel @Inject constructor(
         viewModelScope.launch { bookRepository.deleteBook(bookId) }
     }
 
-    fun import(uri: Uri) {
+    fun setByTitle(byTitle: Boolean) {
+        viewModelScope.launch { settings.setShelfByTitle(byTitle) }
+    }
+
+    /** One after another; a file that cannot be read does not keep the rest from the shelf. */
+    fun import(uris: List<Uri>) {
         viewModelScope.launch {
-            _importing.value = true
-            try {
-                bookRepository.importBook(uri)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                // Through the code table, never the exception text: "BOOK_DRM: 4f1c….epub"
-                // is a log line, not something to put in front of a reader.
-                _error.value = e.describe()
-            } finally {
-                _importing.value = false
+            val failures = mutableListOf<ErrorCode>()
+            for ((index, uri) in uris.withIndex()) {
+                _importing.value = ImportProgress(index + 1, uris.size)
+                try {
+                    bookRepository.importBook(uri)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    failures += (e as? AppException)?.code ?: ErrorCode.UNKNOWN
+                    // The rest would not fit either.
+                    if (failures.last() == ErrorCode.DISK_FULL) break
+                }
             }
+            _importing.value = null
+            _notice.value = importNotice(failures, uris.size)
         }
     }
 
-    fun clearError() { _error.value = null }
+    fun clearNotice() { _notice.value = null }
 }

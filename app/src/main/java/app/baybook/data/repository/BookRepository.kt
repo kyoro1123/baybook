@@ -65,6 +65,9 @@ class BookRepository @Inject constructor(
             context.contentResolver.openInputStream(sourceUri)
                 ?.use { input -> destFile.outputStream().use { input.copyTo(it) } }
                 ?: throw AppException(ErrorCode.BOOK_MALFORMED, "cannot open $sourceUri")
+            if (sourcesDir().listFiles().orEmpty().any { it != destFile && sameBytes(it, destFile) }) {
+                throw AppException(ErrorCode.BOOK_DUPLICATE)
+            }
             register(bookId, destFile, displayName(sourceUri))
         } catch (e: Exception) {
             // Nothing of a failed import may stay behind. A copied file with no row is
@@ -72,6 +75,19 @@ class BookRepository @Inject constructor(
             // a row with no chapters opens to a reader with nothing to show.
             discard(bookId)
             throw if (e is IOException && e.message.orEmpty().contains("ENOSPC")) AppException(ErrorCode.DISK_FULL, cause = e) else e
+        }
+    }
+
+    private fun sameBytes(a: File, b: File): Boolean {
+        if (a.length() != b.length()) return false
+        a.inputStream().buffered().use { x ->
+            b.inputStream().buffered().use { y ->
+                while (true) {
+                    val byte = x.read()
+                    if (byte != y.read()) return false
+                    if (byte < 0) return true
+                }
+            }
         }
     }
 

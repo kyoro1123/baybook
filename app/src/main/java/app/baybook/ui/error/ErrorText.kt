@@ -20,6 +20,7 @@ fun ErrorCode.describe(): Int = when (this) {
     ErrorCode.BOOK_DRM -> R.string.error_book_drm
     ErrorCode.BOOK_MALFORMED -> R.string.error_book_malformed
     ErrorCode.BOOK_UNSUPPORTED -> R.string.error_book_unsupported
+    ErrorCode.BOOK_DUPLICATE -> R.string.error_book_duplicate
     ErrorCode.DISK_FULL -> R.string.error_disk_full
     ErrorCode.UNKNOWN -> R.string.error_unknown
 }

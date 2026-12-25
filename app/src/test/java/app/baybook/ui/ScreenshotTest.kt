@@ -51,6 +51,7 @@ import app.baybook.ui.design.TextAction
 import app.baybook.ui.design.panel
 import app.baybook.ui.error.describe
 import app.baybook.ui.library.BookDetails
+import app.baybook.ui.library.ImportProgress
 import app.baybook.ui.library.LibraryContent
 import app.baybook.ui.reader.ChapterList
 import app.baybook.ui.reader.ChapterRow
@@ -96,7 +97,7 @@ class ScreenshotTest {
         LibraryContent(
             books = Books,
             progress = Books.associate { it.id to 0.37f },
-            importing = false,
+            importing = null,
             error = null,
             onImport = {}, onBookOpen = {}, onBookDetails = {}, onSettingsOpen = {}, onDismissError = {},
         )
@@ -108,8 +109,16 @@ class ScreenshotTest {
         LibraryContent(
             books = Books,
             progress = Books.associate { it.id to 0.37f },
-            importing = false,
+            importing = null,
             error = null,
+            onImport = {}, onBookOpen = {}, onBookDetails = {}, onSettingsOpen = {}, onDismissError = {},
+        )
+    }
+
+    @Test
+    fun library_by_title() = shoot("library_by_title") {
+        LibraryContent(
+            books = Books, importing = ImportProgress(3, 12), error = null, byTitle = true,
             onImport = {}, onBookOpen = {}, onBookDetails = {}, onSettingsOpen = {}, onDismissError = {},
         )
     }
@@ -117,7 +126,7 @@ class ScreenshotTest {
     @Test
     fun library_star() = shoot("library_star") {
         LibraryContent(
-            books = Books, importing = false, error = null, star = Star.GOLD,
+            books = Books, importing = null, error = null, star = Star.GOLD,
             onImport = {}, onBookOpen = {}, onBookDetails = {}, onSettingsOpen = {}, onDismissError = {},
         )
     }
@@ -125,7 +134,7 @@ class ScreenshotTest {
     @Test
     fun library_star_none() = shoot("library_star_none") {
         LibraryContent(
-            books = Books, importing = false, error = null, star = Star.GREEN,
+            books = Books, importing = null, error = null, star = Star.GREEN,
             onImport = {}, onBookOpen = {}, onBookDetails = {}, onSettingsOpen = {}, onDismissError = {},
         )
     }
@@ -133,7 +142,7 @@ class ScreenshotTest {
     @Test
     fun library_search() = shoot("library_search") {
         LibraryContent(
-            books = Books, importing = false, error = null, query = "三",
+            books = Books, importing = null, error = null, query = "三",
             onImport = {}, onBookOpen = {}, onBookDetails = {}, onSettingsOpen = {}, onDismissError = {},
         )
     }
@@ -141,7 +150,7 @@ class ScreenshotTest {
     @Test
     fun library_search_none() = shoot("library_search_none") {
         LibraryContent(
-            books = Books, importing = false, error = null, query = "百年孤独",
+            books = Books, importing = null, error = null, query = "百年孤独",
             onImport = {}, onBookOpen = {}, onBookDetails = {}, onSettingsOpen = {}, onDismissError = {},
         )
     }
@@ -151,7 +160,7 @@ class ScreenshotTest {
         LibraryContent(
             books = Books,
             progress = Books.associate { it.id to 0.37f },
-            importing = false,
+            importing = null,
             error = null,
             onImport = {}, onBookOpen = {}, onBookDetails = {}, onSettingsOpen = {}, onDismissError = {},
         )
@@ -163,7 +172,7 @@ class ScreenshotTest {
     @Test
     fun library_empty() = shoot("library_empty") {
         LibraryContent(
-            books = emptyList(), importing = false, error = null, needsVoice = true,
+            books = emptyList(), importing = null, error = null, needsVoice = true,
             onImport = {}, onBookOpen = {}, onBookDetails = {}, onSettingsOpen = {}, onDismissError = {},
         )
     }
@@ -171,7 +180,7 @@ class ScreenshotTest {
     @Test
     fun library_voice_downloading() = shoot("library_voice_downloading") {
         LibraryContent(
-            books = emptyList(), importing = false, error = null, needsVoice = true, voiceDownload = 42,
+            books = emptyList(), importing = null, error = null, needsVoice = true, voiceDownload = 42,
             onImport = {}, onBookOpen = {}, onBookDetails = {}, onSettingsOpen = {}, onDismissError = {},
         )
     }
@@ -290,6 +299,7 @@ class ScreenshotTest {
             val words = ErrorCode.entries.map { it.describe() } +
                 listOf(R.string.error_playback_unavailable, R.string.error_no_readable_chapters)
             words.forEach { Notice(stringResource(it)) }
+            Notice(stringResource(R.string.import_left_out, 12, 2))
         }
     }
 
@@ -332,7 +342,7 @@ class ScreenshotTest {
     fun library_update() = shoot("library_update") {
         LibraryContent(
             books = Books,
-            importing = false,
+            importing = null,
             error = null,
             newVersion = "3.3",
             onImport = {}, onBookOpen = {}, onBookDetails = {}, onSettingsOpen = {}, onDismissError = {},

@@ -34,11 +34,14 @@ object BookFiles {
         return if (book.title.isEmpty() && name != null) book.copy(title = titleFromName(name)) else book
     }
 
-    /** "《诡秘之主》作者：爱潜水的乌贼.txt" names the book with its author attached. */
+    /**
+     * "《诡秘之主》作者：爱潜水的乌贼.txt" names the book with its author attached. Anything else
+     * stays as the file is called: what stands before a dash is as often a site as the book.
+     */
     internal fun titleFromName(name: String): String {
         val stem = name.replace(EXTENSION, "").trim()
-        return (BOOK_QUOTE.find(stem)?.groupValues?.get(1) ?: stem.substringBefore("作者").substringBefore(" - "))
-            .trim().ifEmpty { stem }
+        return (BOOK_QUOTE.find(stem)?.groupValues?.get(1) ?: stem.substringBefore("作者"))
+            .trim(' ', '-', '_').ifEmpty { stem }
     }
 
     fun sniff(file: File): Format {

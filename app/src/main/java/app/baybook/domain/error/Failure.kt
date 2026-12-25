@@ -16,6 +16,8 @@ enum class ErrorCode {
     BOOK_MALFORMED,
     /** A PDF, a Word document, a picture: nothing the app can turn into reflowable text. */
     BOOK_UNSUPPORTED,
+    /** The very same file is on the shelf. */
+    BOOK_DUPLICATE,
     DISK_FULL,
     UNKNOWN,
 }

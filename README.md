@@ -62,7 +62,7 @@ Baybook goes online for two things: downloading its models the first time, and c
 
 1. [Download the latest `.apk`](https://github.com/kyoro1123/baybook/releases/latest) and open it on your phone to install.
 2. In the app, tap **Download the voice model** and pick whichever source is fastest. It's a little over 1 GB, so Wi-Fi is a good idea. You can read while it downloads.
-3. Tap **＋** to add a book, then press play.
+3. Tap **＋** to add your books, as many at once as you like, then open one and press play.
 
 The voice and the translator need a flagship phone from the last few years (Snapdragon 8 Gen 1 or Dimensity 9000 and up). The two models take about 2.5 GB, and the audio you've listened to is kept in up to 2 GB more. On a phone that can't run them, Baybook is still a perfectly good reader.
 

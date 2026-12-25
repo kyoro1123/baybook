@@ -2,10 +2,8 @@ package app.baybook.ui.library
 
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts.OpenDocument
-import androidx.annotation.StringRes
+import androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDocuments
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -20,6 +18,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -39,6 +38,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -65,6 +65,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.baybook.R
+import app.baybook.domain.book.byTitle
 import app.baybook.domain.book.matching
 import app.baybook.domain.model.Book
 import app.baybook.domain.model.Star
@@ -75,6 +76,7 @@ import app.baybook.ui.design.FeedbackOverlay
 import app.baybook.ui.design.GlassIconButton
 import app.baybook.ui.design.GlassScaffold
 import app.baybook.ui.design.GlassSearchBar
+import app.baybook.ui.design.Haptic
 import app.baybook.ui.design.LargeTitle
 import app.baybook.ui.design.MOTION_MS
 import app.baybook.ui.design.PageInset
@@ -84,6 +86,7 @@ import app.baybook.ui.design.StarRow
 import app.baybook.ui.design.crossFade
 import app.baybook.ui.design.outset
 import app.baybook.ui.design.pressable
+import app.baybook.ui.design.rememberHaptics
 import app.baybook.ui.design.rememberLastNonNull
 import app.baybook.ui.design.shadeRoom
 import app.baybook.ui.theme.Palette
@@ -104,7 +107,8 @@ fun LibraryScreen(
     val books by viewModel.books.collectAsStateWithLifecycle()
     val progress by viewModel.progress.collectAsStateWithLifecycle()
     val importing by viewModel.importing.collectAsStateWithLifecycle()
-    val error by viewModel.error.collectAsStateWithLifecycle()
+    val notice by viewModel.notice.collectAsStateWithLifecycle()
+    val byTitle by viewModel.byTitle.collectAsStateWithLifecycle()
     val needsVoice by viewModel.needsVoice.collectAsStateWithLifecycle()
     val voiceDownload by viewModel.voiceDownload.collectAsStateWithLifecycle()
     val update by viewModel.update.collectAsStateWithLifecycle()
@@ -115,8 +119,8 @@ fun LibraryScreen(
         onStopOrDispose {}
     }
 
-    val launcher = rememberLauncherForActivityResult(OpenDocument()) { uri ->
-        uri?.let { viewModel.import(it) }
+    val launcher = rememberLauncherForActivityResult(OpenMultipleDocuments()) { uris ->
+        if (uris.isNotEmpty()) viewModel.import(uris)
     }
 
     // Null while not searching; an empty string is the open field with nothing typed.
@@ -144,7 +148,7 @@ fun LibraryScreen(
         books = books,
         progress = progress,
         importing = importing,
-        error = error,
+        error = notice?.let { stringResource(it.text, *it.args.toTypedArray()) },
         needsVoice = needsVoice,
         voiceDownload = voiceDownload,
         newVersion = update?.takeIf { it.onShelf }?.release?.toString(),
@@ -153,13 +157,15 @@ fun LibraryScreen(
         onQuery = { query = it },
         star = star,
         onStar = { star = it },
-        // Importing shows the whole shelf again: the new book may not match, and seeming
+        byTitle = byTitle,
+        onByTitle = viewModel::setByTitle,
+        // Importing shows the whole shelf again: the new books may not match, and seeming
         // not to arrive is worse than the field closing.
-        onImport = { if (!importing) { query = null; star = null; launcher.launch(BOOK_TYPES) } },
+        onImport = { if (importing == null) { query = null; star = null; launcher.launch(BOOK_TYPES) } },
         onBookOpen = onBookOpen,
         onBookDetails = { detailsId = it },
         onSettingsOpen = onSettingsOpen,
-        onDismissError = viewModel::clearError,
+        onDismissError = viewModel::clearNotice,
     )
 }
 
@@ -169,8 +175,8 @@ fun LibraryContent(
     books: List<Book>?,
     /** Book id to how far through the whole book, 0 to 1. */
     progress: Map<String, Float> = emptyMap(),
-    importing: Boolean,
-    @StringRes error: Int?,
+    importing: ImportProgress?,
+    error: String?,
     needsVoice: Boolean = false,
     /** Percent of the voice downloaded, while it is on its way. */
     voiceDownload: Int? = null,
@@ -183,6 +189,9 @@ fun LibraryContent(
     /** The star the shelf is narrowed to. */
     star: Star? = null,
     onStar: (Star?) -> Unit = {},
+    /** In the order of the names, rather than the last one read first. */
+    byTitle: Boolean = false,
+    onByTitle: (Boolean) -> Unit = {},
     onImport: () -> Unit,
     onBookOpen: (String) -> Unit,
     onBookDetails: (String) -> Unit,
@@ -225,14 +234,10 @@ fun LibraryContent(
             }
         },
         overlay = { padding ->
-            FeedbackOverlay(
-                error?.let { stringResource(it) },
-                onDismiss = onDismissError,
-                padding = padding,
-            )
+            FeedbackOverlay(error, onDismiss = onDismissError, padding = padding)
         },
     ) { padding ->
-        val view = remember(books, query, star) { ShelfView.of(books, query, star) }
+        val view = remember(books, query, star, byTitle) { ShelfView.of(books, query, star, byTitle) }
         AnimatedContent(
             targetState = view,
             contentKey = { it.kind },
@@ -268,7 +273,14 @@ fun LibraryContent(
                     // opening the search fades the title out and the covers slide up after it.
                     item(key = if (query == null) "title" else "search", span = { GridItemSpan(maxLineSpan) }) {
                         Column(Modifier.animateItem()) {
-                            if (query == null) LargeTitle(stringResource(R.string.library)) else Spacer(Modifier.height(4.dp))
+                            if (query == null) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    LargeTitle(stringResource(R.string.library), Modifier.weight(1f))
+                                    OrderToggle(byTitle, onByTitle)
+                                }
+                            } else {
+                                Spacer(Modifier.height(4.dp))
+                            }
                             // All seven, always: the row looks the same whichever books have one.
                             StarRow(star, onStar, Modifier.widthIn(max = 400.dp))
                         }
@@ -309,31 +321,58 @@ private enum class ShelfKind { Loading, Books, Empty }
 
 private data class ShelfView(val kind: ShelfKind, val books: List<Book>, val query: String) {
     companion object {
-        fun of(books: List<Book>?, query: String?, star: Star?): ShelfView {
+        fun of(books: List<Book>?, query: String?, star: Star?, byTitle: Boolean): ShelfView {
             val q = query.orEmpty()
             val kind = when {
                 books == null -> ShelfKind.Loading
                 books.isEmpty() -> ShelfKind.Empty
                 else -> ShelfKind.Books
             }
-            return ShelfView(kind, books.orEmpty().matching(q, star), q)
+            val shown = books.orEmpty().matching(q, star)
+            return ShelfView(kind, if (byTitle) shown.byTitle() else shown, q)
         }
     }
 }
 
+/** How the shelf is ordered; a tap changes to the other way. */
 @Composable
-private fun ImportButton(importing: Boolean, onClick: () -> Unit) {
-    Crossfade(importing, animationSpec = tween(MOTION_MS), label = "import") { busy ->
-        if (!busy) {
+private fun OrderToggle(byTitle: Boolean, onByTitle: (Boolean) -> Unit) {
+    val haptic = rememberHaptics()
+    Row(
+        Modifier.heightIn(min = 44.dp).pressable { haptic(Haptic.Tick); onByTitle(!byTitle) },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Icon(Icons.Rounded.SwapVert, stringResource(R.string.shelf_order), Modifier.size(18.dp), tint = Palette.Accent)
+        AnimatedContent(byTitle, transitionSpec = { crossFade() }, contentAlignment = Alignment.CenterEnd, label = "order") {
+            Text(
+                stringResource(if (it) R.string.shelf_by_title else R.string.shelf_recent),
+                style = MaterialTheme.typography.bodyMedium,
+                color = Palette.Accent,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+/** While several books come in, which of them: "3/12". A single one just turns. */
+@Composable
+private fun ImportButton(importing: ImportProgress?, onClick: () -> Unit) {
+    AnimatedContent(importing, transitionSpec = { crossFade() }, contentKey = { it != null }, label = "import") { busy ->
+        if (busy == null) {
             GlassIconButton(Icons.Rounded.Add, stringResource(R.string.import_book), onClick)
         } else {
             val label = stringResource(R.string.importing)
             Box(
-                Modifier.size(44.dp)
+                Modifier.height(44.dp).widthIn(min = 44.dp).padding(horizontal = 4.dp)
                     .semantics { contentDescription = label },
                 contentAlignment = Alignment.Center,
             ) {
-                CircularProgressIndicator(Modifier.size(20.dp), color = Palette.Label, strokeWidth = 2.dp)
+                if (busy.total == 1) {
+                    CircularProgressIndicator(Modifier.size(20.dp), color = Palette.Label, strokeWidth = 2.dp)
+                } else {
+                    Text("${busy.at}/${busy.total}", style = MaterialTheme.typography.bodyMedium, maxLines = 1)
+                }
             }
         }
     }

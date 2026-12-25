@@ -46,6 +46,8 @@ class TxtReaderTest {
     fun `the title comes from the file's name`() {
         assertEquals("诡秘之主", BookFiles.titleFromName("《诡秘之主》作者：爱潜水的乌贼.txt"))
         assertEquals("Mr. Fox", BookFiles.titleFromName("Mr. Fox"))
+        assertEquals("书香网 - 三体", BookFiles.titleFromName("书香网 - 三体.txt"))
+        assertEquals("三体", BookFiles.titleFromName("三体 - 作者：刘慈欣.txt"))
         assertEquals("作者不详", BookFiles.titleFromName("作者不详.txt"))
     }
 

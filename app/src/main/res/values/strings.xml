@@ -21,6 +21,7 @@
     <string name="error_book_drm">这本书有版权保护，无法导入</string>
     <string name="error_book_malformed">文件已损坏，无法导入</string>
     <string name="error_book_unsupported">只支持 EPUB、MOBI、AZW3 和 TXT</string>
+    <string name="error_book_duplicate">书库里已经有了</string>
     <string name="error_disk_full">存储空间不足，可在设置里清除缓存</string>
     <string name="error_unknown">出错了，请重试</string>
     <string name="error_playback_unavailable">无法播放，请重新打开这本书</string>
@@ -34,6 +35,10 @@
     <string name="settings">设置</string>
     <string name="import_book">导入书籍</string>
     <string name="importing">正在导入</string>
+    <string name="import_left_out">%1$d 本里有 %2$d 本没能导入</string>
+    <string name="shelf_order">排序</string>
+    <string name="shelf_recent">最近阅读</string>
+    <string name="shelf_by_title">书名</string>
     <string name="start_listening">开始收听</string>
     <string name="book_details">本书详情</string>
     <string name="book_progress">%1$d%% · 第 %2$d/%3$d 章</string>

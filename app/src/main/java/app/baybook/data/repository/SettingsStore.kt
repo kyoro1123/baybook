@@ -2,6 +2,7 @@ package app.baybook.data.repository
 
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import kotlinx.coroutines.flow.Flow
@@ -32,9 +33,13 @@ class SettingsStore @Inject constructor(
     /** The night mode chosen for the app, as the system numbers them; null until one is. */
     val nightMode: Flow<Int?> = dataStore.data.map { it[K.NIGHT_MODE] }.distinctUntilChanged()
 
+    /** The shelf in the order of its books' names; otherwise the last one read comes first. */
+    val shelfByTitle: Flow<Boolean> = dataStore.data.map { it[K.SHELF_BY_TITLE] ?: false }.distinctUntilChanged()
+
+    suspend fun setShelfByTitle(byTitle: Boolean) = put(K.SHELF_BY_TITLE, byTitle)
     suspend fun setNightMode(mode: Int) = put(K.NIGHT_MODE, mode)
     suspend fun setFontSize(size: Int) = put(K.FONT_SIZE, size)
-    /** Stored in permille so the whole store needs one key type. */
+    /** Stored in permille, a whole number. */
     suspend fun setSpeechRate(rate: Float) = put(K.SPEECH_RATE_PERMILLE, (rate * 1000).toInt())
 
     private suspend fun <T> put(key: Preferences.Key<T>, value: T) {
@@ -49,5 +54,6 @@ class SettingsStore @Inject constructor(
         val SPEECH_RATE_PERMILLE = intPreferencesKey("speech_rate_permille")
         val NIGHT_MODE = intPreferencesKey("night_mode")
         val FONT_SIZE = intPreferencesKey("font_size")
+        val SHELF_BY_TITLE = booleanPreferencesKey("shelf_by_title")
     }
 }
