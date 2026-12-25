@@ -35,4 +35,15 @@ class BookOrderTest {
         val shelf = listOf(book("选集", "鲁迅"), book("选集", "巴金"), book("选集", "鲁迅").copy(id = "again"))
         assertEquals(listOf(shelf[1], shelf[0], shelf[2]), shelf.byTitle())
     }
+
+    @Test fun `Chinese and English share the letters`() {
+        assertOrder("白夜行", "斗破苍穹", "Dracula", "《三体》", "三体2", "The Count of Monte Cristo", "围城", "1984", "ノルウェイの森")
+    }
+
+    @Test fun `a letter with no books leads to the next one that has some`() {
+        val shelf = listOf("斗破苍穹", "Dracula", "【三体】", "1984").map { book(it) }
+        assertEquals(listOf(0, 0, 2, 2, 3, 3), "ADESZ#".map { shelf.startOf(LETTERS.indexOf(it)) })
+        // Nothing after it: the end.
+        assertEquals(3, shelf.take(3).startOf(LETTERS.indexOf('T')))
+    }
 }

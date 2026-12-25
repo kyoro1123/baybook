@@ -124,6 +124,15 @@ class ScreenshotTest {
     }
 
     @Test
+    fun library_letters() = shoot("library_letters") {
+        val names = listOf("白夜行", "Dracula", "斗破苍穹", "Frankenstein", "活着", "空之境界", "Moby Dick", "诡秘之主", "三体", "The Count of Monte Cristo", "围城", "1984")
+        LibraryContent(
+            books = names.map { book(it, it, "", 12, 0) }, importing = null, error = null, byTitle = true,
+            onImport = {}, onBookOpen = {}, onBookDetails = {}, onSettingsOpen = {}, onDismissError = {},
+        )
+    }
+
+    @Test
     fun library_star() = shoot("library_star") {
         LibraryContent(
             books = Books, importing = null, error = null, star = Star.GOLD,

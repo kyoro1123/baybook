@@ -26,7 +26,7 @@ import androidx.compose.ui.platform.LocalView
 enum class Haptic(private val current: Int, private val before34: Int) {
     /**
      * Another choice or another place, picked by hand: a paragraph on the wheel or bar or
-     * tapped to be read, a voice, a segment, a font size.
+     * tapped to be read, a voice, a segment, a font size, a letter of the shelf.
      */
     Tick(HapticFeedbackConstants.SEGMENT_TICK, HapticFeedbackConstants.CLOCK_TICK),
 

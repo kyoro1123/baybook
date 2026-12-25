@@ -4,7 +4,10 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDocuments
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
@@ -19,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -67,6 +71,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.baybook.R
 import app.baybook.domain.book.byTitle
 import app.baybook.domain.book.matching
+import app.baybook.domain.book.startOf
 import app.baybook.domain.model.Book
 import app.baybook.domain.model.Star
 import app.baybook.ui.bookTitle
@@ -199,6 +204,7 @@ fun LibraryContent(
     onDismissError: () -> Unit,
 ) {
     val grid = rememberLazyGridState()
+    val view = remember(books, query, star, byTitle) { ShelfView.of(books, query, star, byTitle) }
     GlassScaffold(
         topBar = {
             // The bar and the search field fade into each other rather than swapping.
@@ -234,10 +240,22 @@ fun LibraryContent(
             }
         },
         overlay = { padding ->
+            AnimatedVisibility(
+                visible = byTitle && query == null && view.books.isNotEmpty(),
+                modifier = Modifier.align(Alignment.CenterEnd)
+                    .padding(top = padding.calculateTopPadding()).navigationBarsPadding(),
+                enter = fadeIn(tween(MOTION_MS)),
+                exit = fadeOut(tween(MOTION_MS)),
+            ) {
+                LetterBar { letter ->
+                    // The very first books are shown with the title and the stars above them.
+                    val at = view.books.startOf(letter)
+                    grid.requestScrollToItem(if (at == 0) 0 else grid.layoutInfo.totalItemsCount - view.books.size + at)
+                }
+            }
             FeedbackOverlay(error, onDismiss = onDismissError, padding = padding)
         },
     ) { padding ->
-        val view = remember(books, query, star, byTitle) { ShelfView.of(books, query, star, byTitle) }
         AnimatedContent(
             targetState = view,
             contentKey = { it.kind },
