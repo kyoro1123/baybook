@@ -45,7 +45,8 @@ import app.baybook.ui.theme.Palette
 
 /**
  * The letters down the right edge, in the margin beside the covers, always all of them so
- * that each keeps its place. The shelf goes to whichever is under the finger, which hides it, so a large one stands to its left.
+ * that each keeps its place. The shelf goes to whichever is under the finger, which hides
+ * it, so a large one stands to its left.
  * Screen readers pass it by: they have the search, and the books themselves.
  */
 @Composable

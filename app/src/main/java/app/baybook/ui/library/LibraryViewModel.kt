@@ -24,10 +24,17 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+
+data class Shelf(
+    val books: List<Book>,
+    /** Book id to how far through the whole of it, 0 to 1, from where it resumes. */
+    val progress: Map<String, Float>,
+    /** In the order of the names, rather than the last one read first. */
+    val byTitle: Boolean,
+)
 
 @HiltViewModel
 class LibraryViewModel @Inject constructor(
@@ -51,21 +58,18 @@ class LibraryViewModel @Inject constructor(
         .map { it[ModelPack.SPEECH]?.percent }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
-    /** Null until the first read from the database, so the empty state never flashes. */
-    val books: StateFlow<List<Book>?> = bookRepository.observeBooks()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
-
-    /** How far through each book, from where it resumes; follows the reader as it listens. */
-    val progress: StateFlow<Map<String, Float>> =
-        combine(books.filterNotNull(), progressStore.observePositions()) { books, positions ->
-            books.associate { book ->
+    /**
+     * Null until all of it is read, so that opening the app never flashes an empty shelf,
+     * the other order, or every book at 0%.
+     */
+    val shelf: StateFlow<Shelf?> =
+        combine(bookRepository.observeBooks(), progressStore.observePositions(), settings.shelfByTitle) { books, positions, byTitle ->
+            val progress = books.associate { book ->
                 val at = book.lastChapterId?.let { positions[book.id]?.get(it) } ?: 0
                 book.id to book.progressAt(at)
             }
-        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
-
-    val byTitle: StateFlow<Boolean> = settings.shelfByTitle
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+            Shelf(books, progress, byTitle)
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /** Null while nothing is being imported. */
     private val _importing = MutableStateFlow<ImportProgress?>(null)

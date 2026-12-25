@@ -109,11 +109,9 @@ fun LibraryScreen(
     onSettingsOpen: () -> Unit,
     viewModel: LibraryViewModel = hiltViewModel()
 ) {
-    val books by viewModel.books.collectAsStateWithLifecycle()
-    val progress by viewModel.progress.collectAsStateWithLifecycle()
+    val shelf by viewModel.shelf.collectAsStateWithLifecycle()
     val importing by viewModel.importing.collectAsStateWithLifecycle()
     val notice by viewModel.notice.collectAsStateWithLifecycle()
-    val byTitle by viewModel.byTitle.collectAsStateWithLifecycle()
     val needsVoice by viewModel.needsVoice.collectAsStateWithLifecycle()
     val voiceDownload by viewModel.voiceDownload.collectAsStateWithLifecycle()
     val update by viewModel.update.collectAsStateWithLifecycle()
@@ -137,7 +135,7 @@ fun LibraryScreen(
     // By id, so the sheet shows the book as it is now. A deleted one is still drawn while its
     // sheet slides away.
     var detailsId by rememberSaveable { mutableStateOf<String?>(null) }
-    val details = rememberLastNonNull(books?.firstOrNull { it.id == detailsId })
+    val details = rememberLastNonNull(shelf?.books?.firstOrNull { it.id == detailsId })
     if (detailsId != null && details != null) {
         val book = details
         BookSheet(
@@ -150,8 +148,8 @@ fun LibraryScreen(
     }
 
     LibraryContent(
-        books = books,
-        progress = progress,
+        books = shelf?.books,
+        progress = shelf?.progress.orEmpty(),
         importing = importing,
         error = notice?.let { stringResource(it.text, *it.args.toTypedArray()) },
         needsVoice = needsVoice,
@@ -162,7 +160,7 @@ fun LibraryScreen(
         onQuery = { query = it },
         star = star,
         onStar = { star = it },
-        byTitle = byTitle,
+        byTitle = shelf?.byTitle == true,
         onByTitle = viewModel::setByTitle,
         // Importing shows the whole shelf again: the new books may not match, and seeming
         // not to arrive is worse than the field closing.
@@ -231,7 +229,8 @@ fun LibraryContent(
                                 if (!books.isNullOrEmpty()) {
                                     GlassIconButton(Icons.Rounded.Search, stringResource(R.string.search_books), { onQuery("") })
                                 }
-                                ImportButton(importing, onClick = onImport)
+                                // From the top, where the newest book goes, however far down the shelf is.
+                                ImportButton(importing, onClick = { grid.requestScrollToItem(0); onImport() })
                                 GlassIconButton(Icons.Rounded.Settings, stringResource(R.string.settings), onSettingsOpen)
                             },
                         )

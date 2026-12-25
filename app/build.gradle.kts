@@ -59,7 +59,7 @@ android {
         minSdk = 31
         targetSdk = 36
         versionCode = commitCount
-        versionName = "3.4.0 ($commitHash)"
+        versionName = "3.5.0 ($commitHash)"
 
         // The voice and the translator run on 64-bit ARM with dot-product and i8mm
         // instructions; nothing else could keep up with speech in real time.
