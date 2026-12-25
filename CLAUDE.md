@@ -29,7 +29,7 @@
 - 源码是子模块：`git submodule update --init`，再 `git -C third_party/zonos3 submodule update --init --depth 1 servers/ggml/ggml third_party/zyphra-textnorm`（fusealign 是服务端用的，不要拉）
 - 跑 gradle 前的 PowerShell 环境：`JAVA_HOME`、`ANDROID_HOME`、`RUSTUP_HOME`、`CARGO_HOME` 若没有就从用户环境变量读（`$env:JAVA_HOME = [Environment]::GetEnvironmentVariable("JAVA_HOME","User")`，其余同理）；把 `~\scoop\apps\python\current`、`~\scoop\shims`、`$env:CARGO_HOME\bin` 加到 `Path` 前面
 - GitHub：gh 已登录，网络偶尔不稳，失败先重试；`git push` 报 schannel 握手失败时用 `git -c http.sslBackend=openssl push`
-- 本地素材：图标原图、选音色用的录音归档在 `OneDrive\Backups\readio\source-material\`；测试书在根目录 `books/`（有版权，不提交）
+- 本地素材：图标原图、选音色用的录音、README 展示图的原始截图（`readme-screenshots\`，只换一张时其余的不用重拍）归档在 `OneDrive\Backups\readio\source-material\`；测试书在根目录 `books/`（有版权，不提交）
 
 ## 命令
 
@@ -115,7 +115,7 @@ adb exec-out screencap -p > shot.png      # 看手机当前屏幕
 
 - `Translator`（Hy-MT 1.8B）：带上一段作背景、结果存盘缓存、闲置 2 分钟卸载模型。与朗读轮流用 CPU、绝不并行（`InferenceGate` 双向互斥；并行实测两边都慢数倍），所以不预翻、不跟随朗读。
 - `ModelStore` 用系统下载管理器下载模型（流量也允许，大小已标明由用户决定）；点下载弹出 `SourceSheet`，魔搭社区、Hugging Face、hf-mirror 各显示实测速度，用户自己选；校验 SHA-256；失败就重试重选，不加暂停、续传、自动换源。
-- `UpdateStore`：首页只提示版本号前两位变了的，叉号忽略该版本；设置页「下载」第一行永远是应用自己，和模型行同一个组件（`DownloadRow`），小修也在这里能下，永远只给最新的一个；正在用的版本号始终在设置页最下面「关于」一栏。发布的安装包名 `app-release.apk` 不能改，旧版本靠它下载。应用只负责下到「下载」文件夹，不弹安装、不要安装权限（怕打断读书）；装好后自动删掉安装包。不加单独的更新面板、更新说明页、推送、后台定时检查、强制更新、国内下载源。
+- `UpdateStore`：书库顶部只提示版本号前两位变了的，叉号忽略该版本；设置页「下载」第一行永远是应用自己，和模型行同一个组件（`DownloadRow`），小修也在这里能下，永远只给最新的一个；正在用的版本号始终在设置页最下面「关于」一栏。发布的安装包名 `app-release.apk` 不能改，旧版本靠它下载。应用只负责下到「下载」文件夹，不弹安装、不要安装权限（怕打断读书）；装好后自动删掉安装包。不加单独的更新面板、更新说明页、推送、后台定时检查、强制更新、国内下载源。
 
 ### 文字与语言
 

@@ -52,6 +52,8 @@ Warm grey on near-black at night, dark ink on warm paper by day, switching along
 
 Tables of contents, footnotes, copyright pages and the ads stamped into web novels are cleared out when you import a book, so what you see and hear is the story. Baybook opens EPUB, MOBI, AZW3 and TXT.
 
+A big library stays easy to get around. Sort it by title and run a finger down the A–Z at the edge; Chinese titles are filed there too, by their pinyin.
+
 ## Privacy
 
 The voice and the translation run on your phone, and your books and progress stay there. No account, no analytics, no ads.
