@@ -22,6 +22,10 @@
 
 <br />
 
+<a href="https://www.youtube.com/watch?v=nF1pJ7_Wf4A"><img src="docs/images/film_zh.jpg" alt="观看 Baybook 宣传片（YouTube）" /></a>
+
+<br />
+
 <img src="docs/images/listen_zh.png" alt="声音读到哪，页面就跟到哪：朗读时当前段亮起" />
 
 想听哪一段，就点哪一段。锁屏以后照常朗读，在耳机、锁屏和灵动岛上都能暂停，或者跳到下一段。

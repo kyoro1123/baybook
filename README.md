@@ -22,6 +22,10 @@ Open a book, press play, and Baybook reads it aloud. Your phone makes the voice 
 
 <br />
 
+<a href="https://www.youtube.com/watch?v=e9fzf8B63b8"><img src="docs/images/film_en.jpg" alt="Watch the Baybook film on YouTube" /></a>
+
+<br />
+
 <img src="docs/images/listen_en.png" alt="The page follows the voice: the paragraph being read is lit" />
 
 Tap any paragraph to hear it from there. The voice keeps going with the screen off, and you can pause or skip ahead from your headphones or the lock screen.
