@@ -29,7 +29,7 @@
 - 源码是子模块：`git submodule update --init`，再 `git -C third_party/zonos3 submodule update --init --depth 1 servers/ggml/ggml third_party/zyphra-textnorm`（fusealign 是服务端用的，不要拉）
 - 跑 gradle 前的 PowerShell 环境：`JAVA_HOME`、`ANDROID_HOME`、`RUSTUP_HOME`、`CARGO_HOME` 若没有就从用户环境变量读（`$env:JAVA_HOME = [Environment]::GetEnvironmentVariable("JAVA_HOME","User")`，其余同理）；把 `~\scoop\apps\python\current`、`~\scoop\shims`、`$env:CARGO_HOME\bin` 加到 `Path` 前面
 - GitHub：gh 已登录，网络偶尔不稳，失败先重试；`git push` 报 schannel 握手失败时用 `git -c http.sslBackend=openssl push`
-- 本地素材：图标原图、选音色用的录音、README 展示图的原始截图（`readme-screenshots\`，只换一张时其余的不用重拍）归档在 `OneDrive\Backups\readio\source-material\`；测试书在根目录 `books/`（有版权，不提交）
+- 本地素材：图标原图、选音色用的录音、README 展示图的原始截图（`readme-screenshots\`，只换一张时其余的不用重拍）、功耗测试的脚本和原始数据（`power-test-2026-12\`）归档在 `OneDrive\Backups\readio\source-material\`；测试书在根目录 `books/`（有版权，不提交）
 
 ## 命令
 
