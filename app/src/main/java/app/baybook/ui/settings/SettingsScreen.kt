@@ -38,11 +38,11 @@ import app.baybook.ui.design.CornerButtons
 import app.baybook.ui.design.GlassAlert
 import app.baybook.ui.design.GlassScaffold
 import app.baybook.ui.design.Haptic
-import app.baybook.ui.design.LampSwitch
 import app.baybook.ui.design.LargeTitle
 import app.baybook.ui.design.ListRow
 import app.baybook.ui.design.MOTION_MS
 import app.baybook.ui.design.PageInset
+import app.baybook.ui.design.PowerLamp
 import app.baybook.ui.design.RowDivider
 import app.baybook.ui.design.Section
 import app.baybook.ui.design.SegmentedControl
@@ -198,8 +198,7 @@ fun SettingsContent(
                             title = stringResource(R.string.npu),
                             subtitle = stringResource(if (npu.failed) R.string.npu_failed else R.string.npu_hint),
                             trailing = {
-                                LampSwitch(
-                                    on = npu.on,
+                                PowerLamp(
                                     working = npu.on && !npu.failed,
                                     description = stringResource(if (npu.on) R.string.npu_on else R.string.npu_off),
                                 )

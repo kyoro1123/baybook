@@ -9,7 +9,6 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -41,6 +40,7 @@ import androidx.compose.material.icons.rounded.ArrowBackIosNew
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -56,10 +56,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -433,22 +432,25 @@ fun TextAction(text: String, onClick: () -> Unit, enabled: Boolean = true) {
 }
 
 /**
- * A switch whose knob is a lamp, green while the thing works and red while it does not. The
- * track stays grey: a filled amber one shouted over the page. Where the knob lies says on or
- * off without the colour. The row it ends is what is pressed.
+ * A power button lit from within: green while the thing works, red while it does not, with
+ * its light falling on the page around it. The row it ends is what is pressed.
  */
 @Composable
-fun LampSwitch(on: Boolean, working: Boolean, description: String) {
+fun PowerLamp(working: Boolean, description: String) {
     val lamp by animateColorAsState(if (working) Palette.Working else Palette.Destructive, tween(MOTION_MS), label = "lamp")
-    val at by animateFloatAsState(if (on) 1f else 0f, tween(MOTION_MS), label = "at")
-    val track = Palette.SecondaryFill
-    Canvas(Modifier.size(44.dp, 26.dp).semantics { contentDescription = description }) {
-        val middle = size.height / 2
-        val knob = Offset(middle + (size.width - size.height) * at, middle)
-        drawRoundRect(track, cornerRadius = CornerRadius(middle))
-        drawCircle(Brush.radialGradient(listOf(lamp.copy(alpha = 0.5f), Color.Transparent), knob, middle), middle, knob)
-        drawCircle(lamp, 7.dp.toPx(), knob)
-    }
+    Icon(
+        Icons.Rounded.PowerSettingsNew,
+        description,
+        Modifier
+            // The glyph is drawn 3 of 24 in from its box; the stroke is what lines up with the rows.
+            .outset(end = 3.dp)
+            .size(24.dp)
+            .drawBehind {
+                val reach = 24.dp.toPx()
+                drawCircle(Brush.radialGradient(0f to lamp.copy(alpha = 0.45f), 0.5f to lamp.copy(alpha = 0.16f), 1f to Color.Transparent, radius = reach), reach)
+            },
+        tint = lamp,
+    )
 }
 
 // ── Choice ────────────────────────────────────────────────────────────────────
