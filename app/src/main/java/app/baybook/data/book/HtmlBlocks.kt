@@ -22,7 +22,11 @@ object HtmlBlocks {
     fun of(body: Element, atHeading: (Element, Int) -> Unit = { _, _ -> }): List<Block> {
         body.select(UNSPEAKABLE).remove()
         body.select("sup").filter { isNoteMarker(it) }.forEach { it.remove() }
-        body.select("a[href]").filter { isNoteLink(it) }.forEach { it.remove() }
+        body.select("a[href]").filter { isNoteLink(it) }.forEach { link ->
+            // Opening a paragraph, it leads back from the note to its place: that is the note itself.
+            val note = link.closest("p, li")?.takeIf { it.text().startsWith(link.text().trim()) && it.text() != link.text() }
+            (note ?: link).remove()
+        }
 
         val blocks = mutableListOf<Block>()
         val current = StringBuilder()
@@ -125,10 +129,10 @@ object HtmlBlocks {
         if (href.startsWith("http", ignoreCase = true) || !href.contains('#')) return false
         val text = a.text().trim()
         return NOTE_MARKER.matches(text) && (a.parents().any { it.tagName() == "sup" } || a.selectFirst("sup") != null ||
-            text.startsWith("[") || text.firstOrNull()?.let { it in "①②③④⑤⑥⑦⑧⑨⑩*†‡" } == true)
+            text.startsWith("[") || text.startsWith("【") || text.firstOrNull()?.let { it in "①②③④⑤⑥⑦⑧⑨⑩*†‡" } == true)
     }
 
-    private val NOTE_MARKER = Regex("[\\[［(（]?\\s*(\\d{1,3}|[a-z]|[①-⑳]|\\*{1,3}|[†‡])\\s*[\\]］)）]?")
+    private val NOTE_MARKER = Regex("[\\[［【(（]?\\s*(\\d{1,3}|[a-z]|[①-⑳]|\\*{1,3}|[†‡])\\s*[\\]］】)）]?")
 
     private val HEADINGS = setOf("h1", "h2", "h3", "h4", "h5", "h6")
 

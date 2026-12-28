@@ -242,7 +242,7 @@ object BookCleaner {
 
     /** Sections an audiobook never reads, recognised by the title the book gives them. */
     private val SKIP_TITLE = Regex(
-        "(?i)(目录|目次|目　录|contents|table of contents|版权(信息|页|声明)?|copyright( page)?|" +
+        "(?i)(目录|目次|目　录|contents|table of contents|版权(信息|页|声明)?|copyright( page)?|图书在版编目.*|" +
             "索引|index|参考文献|参考书目|bibliography|注释|endnotes|notes|" +
             "制作信息|出版信息|书籍信息|关于本书|关于本电子书|about this e-?book|" +
             "(内容|书籍|作品)?简介|内容提要|编辑推荐|" +

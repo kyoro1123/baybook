@@ -63,11 +63,17 @@ object EpubReader {
         val contents = navEntries(zip, navHref).ifEmpty { ncxEntries(zip, opf, opfDir) }.groupBy { it.path }
         val unspoken = landmarks(zip, navHref) + guide(opf, opfDir)
 
+        val bookTitle = opf.selectFirst("metadata title")?.text().orEmpty()
+        var part = bookTitle
+        var untitled = 0
         val pages = spine.mapNotNull { idref ->
             val path = manifest[idref]?.let { EpubPaths.resolve(opfDir, it) } ?: return@mapNotNull null
             val doc = parseXhtml(zip, path)
             val body = doc?.body()
             val skip = path == navHref || path in unspoken || body?.let(::declaresUnspoken) == true
+            // Only the list goes: the title of the book, or of a part, often stands above it.
+            val list = body?.let(::contentsLinks).orEmpty()
+            list.forEach { it.remove() }
             val entries = contents[path].orEmpty()
             val listed = body?.let { entries.associateBy { entry -> heading(it, entry) } }.orEmpty()
             val marks = mutableListOf<Mark>()
@@ -78,17 +84,28 @@ object EpubReader {
             }.orEmpty()
             // A file holding several sections is named by its first entry, the chapter
             // heading, not by the last subsection listed under it.
-            val title = entries.firstOrNull()?.title ?: blocks.firstOrNull()?.text?.take(TITLE_FALLBACK_CHARS) ?: ""
+            val title = entries.firstOrNull()?.title ?: blocks.firstOrNull()?.let(::openingTitle)
+                // Named after where the contents say we are: a sentence of the story is no name.
+                ?: if (skip || blocks.isEmpty()) "" else "$part · ${++untitled}"
+            entries.lastOrNull()?.takeIf { list.isEmpty() }?.let {
+                part = it.title
+                untitled = 0
+            }
             Page(SourceChapter(idref, title, blocks, skip), marks)
         }
         if (pages.isEmpty()) throw AppException(ErrorCode.BOOK_MALFORMED, "empty spine")
 
         return SourceBook(
-            title = opf.selectFirst("metadata title")?.text().orEmpty(),
+            title = bookTitle,
             author = opf.selectFirst("metadata creator")?.text()?.ifBlank { null },
             cover = cover(zip, opf, opfDir),
             chapters = chapters(pages),
         )
+    }
+
+    /** The first line, if it is a heading or stands like one: short, and not a sentence. */
+    private fun openingTitle(first: Block): String? = first.text.take(TITLE_FALLBACK_CHARS).takeIf {
+        first is Block.Heading || (first.text.length <= TITLE_FALLBACK_CHARS && (it.last().isLetterOrDigit() || it.last() in CLOSERS))
     }
 
     // ── Several chapters in one file ──────────────────────────────────────────
@@ -138,6 +155,14 @@ object EpubReader {
         val types = (listOf(body) + body.children().take(1))
             .flatMap { it.attr("epub:type").split(' ') + it.attr("role").removePrefix("doc-").split(' ') }
         return types.any { it in UNSPOKEN_TYPES }
+    }
+
+    /** The links of a contents page made by hand: under its headings, next to nothing but links into the book. */
+    private fun contentsLinks(body: Element): List<Element> {
+        fun letters(text: String) = text.count(Char::isLetterOrDigit)
+        val links = body.select("a[href]").filterNot { it.attr("href").startsWith("http", ignoreCase = true) }
+        val words = letters(body.text()) - body.select(HEADING).sumOf { letters(it.text()) }
+        return links.takeIf { it.size > 1 && it.sumOf { link -> letters(link.text()) } >= words * 0.8 }.orEmpty()
     }
 
     /** EPUB 3 landmarks: the nav document's own list of what each part of the book is. */
@@ -251,4 +276,5 @@ object EpubReader {
     private const val CONTAINER_ENTRY = "META-INF/container.xml"
     private const val ENCRYPTION_ENTRY = "META-INF/encryption.xml"
     private const val TITLE_FALLBACK_CHARS = 40
+    private const val CLOSERS = "）)》」』】]"
 }

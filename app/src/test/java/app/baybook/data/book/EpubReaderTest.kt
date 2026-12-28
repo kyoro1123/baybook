@@ -226,6 +226,29 @@ class EpubReaderTest {
     // ── Refusing what it cannot read ──────────────────────────────────────────
 
     @Test
+    fun `a file nobody named is numbered after its place in the contents, not called by its first sentence`() {
+        val book = listed(
+            "c0.xhtml" to "第一部", "c3.xhtml" to "第二部",
+            pages = arrayOf("<p>他走了。</p>", "<p>没有人说话，</p><p>一夜。</p>", "<h4>02</h4><p>天亮了。</p>", "<p>雪停了。</p>", "<p>“好。”她说。</p>"),
+        )
+        assertEquals(listOf("第一部", "第一部 · 1", "02", "第二部", "第二部 · 1"), book.chapters.map { it.title })
+    }
+
+    @Test
+    fun `a page of links to the rest of the book is its contents, and only its title stays`() {
+        val links = (1..3).joinToString("") { """<p><a href="c$it.xhtml">第${it}章 起风</a></p>""" }
+        val book = book(chapter("<h2>沙丘</h2>$links"), chapter("<p>正文<a href=\"c0.xhtml#a\">在这里</a>开始。</p>"))
+        assertEquals(listOf(listOf("沙丘"), listOf("正文在这里开始。")), book.chapters.map { c -> c.blocks.map { it.text } })
+    }
+
+    @Test
+    fun `a note goes with its marker, in black brackets too`() {
+        val marked = """<p>海森堡<a href="n.xhtml#z1"><sup>【14】</sup></a>之前的时光。</p>"""
+        val note = """<p><a href="c0.xhtml#z1">【14】</a> 德国物理学家。</p>"""
+        assertEquals(listOf("海森堡之前的时光。"), paragraphs(marked + note))
+    }
+
+    @Test
     fun `an encrypted book is refused by name rather than parsed into nonsense`() {
         val epub = zip(
             "META-INF/container.xml" to CONTAINER,

@@ -19,6 +19,7 @@ class BookCleanerTest {
         val out = clean(
             chapter("Contents", Para("Chapter 1")),
             chapter("版权信息", Para("ISBN 978-7")),
+            chapter("图书在版编目（CIP）数据", Para("ISBN 978-7")),
             chapter("Chapter 1", Para("Story.")),
             SourceChapter("x", "Map", listOf(Para("A list.")), skip = true),
         )

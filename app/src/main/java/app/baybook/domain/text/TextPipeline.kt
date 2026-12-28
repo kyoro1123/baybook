@@ -20,7 +20,9 @@ package app.baybook.domain.text
  *    one, and "Oh! what fun" and "那个……我想" are one sentence; self-closed tags no
  *    longer swallow a page.
  * 5: an EPUB file holding several chapters is cut into them.
+ * 6: contents pages made by hand, Chinese copyright data and notes marked 【1】 go; a file
+ *    without a title is not named after its first sentence.
  */
 object TextPipeline {
-    const val VERSION = 5
+    const val VERSION = 6
 }
