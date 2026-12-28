@@ -37,6 +37,7 @@ import app.baybook.domain.model.megabytes
 import app.baybook.ui.design.CornerButtons
 import app.baybook.ui.design.GlassAlert
 import app.baybook.ui.design.GlassScaffold
+import app.baybook.ui.design.Haptic
 import app.baybook.ui.design.Lamp
 import app.baybook.ui.design.LargeTitle
 import app.baybook.ui.design.ListRow
@@ -48,6 +49,7 @@ import app.baybook.ui.design.SegmentedControl
 import app.baybook.ui.design.TextAction
 import app.baybook.ui.design.Tick
 import app.baybook.ui.design.crossFade
+import app.baybook.ui.design.rememberHaptics
 import app.baybook.ui.theme.Palette
 
 @Composable
@@ -190,15 +192,28 @@ fun SettingsContent(
             // Right above the cache, which it sends the reader to.
             if (npu != null) {
                 item {
-                    Section(
-                        header = stringResource(R.string.npu),
-                        mark = { Lamp(working = npu.on && !npu.failed) },
-                        footer = stringResource(if (npu.failed) R.string.npu_failed else R.string.npu_hint),
-                    ) {
-                        SegmentedControl(
-                            options = listOf(stringResource(R.string.npu_off), stringResource(R.string.npu_on)),
-                            selected = if (npu.on) 1 else 0,
-                            onSelect = { onNpu(it == 1) },
+                    val haptic = rememberHaptics()
+                    Section(header = stringResource(R.string.performance)) {
+                        ListRow(
+                            title = stringResource(R.string.npu),
+                            mark = { Lamp(working = npu.on && !npu.failed) },
+                            subtitle = stringResource(if (npu.failed) R.string.npu_failed else R.string.npu_hint),
+                            trailing = {
+                                AnimatedContent(
+                                    targetState = npu.on,
+                                    transitionSpec = { crossFade() },
+                                    contentAlignment = Alignment.CenterEnd,
+                                    label = "npu",
+                                ) { on ->
+                                    TextAction(
+                                        stringResource(if (on) R.string.turn_off else R.string.turn_on),
+                                        onClick = {
+                                            haptic(if (on) Haptic.ToggleOff else Haptic.ToggleOn)
+                                            onNpu(!on)
+                                        },
+                                    )
+                                }
+                            },
                         )
                     }
                 }

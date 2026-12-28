@@ -141,9 +141,10 @@
     <string name="source_hf_mirror">HF Mirror</string>
     <string name="source_measuring">Measuring…</string>
     <string name="source_unreachable">Unreachable</string>
+    <string name="performance">Performance</string>
     <string name="npu">NPU acceleration</string>
-    <string name="npu_on">On</string>
-    <string name="npu_off">Off</string>
+    <string name="turn_on">Turn on</string>
+    <string name="turn_off">Turn off</string>
     <string name="npu_failed">Could not start, using the CPU</string>
     <string name="npu_hint">Experimental. If something goes wrong, turn it off and clear the cache.</string>
     <string name="storage">Storage</string>

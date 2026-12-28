@@ -432,7 +432,7 @@ fun TextAction(text: String, onClick: () -> Unit, enabled: Boolean = true) {
 
 /**
  * The little light on an appliance: green while the thing works, red while it does not. It
- * only shows; the words and the control beside it say the same without colour.
+ * only shows; the button at the end of the row is what is pressed, and says what it will do.
  */
 @Composable
 fun Lamp(working: Boolean) {
@@ -588,8 +588,6 @@ fun Tick(description: String, tint: Color) {
 fun Section(
     modifier: Modifier = Modifier,
     header: String? = null,
-    /** Right after the header's words. */
-    mark: (@Composable () -> Unit)? = null,
     footer: String? = null,
     /** The space that parts it from the group above; less where a panel has to fit the screen. */
     gap: Dp = SectionGap,
@@ -597,14 +595,12 @@ fun Section(
 ) {
     Column(modifier.fillMaxWidth()) {
         if (header != null) {
-            Row(
-                Modifier.padding(horizontal = PageInset).padding(top = gap, bottom = 2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text(header, style = MaterialTheme.typography.bodySmall, color = Palette.SecondaryLabel)
-                mark?.invoke()
-            }
+            Text(
+                header,
+                style = MaterialTheme.typography.bodySmall,
+                color = Palette.SecondaryLabel,
+                modifier = Modifier.padding(horizontal = PageInset).padding(top = gap, bottom = 2.dp),
+            )
         } else {
             Spacer(Modifier.height(gap - 11.dp))
         }
@@ -641,6 +637,8 @@ fun RowDivider() {
 @Composable
 fun ListRow(
     title: String,
+    /** Right after the title. */
+    mark: (@Composable () -> Unit)? = null,
     /** Plain, or an [AnnotatedString] with a word in it styled as a link. */
     subtitle: CharSequence? = null,
     leading: (@Composable () -> Unit)? = null,
@@ -659,12 +657,16 @@ fun ListRow(
     ) {
         leading?.invoke()
         Column(Modifier.weight(1f).padding(vertical = 10.dp)) {
-            Text(
-                title,
-                style = MaterialTheme.typography.bodyLarge,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    title,
+                    style = MaterialTheme.typography.bodyLarge,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                mark?.invoke()
+            }
             if (!subtitle.isNullOrEmpty()) {
                 Text(
                     subtitle as? AnnotatedString ?: AnnotatedString(subtitle.toString()),
