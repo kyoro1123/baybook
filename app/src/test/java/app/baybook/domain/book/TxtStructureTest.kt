@@ -44,7 +44,7 @@ class TxtStructureTest {
 
     @Test
     fun `chapter headings in both languages`() {
-        listOf("第一章 绯红", "第十二章　归来", "第3回", "序章", "楔子", "番外 一", "第三话 雨", "第十節", "卷一 青山", "CHAPTER I.", "Chapter Twenty-One", "Chapter 3 The Return", "PART TWO: HOME", "Chapter 12", "Part Two", "Epilogue")
+        listOf("正文 第九章 归来", "☆、第一章 初见", "【第一章】", "第 12 章 归来", "後記", "第一章 绯红", "第十二章　归来", "第3回", "序章", "楔子", "番外 一", "第三话 雨", "第十節", "卷一 青山", "CHAPTER I.", "Chapter Twenty-One", "Chapter 3 The Return", "PART TWO: HOME", "Chapter 12", "Part Two", "Epilogue")
             .forEach { assertTrue(it, TxtStructure.isHeading(it)) }
     }
 
@@ -70,6 +70,25 @@ class TxtStructureTest {
         assertEquals(listOf("", "第一章 绯红", "第二章 情况"), book.chapters.map { it.title })
         assertEquals(listOf("第一章 绯红", "痛！"), book.chapters[1].blocks.map { it.text })
         assertTrue(book.chapters[1].blocks.first() is Block.Heading)
+    }
+
+    @Test
+    fun `without a plain heading, glued ones and numbers that count up will do`() {
+        fun titles(vararg heads: String) = TxtStructure.of(heads.joinToString("\n") { "$it\n痛！\n他有 3 个苹果。" }, "t").chapters.map { it.title }
+        assertEquals(listOf("第1章归来", "第2章离开"), titles("第1章归来", "第2章离开"))
+        assertEquals(listOf("1、归来", "2、离开", "3"), titles("1、归来", "2、离开", "3"))
+        assertEquals(listOf(""), titles("1984", "7、归来"))
+    }
+
+    @Test
+    fun `what a site puts before a heading is no part of the name`() {
+        val book = TxtStructure.of("正文 第一章 归来\n痛！\n☆、第二章 离开\n好痛！", "t")
+        assertEquals(listOf("第一章 归来", "第二章 离开"), book.chapters.map { it.title })
+    }
+
+    @Test
+    fun `a numbered list is not chapters`() {
+        assertEquals(1, TxtStructure.of("他写道：\n1、米\n2、盐\n3、油\n完了。", "t").chapters.size)
     }
 
     @Test

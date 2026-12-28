@@ -93,7 +93,8 @@ object TxtStructure {
     // ── Chapters ──────────────────────────────────────────────────────────────
 
     private fun chapters(paragraphs: List<String>): List<SourceChapter> {
-        val heads = paragraphs.indices.filter { isHeading(paragraphs[it]) }.toMutableList()
+        val heads = paragraphs.indices.filter { isHeading(paragraphs[it]) }
+            .let { if (it.size < MIN_HEADINGS) looseHeadings(paragraphs) else it }.toMutableList()
         // Scraped files often print a chapter's heading twice ("第一百零三章 假期",
         // "第一百零三章 请假"): the same number twice in a row is one chapter.
         val repeated = heads.zipWithNext().filter { (a, b) -> b == a + 1 && number(paragraphs[a]) == number(paragraphs[b]) }
@@ -117,9 +118,23 @@ object TxtStructure {
                 if (isHead && i == from) Block.Heading(paragraphs[i]) else Block.Para(paragraphs[i])
             }
             if (blocks.isEmpty()) continue
-            out += SourceChapter(id = "t$k", title = if (isHead) paragraphs[from] else "", blocks = blocks)
+            out += SourceChapter(id = "t$k", title = if (isHead) HEADING_PREFIX.replace(paragraphs[from], "") else "", blocks = blocks)
         }
         return out
+    }
+
+    /**
+     * For a file without a single plain heading: "第12章归来" with nothing after the 章, else
+     * bare numbers ("1", "2、归来"), which must count up through the book one by one. Lines
+     * right under each other are a list, not chapters.
+     */
+    private fun looseHeadings(paragraphs: List<String>): List<Int> {
+        paragraphs.indices.filter { GLUED_HEADING.matches(paragraphs[it]) }.takeIf { it.size >= MIN_HEADINGS }?.let { return it }
+        var last = 0
+        val numbered = paragraphs.indices.filter { i ->
+            (NUMBERED.matchEntire(paragraphs[i])?.groupValues?.get(1)?.toInt() == last + 1).also { if (it) last++ }
+        }
+        return numbered.takeIf { it.size >= CONTENTS_RUN && it.zipWithNext().none { (a, b) -> b == a + 1 } }.orEmpty()
     }
 
     /**
@@ -161,18 +176,25 @@ object TxtStructure {
 
     /** "第一百零三章" of "第一百零三章 假期", "CHAPTER I." of "CHAPTER I. Down the Rabbit-Hole". */
     private fun number(heading: String): String =
-        heading.split(' ', '\u3000', ':', '：').take(if (EN_HEADING.containsMatchIn(heading)) 2 else 1).joinToString(" ")
-            .trimEnd('.', ':')
+        CN_NUMBER.find(heading)?.value?.filterNot(Char::isWhitespace)
+            ?: heading.split(' ', ':', '：').take(if (EN_HEADING.containsMatchIn(heading)) 2 else 1).joinToString(" ").trimEnd('.', ':')
 
     /** A comma or colon at the end means the line goes on: "第二部，我还没想好……：" is a sentence. */
     internal fun isHeading(line: String): Boolean =
         (line.last() !in CONTINUES && line.length <= CN_HEADING_MAX && CN_HEADING.containsMatchIn(line)) ||
             (line.length <= EN_HEADING_MAX && EN_HEADING.containsMatchIn(line))
 
+    private const val CN_DIGITS = "[0-9０-９零一二三四五六七八九十百千万两〇○]+"
+    private val CN_NUMBER = Regex("第 ?$CN_DIGITS ?[章节節回卷部集篇幕话話]")
+    /** Sites put "正文" or "☆、" before a heading, or set it in brackets: "【第一章】". */
+    private const val PREFIX = "^(?:正文 |[☆★]、? ?)?"
+    private val HEADING_PREFIX = Regex(PREFIX)
     private val CN_HEADING = Regex(
-        "^((?:第[0-9０-９零一二三四五六七八九十百千万两〇○]+[章节節回卷部集篇幕话話]|卷[0-9零一二三四五六七八九十百]+)(?:[\\s\u3000:：,，、·.\\-—]|$)|" +
-            "(序章|序言|序幕|楔子|引子|前言|尾声|终章|后记|番外|外传)(?:[\\s\u3000:：·\\-—]|$))"
+        "$PREFIX[【〔\\[]?(?:(?:$CN_NUMBER|卷[0-9零一二三四五六七八九十百]+)(?:[\\s\u3000:：,，、·.\\-—】〕\\]]|$)|" +
+            "(?:序章|序言|序幕|楔子|引子|前言|尾声|尾聲|终章|終章|后记|後記|番外|外传|外傳)(?:[\\s\u3000:：·\\-—】〕\\]]|$))"
     )
+    private val GLUED_HEADING = Regex("第${CN_DIGITS}章[^。]{0,30}")
+    private val NUMBERED = Regex("([0-9]{1,4})(?:[.、:： ][^。]{0,30})?")
 
     /**
      * Roman numerals only in capitals: "Part mild…" is a sentence. Number words, not any

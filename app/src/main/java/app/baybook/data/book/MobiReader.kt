@@ -1,11 +1,11 @@
 package app.baybook.data.book
 
-import app.baybook.domain.book.Block
 import app.baybook.domain.book.Cover
 import app.baybook.domain.book.SourceBook
 import app.baybook.domain.book.SourceChapter
 import app.baybook.domain.error.AppException
 import app.baybook.domain.error.ErrorCode
+import app.baybook.domain.text.TextNormalizer
 import org.jsoup.Jsoup
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -24,6 +24,9 @@ import java.nio.charset.Charset
  *   text, though, is already in reading order, and a lenient HTML parser keeps what
  *   follows a skeleton's `</html>` as body text. So each skeleton and its fragments are
  *   parsed as one document, one chapter each, like the files they came from.
+ * The table of contents is an index of places in the text, counted in bytes: a chapter is
+ * named by the first line of it that falls inside. So the text is cut as bytes too, one
+ * character each, and decoded a chapter at a time.
  * Encrypted books (Kindle DRM) are refused.
  */
 object MobiReader {
@@ -50,49 +53,52 @@ object MobiReader {
         }
         var raw = text.toByteArray()
         if (header.version >= 8) header.firstFlowEnd(pdb, start)?.let { end -> raw = raw.copyOf(minOf(end, raw.size)) }
-        val html = String(raw, header.charset)
+        val html = String(raw, Charsets.ISO_8859_1)
+        val exthTitle = header.exth[EXTH_TITLE]?.let { String(it, header.charset) }
+        val title = Jsoup.parse(exthTitle ?: header.title).text()
 
-        val sections = if (header.version >= 8) splitKf8(html) else splitMobi6(html) { String(raw, 0, it.coerceIn(0, raw.size), header.charset).length }
+        val sections = if (header.version >= 8) splitKf8(html) else splitMobi6(html)
+        // Without its contents a book still reads: the headings name the chapters.
+        val contents = runCatching { contents(header.charset) { pdb.record(start + header.contents + it) } }.getOrDefault(emptyList())
+        val names = ChapterNames(title)
         val chapters = sections.mapIndexedNotNull { i, section ->
-            val body = Jsoup.parse(section.html).body()
+            val entries = contents.filter { it.at >= section.from && it.at < (sections.getOrNull(i + 1)?.from ?: html.length) }
+            val body = Jsoup.parse(String(section.html.toByteArray(Charsets.ISO_8859_1), header.charset)).body()
             val blocks = HtmlBlocks.of(body)
-            if (blocks.isEmpty()) return@mapIndexedNotNull null
-            // "CHAPTER I." over "Down the Rabbit-Hole": both lines are the title.
-            val heading = blocks.takeWhile { it is Block.Heading }.take(2).joinToString(" ") { it.text }
-            SourceChapter(
+            val chapter = if (blocks.isEmpty()) null else SourceChapter(
                 id = "m$i",
-                title = heading.ifEmpty { blocks.first().text }.take(TITLE_FALLBACK_CHARS),
+                title = names.of(entries.firstOrNull()?.title, blocks),
                 blocks = blocks,
                 skip = section.skip,
+                part = entries.firstOrNull()?.part.orEmpty(),
             )
+            entries.lastOrNull()?.let { names.enter(it.part.ifEmpty { it.title }) }
+            chapter
         }
         if (chapters.isEmpty()) throw AppException(ErrorCode.BOOK_MALFORMED, "no text")
 
-        val exthTitle = header.exth[EXTH_TITLE]?.let { String(it, header.charset) }
         return SourceBook(
-            title = Jsoup.parse(exthTitle ?: header.title).text(),
+            title = title,
             author = header.exth[EXTH_CREATOR]?.let { Jsoup.parse(String(it, header.charset)).text() }?.ifBlank { null },
             cover = cover(pdb, header),
             chapters = chapters,
         )
     }
 
-    private class Section(val html: String, val skip: Boolean = false)
+    /** [from] is where it starts, counting the page break before it: the contents may point at that. */
+    private class Section(val from: Int, val html: String, val skip: Boolean = false)
 
-    /**
-     * MOBI 6: pagebreaks cut chapters; the guide's `filepos` names the table of contents.
-     * It counts bytes, which [charOf] turns into a place in [html].
-     */
-    private fun splitMobi6(html: String, charOf: (Int) -> Int): List<Section> {
-        val toc = GUIDE_TOC.find(html)?.groupValues?.get(1)?.toIntOrNull()?.let(charOf)
+    /** MOBI 6: pagebreaks cut chapters; the guide's `filepos` names the table of contents. */
+    private fun splitMobi6(html: String): List<Section> {
+        val toc = GUIDE_TOC.find(html)?.groupValues?.get(1)?.toIntOrNull()
         val breaks = PAGEBREAK.findAll(html).map { it.range }.toList()
         val starts = listOf(0) + breaks.map { it.last + 1 }
         val ends = breaks.map { it.first } + html.length
         return starts.zip(ends) { from, to ->
             val part = html.substring(from, to)
-            // The place named may be the pagebreak itself.
-            val named = toc != null && toc < to && toc >= (breaks.lastOrNull { it.last < from }?.first ?: 0)
-            Section(part, skip = named && TOC_LINKS.findAll(part).count() > 3)
+            val broken = breaks.lastOrNull { it.last < from }?.first ?: 0
+            val named = toc != null && toc < to && toc >= broken
+            Section(broken, part, skip = named && TOC_LINKS.findAll(part).count() > 3)
         }
     }
 
@@ -100,7 +106,87 @@ object MobiReader {
     private fun splitKf8(html: String): List<Section> {
         val starts = SKELETON.findAll(html).map { it.range.first }.toMutableList()
         if (starts.isEmpty() || starts.first() != 0) starts.add(0, 0)
-        return starts.mapIndexed { i, s -> Section(html.substring(s, starts.getOrElse(i + 1) { html.length })) }
+        return starts.mapIndexed { i, s -> Section(s, html.substring(s, starts.getOrElse(i + 1) { html.length })) }
+    }
+
+    // ── Table of contents ─────────────────────────────────────────────────────
+
+    /** A line of the contents, under [part] or at the top, and [at] which byte of the text it points. */
+    internal class Entry(val at: Int, val title: String, val part: String)
+
+    /**
+     * The contents (NCX) index: a record saying how entries are packed (TAGX), records of
+     * entries, then records of the labels they refer to. [record] counts from the first.
+     */
+    internal fun contents(charset: Charset, record: (Int) -> ByteArray): List<Entry> {
+        val head = record(0)
+        if (String(head, 0, 4, Charsets.ISO_8859_1) != "INDX") return emptyList()
+        val pages = u32(head, 24).toInt()
+
+        val labels = HashMap<Int, String>()
+        repeat(u32(head, 52).toInt()) { k ->
+            val cursor = Cursor(record(1 + pages + k), 0)
+            while (cursor.at < cursor.bytes.size) {
+                val key = (k shl 16) + cursor.at
+                val size = cursor.next()
+                labels[key] = String(cursor.bytes, cursor.at, minOf(size, cursor.bytes.size - cursor.at), charset)
+                cursor.at += size
+            }
+        }
+
+        val tagx = u32(head, 4).toInt()
+        val controls = u32(head, tagx + 8).toInt()
+        // Four bytes each: the tag, how many numbers a value of it takes, its bits in the control byte, "next control byte".
+        val tags = (tagx + 12 until tagx + u32(head, tagx + 4).toInt() step 4).map { at -> IntArray(4) { head[at + it].toInt() and 0xFF } }
+        val entries = (1..pages).flatMap { page ->
+            val rec = record(page)
+            val offsets = u32(rec, 20).toInt() + 4
+            (0 until u32(rec, 24).toInt()).map { entry(rec, u16(rec, offsets + it * 2), controls, tags) }
+        }
+        fun title(entry: Map<Int, Int>) = TextNormalizer.normalize(labels[entry[TAG_LABEL]].orEmpty())
+        return entries.mapNotNull { entry ->
+            val at = entry[TAG_POSITION] ?: return@mapNotNull null
+            title(entry).ifEmpty { null }?.let { Entry(at, it, entry[TAG_PARENT]?.let(entries::getOrNull)?.let(::title).orEmpty()) }
+        }.sortedBy { it.at }
+    }
+
+    /** One entry of an index: a name, control bytes saying which tags it has, their values. The first value of each tag. */
+    private fun entry(rec: ByteArray, at: Int, controls: Int, tags: List<IntArray>): Map<Int, Int> {
+        var control = at + 1 + (rec[at].toInt() and 0xFF)
+        val cursor = Cursor(rec, control + controls)
+        // What each tag takes up: a count of values, or (when the count did not fit its bits) a size in bytes.
+        val present = tags.mapNotNull { (tag, numbers, mask, end) ->
+            if (end == 1) {
+                control++
+                return@mapNotNull null
+            }
+            val bits = rec[control].toInt() and mask
+            when {
+                bits == 0 -> null
+                bits == mask && mask.countOneBits() > 1 -> Triple(tag, 0, cursor.next())
+                else -> Triple(tag, (bits shr mask.countTrailingZeroBits()) * numbers, 0)
+            }
+        }
+        return present.associate { (tag, count, size) ->
+            val end = cursor.at + size
+            val first = cursor.next()
+            repeat(count - 1) { cursor.next() }
+            if (size > 0) cursor.at = end
+            tag to first
+        }
+    }
+
+    /** Reads numbers of seven bits to a byte, the last byte marked by its high bit. */
+    private class Cursor(val bytes: ByteArray, var at: Int) {
+        fun next(): Int {
+            var value = 0
+            while (at < bytes.size) {
+                val b = bytes[at++].toInt()
+                value = (value shl 7) or (b and 0x7F)
+                if (b and 0x80 != 0) break
+            }
+            return value
+        }
     }
 
     private fun cover(pdb: Pdb, header: Header): Cover? {
@@ -153,6 +239,7 @@ object MobiReader {
         val firstResource = u32(rec, 108).toInt()
         val huffRecord = u32(rec, 112).toInt()
         val huffCount = u32(rec, 116).toInt()
+        val contents = u32(rec, 244).toInt()
         private val exthFlag = u32(rec, 128)
         private val trailingFlags = if (length >= 0xE4 && rec.size >= 0xF4) u16(rec, 0xF2) else 0
         private val fdst = if (rec.size >= 196) u32(rec, 192).toInt() else -1
@@ -355,5 +442,8 @@ object MobiReader {
     private const val EXTH_COVER = 201
     private const val EXTH_THUMB = 202
     private const val EXTH_TITLE = 503
-    private const val TITLE_FALLBACK_CHARS = 40
+
+    private const val TAG_POSITION = 1
+    private const val TAG_LABEL = 3
+    private const val TAG_PARENT = 21
 }

@@ -24,7 +24,8 @@ package app.baybook.domain.text
  *    without a title is not named after its first sentence.
  * 7: chapters of the same name say which volume they are in; bare note numbers and
  *    copyright pages in traditional Chinese go.
+ * 8: Kindle chapters are named by the book's own contents; more ways a TXT writes a heading.
  */
 object TextPipeline {
-    const val VERSION = 7
+    const val VERSION = 8
 }

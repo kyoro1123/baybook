@@ -251,7 +251,7 @@ object BookCleaner {
         "(?i)(目录|目錄|目次|目　录|contents|table of contents|版权(信息|页|声明)?|版權(信息|頁|聲明)?|copyright( page)?|图书在版编目.*|" +
             "索引|index|参考文献|参考书目|參考文獻|參考書目|bibliography|注释|注釋|註釋|endnotes|notes|" +
             "制作信息|出版信息|书籍信息|关于本书|关于本电子书|about this e-?book|" +
-            "(内容|书籍|作品)?简介|内容提要|编辑推荐|" +
+            "(内容|书籍|作品)?简介|内容提要|编辑推荐|(內容|書籍|作品)?簡介|內容提要|編輯推薦|關於本書|" +
             "(also|other books|more books|books) by .*)"
     )
     private val CONTENTS_TITLE = Regex("(?i)(目录|目錄|目次|目　录|contents|table of contents)")

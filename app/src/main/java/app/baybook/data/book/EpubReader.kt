@@ -64,8 +64,7 @@ object EpubReader {
         val unspoken = landmarks(zip, navHref) + guide(opf, opfDir)
 
         val bookTitle = opf.selectFirst("metadata title")?.text().orEmpty()
-        var part = bookTitle
-        var untitled = 0
+        val names = ChapterNames(bookTitle)
         val pages = spine.mapNotNull { idref ->
             val path = manifest[idref]?.let { EpubPaths.resolve(opfDir, it) } ?: return@mapNotNull null
             val doc = parseXhtml(zip, path)
@@ -84,13 +83,9 @@ object EpubReader {
             }.orEmpty()
             // A file holding several sections is named by its first entry, the chapter
             // heading, not by the last subsection listed under it.
-            val title = entries.firstOrNull()?.title ?: blocks.firstOrNull()?.let(::openingTitle)
-                // Named after where the contents say we are: a sentence of the story is no name.
-                ?: if (skip || blocks.isEmpty()) "" else if (++untitled == 1) part else "$part · $untitled"
-            entries.lastOrNull()?.takeIf { list.isEmpty() }?.let { it.part.ifEmpty { it.title } }?.takeIf { it != part }?.let {
-                part = it
-                untitled = 0
-            }
+            val listedAs = entries.firstOrNull()?.title
+            val title = if (skip || blocks.isEmpty()) listedAs.orEmpty() else names.of(listedAs, blocks)
+            entries.lastOrNull()?.takeIf { list.isEmpty() }?.let { names.enter(it.part.ifEmpty { it.title }) }
             Page(SourceChapter(idref, title, blocks, skip, entries.firstOrNull()?.part.orEmpty()), marks)
         }
         if (pages.isEmpty()) throw AppException(ErrorCode.BOOK_MALFORMED, "empty spine")
@@ -101,11 +96,6 @@ object EpubReader {
             cover = cover(zip, opf, opfDir),
             chapters = chapters(pages),
         )
-    }
-
-    /** The first line, if it is a heading or stands like one: short, and not a sentence. */
-    private fun openingTitle(first: Block): String? = first.text.take(TITLE_FALLBACK_CHARS).takeIf {
-        first is Block.Heading || (first.text.length <= TITLE_FALLBACK_CHARS && (it.last().isLetterOrDigit() || it.last() in CLOSERS))
     }
 
     // ── Several chapters in one file ──────────────────────────────────────────
@@ -280,6 +270,4 @@ object EpubReader {
     private const val HEADING = "h1, h2, h3, h4, h5, h6"
     private const val CONTAINER_ENTRY = "META-INF/container.xml"
     private const val ENCRYPTION_ENTRY = "META-INF/encryption.xml"
-    private const val TITLE_FALLBACK_CHARS = 40
-    private const val CLOSERS = "）)》」』】]"
 }
