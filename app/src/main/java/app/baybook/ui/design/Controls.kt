@@ -9,6 +9,7 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -40,7 +41,6 @@ import androidx.compose.material.icons.rounded.ArrowBackIosNew
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -56,13 +56,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -432,25 +432,19 @@ fun TextAction(text: String, onClick: () -> Unit, enabled: Boolean = true) {
 }
 
 /**
- * A power button lit from within: green while the thing works, red while it does not, with
- * its light falling on the page around it. The row it ends is what is pressed.
+ * The little bead of light on an appliance: green while the thing works, red while it does
+ * not. The row it ends is what is pressed.
  */
 @Composable
-fun PowerLamp(working: Boolean, description: String) {
-    val lamp by animateColorAsState(if (working) Palette.Working else Palette.Destructive, tween(MOTION_MS), label = "lamp")
-    Icon(
-        Icons.Rounded.PowerSettingsNew,
-        description,
-        Modifier
-            // The glyph is drawn 3 of 24 in from its box; the stroke is what lines up with the rows.
-            .outset(end = 3.dp)
-            .size(24.dp)
-            .drawBehind {
-                val reach = 24.dp.toPx()
-                drawCircle(Brush.radialGradient(0f to lamp.copy(alpha = 0.45f), 0.5f to lamp.copy(alpha = 0.16f), 1f to Color.Transparent, radius = reach), reach)
-            },
-        tint = lamp,
-    )
+fun Lamp(working: Boolean, description: String) {
+    val light by animateColorAsState(if (working) Palette.Working else Palette.Destructive, tween(MOTION_MS), label = "lamp")
+    Canvas(Modifier.size(9.dp).semantics { contentDescription = description }) {
+        val bead = size.width / 2
+        val halo = bead * 2.4f
+        drawCircle(Brush.radialGradient(0.3f to light.copy(alpha = 0.5f), 1f to Color.Transparent, radius = halo), halo)
+        // Brighter in the middle, where the light is.
+        drawCircle(Brush.radialGradient(0f to lerp(light, Color.White, 0.55f), 0.8f to light, radius = bead), bead)
+    }
 }
 
 // ── Choice ────────────────────────────────────────────────────────────────────
