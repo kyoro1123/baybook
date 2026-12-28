@@ -5,9 +5,9 @@
 
 #include <cstdint>
 
-// The generations we ship a program for: Snapdragon 8 Gen 2 (73) to 8 Elite Gen 5 (81).
-// ggml itself does not refuse an older chip, it runs 73's program there and fails later,
-// when there is no way back to the CPU; so the question is asked before it is tried.
+// Snapdragon 8 Gen 3 (75) to 8 Elite Gen 5 (81). The generation before, 73 (8 Gen 2, 8s
+// Gen 3), computes wrong numbers on some phones (llama.cpp issues 31645, 33009), which nobody
+// would notice before the reader hears noise. ggml itself refuses no chip, so we ask first.
 inline bool has_supported_npu() {
     void * lib = dlopen("libcdsprpc.so", RTLD_NOW);
     if (lib == nullptr) return false;
@@ -18,5 +18,5 @@ inline bool has_supported_npu() {
     const bool answered = control != nullptr && control(/*DSPRPC_GET_DSP_INFO*/ 2, &query, sizeof(query)) == 0;
     dlclose(lib);
     const uint32_t generation = query.value & 0xff;  // 0x81 for 81
-    return answered && generation >= 0x73 && generation <= 0x81;
+    return answered && generation >= 0x75 && generation <= 0x81;
 }

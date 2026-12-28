@@ -743,8 +743,8 @@ fun ReadingSettings(
 @Composable
 private fun drawerHeight(share: Float): Dp = minOf(windowHeight(share), windowHeight(1f) - 240.dp)
 
-/** Slower for a foreign language; faster in even steps, so each is a small change to the ear. */
-private val RATES = listOf(0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f)
+/** Slower for a foreign language; faster for a story, and 2× for those used to it. */
+private val RATES = listOf(0.75f, 1f, 1.25f, 1.5f, 2f)
 
 /** Long enough that a glance at the chapter name is never cut short. */
 private const val BAR_IDLE_MS = 4_000L

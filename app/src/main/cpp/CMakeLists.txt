@@ -36,20 +36,25 @@ file(GLOB GGML_PATCHES "${ZONOS3}/servers/ggml/patches/*.patch")
 list(SORT GGML_PATCHES)
 file(GLOB OUR_PATCHES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/patches/*.patch")
 list(APPEND GGML_PATCHES ${OUR_PATCHES})
-foreach(_patch ${GGML_PATCHES})
+function(apply_patches tree)
+  foreach(_patch ${ARGN})
     get_filename_component(_name ${_patch} NAME)
     execute_process(
-        COMMAND ${GIT_EXECUTABLE} -C "${ZONOS3}/servers/ggml/ggml" apply --reverse --check ${_patch}
+        COMMAND ${GIT_EXECUTABLE} -C "${tree}" apply --reverse --check ${_patch}
         RESULT_VARIABLE _applied OUTPUT_QUIET ERROR_QUIET)
     if (NOT _applied EQUAL 0)
         execute_process(
-            COMMAND ${GIT_EXECUTABLE} -C "${ZONOS3}/servers/ggml/ggml" apply ${_patch}
+            COMMAND ${GIT_EXECUTABLE} -C "${tree}" apply ${_patch}
             RESULT_VARIABLE _rc ERROR_VARIABLE _err)
         if (NOT _rc EQUAL 0)
             message(FATAL_ERROR "ggml patch ${_name} does not apply:\n${_err}")
         endif()
     endif()
-endforeach()
+  endforeach()
+endfunction()
+apply_patches("${ZONOS3}/servers/ggml/ggml" ${GGML_PATCHES})
+file(GLOB LLAMA_PATCHES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/patches/llama/*.patch")
+apply_patches("${THIRD_PARTY}/llama.cpp" ${LLAMA_PATCHES})
 set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
 set(GGML_NATIVE OFF CACHE BOOL "" FORCE)
 set(GGML_OPENMP OFF CACHE BOOL "" FORCE)
@@ -169,7 +174,7 @@ target_link_options(baybook_tts PRIVATE -Wl,--exclude-libs,ALL -Wl,--gc-sections
 
 # What runs on the NPU itself: one small library per chip generation, from the same source.
 if (HEXAGON_SDK_ROOT)
-    foreach(_arch v73 v75 v79 v81)
+    foreach(_arch v75 v79 v81)
         add_dependencies(baybook_tts htp-${_arch})
         add_custom_command(TARGET baybook_tts POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_if_different
             "${CMAKE_CURRENT_BINARY_DIR}/ggml/src/ggml-hexagon/libggml-htp-${_arch}.so" "${HTP_LIB_DIR}/${ANDROID_ABI}/libggml-htp-voice-${_arch}.so")
@@ -192,7 +197,7 @@ if (HEXAGON_SDK_ROOT)
     list(APPEND LLAMA_LIBS "${LLAMA_BUILD}/ggml/src/ggml-hexagon/libggml-hexagon.a")
     set(LLAMA_NPU_ARGS -DGGML_HEXAGON=ON "-DHEXAGON_SDK_ROOT=${HEXAGON_SDK_ROOT}"
         "-DHEXAGON_TOOLS_ROOT=${HEXAGON_TOOLS_ROOT}" -DPREBUILT_LIB_DIR=android_aarch64)
-    set(LLAMA_NPU_TARGETS htp-v73 htp-v75 htp-v79 htp-v81)
+    set(LLAMA_NPU_TARGETS htp-v75 htp-v79 htp-v81)
 endif()
 ExternalProject_Add(llama-ext
     SOURCE_DIR "${THIRD_PARTY}/llama.cpp"
@@ -232,7 +237,7 @@ target_link_libraries(baybook_mt PRIVATE ${LLAMA_LIBS} log m)
 target_link_options(baybook_mt PRIVATE -Wl,--exclude-libs,ALL -Wl,--gc-sections)
 if (HEXAGON_SDK_ROOT)
     target_link_libraries(baybook_mt PRIVATE ${CMAKE_DL_LIBS})
-    foreach(_arch v73 v75 v79 v81)
+    foreach(_arch v75 v79 v81)
         add_custom_command(TARGET baybook_mt POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_if_different
             "${LLAMA_BUILD}/ggml/src/ggml-hexagon/libggml-htp-${_arch}.so" "${HTP_LIB_DIR}/${ANDROID_ABI}/libggml-htp-${_arch}.so")
     endforeach()

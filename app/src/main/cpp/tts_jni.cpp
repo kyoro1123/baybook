@@ -131,7 +131,7 @@ void fit_threads(Engine & engine) {
     set_threads(engine.zac.backend, threads);
 }
 
-// The codec's big matrix products suit the NPU of a Snapdragon 8 Gen 2 or later: a third of
+// The codec's big matrix products suit the NPU of a Snapdragon 8 Gen 3 or later: a third of
 // the CPU's time, and a cooler phone. The backbone's many tiny steps stay on the CPU.
 bool load_codec(Engine & engine, const std::string & path) {
     if (!has_supported_npu()) return zac_load(engine.zac, path.c_str(), /*use_gpu=*/false);

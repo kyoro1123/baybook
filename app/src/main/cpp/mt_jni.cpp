@@ -109,7 +109,7 @@ Java_app_baybook_data_translation_NativeMt_load(JNIEnv * env, jobject, jstring p
 
     const std::string model_path = utf8(env, path);
     auto * t = new Translator();
-    // On the NPU of a Snapdragon 8 Gen 2 or later a passage is read at once and written a
+    // On the NPU of a Snapdragon 8 Gen 3 or later a passage is read at once and written a
     // little faster, and the CPU rests; anywhere it will not open, on the CPU.
     const bool npu = has_supported_npu() && open(*t, model_path, threads, /*npu=*/true);
     if (!npu && !open(*t, model_path, threads, /*npu=*/false)) {
@@ -170,6 +170,8 @@ Java_app_baybook_data_translation_NativeMt_generate(
     bool ok = true;
 
     for (int i = 0; i < max_tokens; ++i) {
+        // The abort callback stops only the CPU, not work that runs on the NPU.
+        if (t->cancelled.load()) break;
         if (llama_process(t->ctx, LLAMA_PROCESS_TYPE_DECODE, batch) != 0) { ok = false; break; }
         pos += n_batch;
         llama_token next = llama_sampler_sample(sampler, t->ctx, -1);

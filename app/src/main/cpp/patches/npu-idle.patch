@@ -1,0 +1,128 @@
+ggml keeps the NPU at full clock and forbids it to sleep from the first use until the app's
+process ends, playing or not (llama.cpp issue 35320). This lets go after a second without
+work and asks again when some comes. It is done on the NPU itself, because Android may
+freeze a paused app before it could do it.
+
+Also upstream's later fix (issue 30309): with two programs on the NPU, ours being the voice
+and the translator, a wait there can fail once in a while, and this loop then ended for
+good, with the app waiting for its answer for ever.
+
+--- a/src/ggml-hexagon/htp/main.c
++++ b/src/ggml-hexagon/htp/main.c
+@@ -360,6 +360,7 @@
+ }
+ 
+ static void htp_main_thread(void * context);
++static int  power_vote(struct htp_context * ctx, bool busy);
+ static void htp_packet_callback(dspqueue_t queue, int error, void * context);
+ static void htp_error_callback(dspqueue_t queue, int error, void * context);
+ 
+@@ -430,6 +431,33 @@
+ 
+ #undef HTP_POWER_PROFILE_ENTRY
+ 
++// The profile's clocks and no sleep while there is work; nothing asked for while there is none.
++static int power_vote(struct htp_context * ctx, bool busy) {
++    const struct htp_power_profile * pwr = &htp_power_profiles[ctx->power_mode];
++    HAP_power_request_t request;
++    memset(&request, 0, sizeof(request));
++
++    request.type                              = HAP_power_set_DCVS_v3;
++    request.dcvs_v3.set_dcvs_enable           = TRUE;
++    request.dcvs_v3.dcvs_enable               = busy ? pwr->dcvs_enable : TRUE;
++    request.dcvs_v3.set_bus_params            = TRUE;
++    request.dcvs_v3.set_core_params           = TRUE;
++    request.dcvs_v3.set_sleep_disable         = TRUE;
++    request.dcvs_v3.sleep_disable             = busy ? pwr->sleep_disable : FALSE;
++    if (busy) {
++        request.dcvs_v3.bus_params.min_corner     = pwr->bus_min_corner;
++        request.dcvs_v3.bus_params.max_corner     = pwr->bus_max_corner;
++        request.dcvs_v3.bus_params.target_corner  = pwr->bus_target_corner;
++        request.dcvs_v3.core_params.min_corner    = pwr->core_min_corner;
++        request.dcvs_v3.core_params.max_corner    = pwr->core_max_corner;
++        request.dcvs_v3.core_params.target_corner = pwr->core_target_corner;
++#if (__HEXAGON_ARCH__ >= 79)
++        HAP_set_dcvs_v3_protected_bus_corners(&request, 1);
++#endif
++    }
++    return HAP_power_set((void *) ctx, &request);
++}
++
+ AEEResult htp_iface_start(remote_handle64 handle, uint32_t sess_id, uint64_t dsp_queue_id, uint32_t n_hvx, uint32_t n_hmx, uint64_t max_vmem, uint32_t power_mode) {
+     struct htp_handle * h = (struct htp_handle *) handle;
+     if (!h) {
+@@ -573,31 +601,13 @@
+ 
+     // DCVS setup
+     {
+-        HAP_power_request_t request;
+-        memset(&request, 0, sizeof(request));
+-
+-        request.type                              = HAP_power_set_DCVS_v3;
+-        request.dcvs_v3.set_dcvs_enable           = TRUE;
+-        request.dcvs_v3.dcvs_enable               = pwr->dcvs_enable;
+-        request.dcvs_v3.set_bus_params            = TRUE;
+-        request.dcvs_v3.bus_params.min_corner     = pwr->bus_min_corner;
+-        request.dcvs_v3.bus_params.max_corner     = pwr->bus_max_corner;
+-        request.dcvs_v3.bus_params.target_corner  = pwr->bus_target_corner;
+-        request.dcvs_v3.set_core_params           = TRUE;
+-        request.dcvs_v3.core_params.min_corner    = pwr->core_min_corner;
+-        request.dcvs_v3.core_params.max_corner    = pwr->core_max_corner;
+-        request.dcvs_v3.core_params.target_corner = pwr->core_target_corner;
+-        request.dcvs_v3.set_sleep_disable         = TRUE;
+-        request.dcvs_v3.sleep_disable             = pwr->sleep_disable;
+-
+-#if (__HEXAGON_ARCH__ >= 79)
+-        HAP_set_dcvs_v3_protected_bus_corners(&request, 1);
+-#endif
+-        if ((err = HAP_power_set((void *) ctx, &request)) != 0) {
++        ctx->power_mode = power_mode;
++        if ((err = power_vote(ctx, true)) != 0) {
+             htp_iface_stop(handle);
+             return err;
+         }
+ 
++        HAP_power_request_t request;
+         memset(&request, 0, sizeof(request));
+         request.type         = HAP_power_set_HVX;
+         request.hvx.power_up = TRUE;
+@@ -1437,20 +1447,25 @@
+     struct htp_context * ctx = (struct htp_context *) context;
+ 
+     FARF(HIGH, "htp-main-thread: started");
++    unsigned n_idle = 0;  // waits in a row that brought no work
+ 
+     while (!atomic_load(&ctx->killed)) {
+         uint32_t flags = 0;
+         uint32_t num_buffers = 0;
+         uint32_t message_length = 0;
+ 
+-        int err = dspqueue_peek(ctx->dsp_queue, &flags, &num_buffers, &message_length, 50000);
++        int err = dspqueue_peek(ctx->dsp_queue, &flags, &num_buffers, &message_length, n_idle < 20 ? 50000 : 1000000);
+         if (err == 0) {
++            if (n_idle >= 20) power_vote(ctx, true);
++            n_idle = 0;
+             process_ops(ctx);
+-        } else if (err == AEE_EWOULDBLOCK || err == AEE_EEXPIRED) {
+-            continue;
+-        } else {
++        } else if (err == AEE_EWOULDBLOCK || err == AEE_EEXPIRED || err == QURT_ETIMEDOUT) {
++            if (++n_idle == 20) power_vote(ctx, false);
++        } else if (err == AEE_EBADSTATE || err == AEE_EBADITEM || err == AEE_EBADPARM) {
+             FARF(ERROR, "dspqueue_peek failed: 0x%08x", (unsigned) err);
+             break;
++        } else {
++            qurt_sleep(1000);
+         }
+     }
+ 
+--- a/src/ggml-hexagon/htp/htp-ctx.h
++++ b/src/ggml-hexagon/htp/htp-ctx.h
+@@ -120,6 +120,7 @@
+     qurt_thread_t          main_thread;
+     void *                 main_stack;
+     atomic_bool            killed;
++    uint32_t               power_mode;
+     size_t                 footprint;
+ };
+ 
