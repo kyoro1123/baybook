@@ -471,7 +471,7 @@ fun SegmentedControl(
                         style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
                         color = color,
                         maxLines = 1,
-                        // Five options on a narrow phone: a label may use the air beside it.
+                        // Six options on a narrow phone: a label may use the air beside it.
                         softWrap = false,
                         overflow = TextOverflow.Visible,
                     )

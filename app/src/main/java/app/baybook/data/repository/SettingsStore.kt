@@ -27,8 +27,7 @@ class SettingsStore @Inject constructor(
 
     /** Applied by the player, not the voice: one recording serves every speed. */
     val speechRate: Flow<Float> = dataStore.data.map { it[K.SPEECH_RATE_PERMILLE] ?: 1000 }
-        // 2× was offered once; a phone left on it gets the fastest there is now.
-        .map { (it / 1000f).coerceAtMost(1.5f) }.distinctUntilChanged()
+        .map { it / 1000f }.distinctUntilChanged()
 
     /** The night mode chosen for the app, as the system numbers them; null until one is. */
     val nightMode: Flow<Int?> = dataStore.data.map { it[K.NIGHT_MODE] }.distinctUntilChanged()
