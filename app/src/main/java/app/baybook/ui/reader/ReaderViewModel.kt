@@ -474,12 +474,11 @@ class ReaderViewModel @Inject constructor(
         val state = _uiState.value
         val chapter = state.chapter ?: return
         // Nothing can move while the card is up (rule 3), so this is the paragraph on screen.
-        val chunk = state.chunk
-        val text = paragraph(chapter, chunk) ?: return
+        val text = paragraph(chapter, state.chunk) ?: return
         _uiState.update { it.copy(translation = TranslationState(source = text)) }
         translateJob = viewModelScope.launch {
             val outcome = try {
-                Result.success(translate(chapter, chunk, text))
+                Result.success(translate(text))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -506,11 +505,9 @@ class ReaderViewModel @Inject constructor(
         return chapter.text.span(range.first, range.last + 1).trim().takeIf { it.isNotBlank() }
     }
 
-    /** The paragraph before rides along as background: names come out the same way twice. */
-    private suspend fun translate(chapter: Chapter, chunk: Int, text: String): String {
+    private suspend fun translate(text: String): String {
         val from = book?.language ?: throw IllegalStateException("no book")
-        val previous = if (chunk > 0) chapter.grouping.chunkText(chunk - 1) else null
-        return translator.translate(text, previous, from.translateTo)
+        return translator.translate(text, from.translateTo)
     }
 
     // ── Plumbing ──────────────────────────────────────────────────────────────

@@ -71,22 +71,15 @@ class Translator @Inject constructor(
     private var handle = 0L
     private var unload: Job? = null
 
-    /**
-     * [previous] is the paragraph before this one, given to the model as background so
-     * that names and forms of address come out the same way twice. When the answer looks as
-     * if that was translated too, the question is put again without it.
-     */
-    suspend fun translate(text: String, previous: String?, to: Language): String {
-        val message = prompt(text, previous, to)
+    suspend fun translate(text: String, to: Language): String {
+        val message = prompt(text, to)
         val cached = cacheFile(message)
         withContext(Dispatchers.IO) { cached.takeIf { it.exists() }?.readText() }?.let { return it }
 
         return mutex.withLock {
             unload?.cancel()
             try {
-                var result = generate(message, text)
-                val plain = prompt(text, null, to)
-                if (plain != message && overruns(text, result, to)) result = generate(plain, text)
+                val result = generate(message, text)
                 // A full disk costs the next look, not this one.
                 withContext(Dispatchers.IO) { runCatching { cacheDir.mkdirs(); cached.writeText(result) } }
                 result
@@ -137,38 +130,18 @@ class Translator @Inject constructor(
     private companion object {
         const val TAG = "Translator"
         const val IDLE_UNLOAD_MS = 120_000L
-        const val MODEL_VERSION = 2
+        const val MODEL_VERSION = 3
     }
 }
 
 /**
- * Hy-MT3's own prompt wording, word for word from its model card ("Default Translation"
- * and, with background, "Structured Data 2"): a 1.8B model follows the phrasing it was
- * trained on far better than a paraphrase, and a paraphrased background prompt is how
- * the background ends up translated along with the text. Chinese instructions into
+ * The model card's "Default Translation" prompt, word for word: a 1.8B model follows the
+ * phrasing it was trained on far better than a paraphrase. Chinese instructions into
  * English, English instructions into Chinese, each naming the language in its own words.
+ *
+ * The card's prompt with background was tried, with the paragraph before as the background:
+ * in 6 of 60 tries the model translated the background too, or instead (2026-12).
  */
-internal fun prompt(text: String, previous: String?, to: Language): String {
-    val context = previous?.trim()?.takeIf { it.isNotEmpty() }
-    return if (to == Language.EN) {
-        if (context == null) "将以下文本翻译为英语，注意只需要输出翻译后的结果，不要额外解释：\n\n$text"
-        else "【背景信息】\n$context\n\n请结合背景信息将以下文本翻译为英语。\n\n【待翻译文本】\n$text"
-    } else {
-        if (context == null) "Translate the following text into Chinese. Note that you should only output the translated result without any additional explanation:\n\n$text"
-        else "[Background Information]\n$context\n\nPlease translate the following text into Chinese, " +
-            "taking the provided background information into consideration.\n\n[Source Text]\n$text"
-    }
-}
-
-/**
- * Whether a translation is far longer than [text] alone could come to: the sign that
- * the model translated the background paragraph as well. Translations into English
- * run about three letters to a Chinese character, into Chinese under a third of a
- * character to a letter; the bound allows 1.6 times that plus a line's slack, so a
- * wordy translation passes and an extra paragraph about as long as this one does not.
- * A wrong call costs only a second translation, without the background.
- */
-internal fun overruns(text: String, translation: String, to: Language): Boolean {
-    val (perChar, slack) = if (to == Language.EN) 3.0 to 30 else 0.3 to 10
-    return translation.length > text.length * perChar * 1.6 + slack
-}
+internal fun prompt(text: String, to: Language): String =
+    if (to == Language.EN) "将以下文本翻译为英语，注意只需要输出翻译后的结果，不要额外解释：\n\n$text"
+    else "Translate the following text into Chinese. Note that you should only output the translated result without any additional explanation:\n\n$text"

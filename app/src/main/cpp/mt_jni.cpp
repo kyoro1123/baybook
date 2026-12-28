@@ -132,11 +132,12 @@ Java_app_baybook_data_translation_NativeMt_generate(
     }
     std::string prompt(formatted.data(), n);
 
-    // The template usually writes its own BOS; adding another would confuse the model.
     const int32_t n_prompt = -llama_tokenize(vocab, prompt.c_str(), (int32_t) prompt.size(), nullptr, 0, true, true);
     std::vector<llama_token> tokens(n_prompt);
     llama_tokenize(vocab, prompt.c_str(), (int32_t) prompt.size(), tokens.data(), n_prompt, true, true);
-    if (tokens.size() >= 2 && tokens[0] == tokens[1]) tokens.erase(tokens.begin());
+    // The model's own template opens with this marker. llama.cpp's built-in version of it
+    // leaves the marker out, and the model file says not to add one.
+    tokens.insert(tokens.begin(), llama_vocab_bos(vocab));
 
     llama_memory_clear(llama_get_memory(t->ctx), true);
 
