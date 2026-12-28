@@ -84,6 +84,13 @@ class LibraryViewModel @Inject constructor(
         viewModelScope.launch { runCatching { bookRepository.refreshLibrary() } }
     }
 
+    /** What this version has to say, shown once. */
+    val newsUnread: StateFlow<Boolean> = settings.newsUnread.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
+    fun setNewsRead() {
+        viewModelScope.launch { settings.setNewsRead() }
+    }
+
     /** A release that is out and not installed. */
     val update = updates.state
 

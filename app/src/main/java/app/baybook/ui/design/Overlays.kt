@@ -137,10 +137,11 @@ class SheetScope internal constructor(column: ColumnScope, private val hide: () 
 /**
  * A decision, in iOS's alert shape: centred, narrow, the question in bold and the
  * consequence beneath it, then two buttons parted by hairlines: leave it, or go ahead.
- * Going ahead always destroys something here, so [confirm] is red.
+ * Going ahead always destroys something here, so [confirm] is red. Without one there is
+ * nothing to decide, only something to have read.
  */
 @Composable
-fun GlassAlert(title: String, message: String, confirm: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+fun GlassAlert(title: String, message: String, confirm: String? = null, onConfirm: () -> Unit = {}, onDismiss: () -> Unit) {
     Dialog(onDismissRequest = onDismiss) {
         Column(
             Modifier
@@ -162,9 +163,11 @@ fun GlassAlert(title: String, message: String, confirm: String, onConfirm: () ->
             }
             Box(Modifier.fillMaxWidth().height(0.5.dp).background(Palette.Separator))
             Row(Modifier.fillMaxWidth().height(48.dp)) {
-                AlertButton(stringResource(R.string.cancel), Palette.Accent, FontWeight.Normal, onDismiss)
-                Box(Modifier.width(0.5.dp).fillMaxHeight().background(Palette.Separator))
-                AlertButton(confirm, Palette.Destructive, FontWeight.SemiBold) { onDismiss(); onConfirm() }
+                AlertButton(stringResource(if (confirm == null) R.string.got_it else R.string.cancel), Palette.Accent, FontWeight.Normal, onDismiss)
+                if (confirm != null) {
+                    Box(Modifier.width(0.5.dp).fillMaxHeight().background(Palette.Separator))
+                    AlertButton(confirm, Palette.Destructive, FontWeight.SemiBold) { onDismiss(); onConfirm() }
+                }
             }
         }
     }

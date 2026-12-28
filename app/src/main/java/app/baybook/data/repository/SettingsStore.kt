@@ -38,6 +38,10 @@ class SettingsStore @Inject constructor(
     /** Whether to use the phone's NPU; null until chosen, see [app.baybook.data.device.Npu]. */
     val npu: Flow<Boolean?> = dataStore.data.map { it[K.NPU] }.distinctUntilChanged()
 
+    /** Whether [NEWS] is still to be shown. */
+    val newsUnread: Flow<Boolean> = dataStore.data.map { (it[K.NEWS_READ] ?: 0) < NEWS }.distinctUntilChanged()
+
+    suspend fun setNewsRead() = put(K.NEWS_READ, NEWS)
     suspend fun setNpu(on: Boolean) = put(K.NPU, on)
     suspend fun setShelfByTitle(byTitle: Boolean) = put(K.SHELF_BY_TITLE, byTitle)
     suspend fun setNightMode(mode: Int) = put(K.NIGHT_MODE, mode)
@@ -51,12 +55,16 @@ class SettingsStore @Inject constructor(
 
     companion object {
         const val DEFAULT_FONT_SIZE = 17
+
+        /** Raised together with new words in `news_message`, when a version has something everyone must hear once. */
+        private const val NEWS = 1
     }
 
     private object K {
         val SPEECH_RATE_PERMILLE = intPreferencesKey("speech_rate_permille")
         val NIGHT_MODE = intPreferencesKey("night_mode")
         val FONT_SIZE = intPreferencesKey("font_size")
+        val NEWS_READ = intPreferencesKey("news_read")
         val NPU = booleanPreferencesKey("npu")
         val SHELF_BY_TITLE = booleanPreferencesKey("shelf_by_title")
     }

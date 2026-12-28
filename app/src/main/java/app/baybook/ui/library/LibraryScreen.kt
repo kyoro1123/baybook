@@ -78,6 +78,7 @@ import app.baybook.ui.bookTitle
 import app.baybook.ui.design.CornerButtons
 import app.baybook.ui.design.CoverArt
 import app.baybook.ui.design.FeedbackOverlay
+import app.baybook.ui.design.GlassAlert
 import app.baybook.ui.design.GlassIconButton
 import app.baybook.ui.design.GlassScaffold
 import app.baybook.ui.design.GlassSearchBar
@@ -115,6 +116,11 @@ fun LibraryScreen(
     val needsVoice by viewModel.needsVoice.collectAsStateWithLifecycle()
     val voiceDownload by viewModel.voiceDownload.collectAsStateWithLifecycle()
     val update by viewModel.update.collectAsStateWithLifecycle()
+
+    val newsUnread by viewModel.newsUnread.collectAsStateWithLifecycle()
+    if (newsUnread) {
+        GlassAlert(stringResource(R.string.news_title), stringResource(R.string.news_message), onDismiss = viewModel::setNewsRead)
+    }
 
     // Every time the shelf comes into view: opening the app, or back from a book.
     LifecycleStartEffect(Unit) {
