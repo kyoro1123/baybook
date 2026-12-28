@@ -42,6 +42,10 @@ fun secret(name: String): String? =
     localProperties.getProperty(name)?.takeIf { it.isNotBlank() }
         ?: System.getenv(name)?.takeIf { it.isNotBlank() }
 
+// Qualcomm's Hexagon SDK, for the voice on the NPU. Without it the app is CPU-only.
+val hexagonSdk = secret("HEXAGON_SDK_ROOT")
+val htpLibs = layout.buildDirectory.dir("htp").get().asFile
+
 val keystorePath = secret("BAYBOOK_KEYSTORE")
 val hasReleaseKey = keystorePath != null && file(keystorePath).exists()
 
@@ -67,6 +71,13 @@ android {
         externalNativeBuild {
             cmake {
                 arguments += listOf("-DANDROID_STL=c++_static", "-DCMAKE_BUILD_TYPE=Release")
+                if (hexagonSdk != null) {
+                    arguments += listOf(
+                        "-DHEXAGON_SDK_ROOT=$hexagonSdk",
+                        "-DHEXAGON_TOOLS_ROOT=$hexagonSdk/tools/HEXAGON_Tools/19.0.04",
+                        "-DHTP_LIB_DIR=${htpLibs.invariantSeparatorsPath}",
+                    )
+                }
                 // Only the app's two libraries: the plugin otherwise builds every target it
                 // can see, ggml's tools included.
                 targets += listOf("baybook_tts", "baybook_mt")
@@ -79,6 +90,16 @@ android {
         cmake {
             path = file("src/main/cpp/CMakeLists.txt")
             version = "4.1.2"
+        }
+    }
+
+    if (hexagonSdk != null) {
+        sourceSets["main"].jniLibs.srcDir(htpLibs)
+        packaging.jniLibs {
+            // The NPU's loader wants files, not entries inside the APK, and Android's strip
+            // tool does not know the NPU's format.
+            useLegacyPackaging = true
+            keepDebugSymbols += "**/libggml-htp-*.so"
         }
     }
 
@@ -136,6 +157,11 @@ android {
             }
         }
     }
+}
+
+// The NPU libraries come out of the native build, so packing waits for it.
+tasks.matching { it.name.matches(Regex("merge(Debug|Release)JniLibFolders")) }.configureEach {
+    dependsOn(name.replace(Regex("merge(.*)JniLibFolders"), "externalNativeBuild$1"))
 }
 
 dependencies {

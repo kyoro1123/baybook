@@ -17,6 +17,7 @@
 
 #include <jni.h>
 #include <android/log.h>
+#include <dlfcn.h>
 #include <sched.h>
 
 #include <algorithm>
@@ -24,6 +25,8 @@
 #include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <cstdlib>
+#include <exception>
 #include <memory>
 #include <optional>
 #include <string>
@@ -125,6 +128,25 @@ void fit_threads(Engine & engine) {
     const int threads = std::min(engine.threads, CPU_COUNT(&cores));
     set_threads(engine.model.backend, threads);
     set_threads(engine.zac.backend, threads);
+}
+
+// The codec's big matrix products suit the NPU of a Snapdragon 8 Gen 2 or later: a third of
+// the CPU's time, and a cooler phone. The backbone's many tiny steps stay on the CPU.
+bool load_codec(Engine & engine, const std::string & path) {
+    // The NPU's half of ggml, one small library per chip generation, is unpacked next to this one.
+    Dl_info self;
+    if (dladdr(reinterpret_cast<const void *>(&load_codec), &self) != 0) {
+        const std::string lib = self.dli_fname;
+        setenv("ADSP_LIBRARY_PATH", lib.substr(0, lib.rfind('/')).c_str(), /*overwrite=*/1);
+    }
+    try {
+        if (zac_load(engine.zac, path.c_str(), /*use_gpu=*/true)) return true;
+        LOGW("codec: could not load for the NPU");
+    } catch (const std::exception & e) {
+        LOGW("codec: no NPU here, %s", e.what());
+    }
+    engine.zac = zac_model();
+    return zac_load(engine.zac, path.c_str(), /*use_gpu=*/false);
 }
 
 // The words the model should say: "2026年" -> "二零二六年", "$3.50" -> "three dollars
@@ -339,7 +361,7 @@ Java_app_baybook_data_speech_NativeTts_init(JNIEnv * env, jobject, jstring backb
         destroy(engine);
         return 0;
     }
-    engine->zac_loaded = zac_load(engine->zac, codec_path.c_str(), /*use_gpu=*/false);
+    engine->zac_loaded = load_codec(*engine, codec_path);
     if (!engine->zac_loaded) {
         LOGW("codec load failed: %s", codec_path.c_str());
         destroy(engine);
@@ -351,7 +373,7 @@ Java_app_baybook_data_speech_NativeTts_init(JNIEnv * env, jobject, jstring backb
     engine->heads_zh = parse_heads(laci_heads_zh_json, laci_heads_zh_json_len, "zh");
     engine->heads_en = parse_heads(laci_heads_en_json, laci_heads_en_json_len, "en");
     engine->threads = threads;
-    LOGI("zonos3 ready, %d threads", threads);
+    LOGI("zonos3 ready, %d threads, codec on %s", threads, ggml_backend_name(engine->zac.backend));
     return reinterpret_cast<jlong>(engine);
 }
 

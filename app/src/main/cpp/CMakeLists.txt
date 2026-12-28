@@ -62,6 +62,12 @@ set(GGML_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
 # older phone is told it is unsupported instead of dying of SIGILL. i8mm is also what
 # the runtime's repacked Q4_0 experts run on: the backbone made 9.6 s of speech in 0.7 s.
 set(GGML_CPU_ARM_ARCH "armv8.6-a+dotprod+i8mm+fp16" CACHE STRING "" FORCE)
+# The codec on Qualcomm's NPU, when their Hexagon SDK is there to compile for it; without
+# the SDK the library is the CPU-only one.
+if (HEXAGON_SDK_ROOT)
+    set(GGML_HEXAGON ON CACHE BOOL "" FORCE)
+    set(PREBUILT_LIB_DIR android_aarch64)
+endif()
 add_subdirectory("${ZONOS3}/servers/ggml/ggml" ggml EXCLUDE_FROM_ALL)
 
 # ── zonos3 core ───────────────────────────────────────────────────────────────
@@ -160,6 +166,15 @@ target_link_libraries(baybook_tts PRIVATE zonos3-core zyphra-textnorm log dl)
 # Only the JNI entry points leave this library; ggml's own symbols stay inside, so the
 # translation library's (different) ggml can never be bound to them by accident.
 target_link_options(baybook_tts PRIVATE -Wl,--exclude-libs,ALL -Wl,--gc-sections)
+
+# What runs on the NPU itself: one small library per chip generation, from the same source.
+if (HEXAGON_SDK_ROOT)
+    foreach(_arch v73 v75 v79 v81)
+        add_dependencies(baybook_tts htp-${_arch})
+        add_custom_command(TARGET baybook_tts POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${CMAKE_CURRENT_BINARY_DIR}/ggml/src/ggml-hexagon/libggml-htp-${_arch}.so" "${HTP_LIB_DIR}/${ANDROID_ABI}/libggml-htp-${_arch}.so")
+    endforeach()
+endif()
 
 # ── libbaybook_mt.so: Hy-MT on upstream llama.cpp, CPU only ────────────────────
 # A separate CMake build (its ggml targets would collide with the voice's above), run as

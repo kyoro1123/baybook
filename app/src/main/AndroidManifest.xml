@@ -19,6 +19,11 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.Baybook">
 
+        <!-- Qualcomm's door to the NPU, where the phone has one. -->
+        <uses-native-library
+            android:name="libcdsprpc.so"
+            android:required="false" />
+
         <activity
             android:name=".MainActivity"
             android:exported="true"
