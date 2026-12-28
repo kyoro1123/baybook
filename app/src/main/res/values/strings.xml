@@ -151,7 +151,7 @@
     <string name="npu_on">已开启</string>
     <string name="npu_off">已关闭</string>
     <string name="npu_failed">没能启用，正在用 CPU</string>
-    <string name="npu_footer">更省电。有乱码、杂音或闪退，请关闭并清除缓存。</string>
+    <string name="npu_hint">实验性功能。如有异常，请关闭并清除缓存。</string>
     <string name="storage">存储</string>
     <string name="cache">缓存</string>
     <string name="clear_cache_title">清除缓存？</string>

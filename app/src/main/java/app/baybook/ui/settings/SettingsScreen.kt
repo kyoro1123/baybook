@@ -189,21 +189,21 @@ fun SettingsContent(
                 }
             }
 
-            // Right above the cache, which its footer sends the reader to.
+            // Right above the cache, which it sends the reader to.
             if (npu != null) {
                 item {
                     val haptic = rememberHaptics()
-                    Section(header = stringResource(R.string.performance), footer = stringResource(R.string.npu_footer)) {
+                    Section(header = stringResource(R.string.performance)) {
                         ListRow(
                             title = stringResource(R.string.npu),
-                            subtitle = stringResource(
-                                when {
-                                    npu.failed -> R.string.npu_failed
-                                    npu.on -> R.string.npu_on
-                                    else -> R.string.npu_off
-                                }
-                            ),
-                            trailing = { LampSwitch(on = npu.on, working = npu.on && !npu.failed) },
+                            subtitle = stringResource(if (npu.failed) R.string.npu_failed else R.string.npu_hint),
+                            trailing = {
+                                LampSwitch(
+                                    on = npu.on,
+                                    working = npu.on && !npu.failed,
+                                    description = stringResource(if (npu.on) R.string.npu_on else R.string.npu_off),
+                                )
+                            },
                             onClick = {
                                 haptic(if (npu.on) Haptic.ToggleOff else Haptic.ToggleOn)
                                 onNpu(!npu.on)

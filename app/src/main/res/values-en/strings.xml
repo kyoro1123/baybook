@@ -146,7 +146,7 @@
     <string name="npu_on">On</string>
     <string name="npu_off">Off</string>
     <string name="npu_failed">Could not start, using the CPU</string>
-    <string name="npu_footer">Saves battery. Garbled text, noise or crashes? Turn it off and clear the cache.</string>
+    <string name="npu_hint">Experimental. If something goes wrong, turn it off and clear the cache.</string>
     <string name="storage">Storage</string>
     <string name="cache">Cache</string>
     <string name="clear_cache_title">Clear the cache?</string>
