@@ -7,6 +7,7 @@
 #include <android/log.h>
 
 #include <atomic>
+#include <exception>
 #include <string>
 #include <vector>
 
@@ -71,6 +72,33 @@ void set_tokens(llama_batch_ext * batch, const llama_token * tokens, int32_t n, 
     llama_batch_ext_set_output_logits(batch, n - 1, true);
 }
 
+bool open(Translator & t, const std::string & path, int threads, bool npu) {
+    ggml_backend_dev_t device = npu ? ggml_backend_dev_by_type(GGML_BACKEND_DEVICE_TYPE_GPU) : nullptr;
+    if (npu && !device) return false;
+    ggml_backend_dev_t devices[] = {device, nullptr};
+    llama_model_params mp = llama_model_default_params();
+    mp.devices      = devices;
+    mp.n_gpu_layers = npu ? 99 : 0;
+    llama_context_params cp = llama_context_default_params();
+    cp.n_ctx               = 4096;
+    cp.n_batch             = 2048;
+    cp.n_threads           = threads;
+    cp.n_threads_batch     = threads;
+    cp.op_offload          = npu;
+    cp.abort_callback      = on_abort;
+    cp.abort_callback_data = &t;
+    try {
+        t.model = llama_model_load_from_file(path.c_str(), mp);
+        t.ctx   = t.model ? llama_init_from_model(t.model, cp) : nullptr;
+    } catch (const std::exception & e) {
+        LOGW("%s: %s", npu ? "no NPU here" : "load failed", e.what());
+    }
+    if (t.ctx) return true;
+    if (t.model) llama_model_free(t.model);
+    t.model = nullptr;
+    return false;
+}
+
 }  // namespace
 
 extern "C" JNIEXPORT jlong JNICALL
@@ -78,33 +106,17 @@ Java_app_baybook_data_translation_NativeMt_load(JNIEnv * env, jobject, jstring p
     llama_log_set(on_log, nullptr);
     llama_backend_init();
 
+    const std::string model_path = utf8(env, path);
     auto * t = new Translator();
-    llama_model_params mp = llama_model_default_params();
-    mp.n_gpu_layers = 0;
-    std::string model_path = utf8(env, path);
-    t->model = llama_model_load_from_file(model_path.c_str(), mp);
-    if (!t->model) {
+    // On the NPU of a Snapdragon 8 Gen 2 or later a passage is read at once and written a
+    // little faster, and the CPU rests; anywhere it will not open, on the CPU.
+    const bool npu = open(*t, model_path, threads, /*npu=*/true);
+    if (!npu && !open(*t, model_path, threads, /*npu=*/false)) {
         LOGW("cannot load %s", model_path.c_str());
         delete t;
         return 0;
     }
-
-    llama_context_params cp = llama_context_default_params();
-    cp.n_ctx               = 4096;
-    cp.n_batch             = 2048;
-    cp.n_threads           = threads;
-    cp.n_threads_batch     = threads;
-    cp.op_offload          = false;
-    cp.abort_callback      = on_abort;
-    cp.abort_callback_data = t;
-    t->ctx = llama_init_from_model(t->model, cp);
-    if (!t->ctx) {
-        LOGW("cannot create context");
-        llama_model_free(t->model);
-        delete t;
-        return 0;
-    }
-    LOGI("loaded, %d threads", threads);
+    LOGI("loaded on %s, %d threads", npu ? "NPU" : "CPU", threads);
     return reinterpret_cast<jlong>(t);
 }
 

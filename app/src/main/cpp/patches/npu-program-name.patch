@@ -1,0 +1,15 @@
+The app carries two copies of ggml, the voice's and the translator's, each with its own
+NPU program (libggml-htp-v*.so) of a different version, and Android keeps an app's
+libraries in one flat folder. So the voice's goes by another name.
+
+--- a/src/ggml-hexagon/ggml-hexagon.cpp
++++ b/src/ggml-hexagon/ggml-hexagon.cpp
+@@ -4870,7 +4870,7 @@
+     char session_uri[256];
+     {
+         char htp_uri[256];
+-        snprintf(htp_uri, sizeof(htp_uri), "file:///libggml-htp-v%u.so?htp_iface_skel_handle_invoke&_modver=1.0", opt_arch);
++        snprintf(htp_uri, sizeof(htp_uri), "file:///libggml-htp-voice-v%u.so?htp_iface_skel_handle_invoke&_modver=1.0", opt_arch);
+ 
+         struct remote_rpc_get_uri u = {};
+         u.session_id      = this->session_id;

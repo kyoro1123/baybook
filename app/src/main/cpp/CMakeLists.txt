@@ -172,11 +172,11 @@ if (HEXAGON_SDK_ROOT)
     foreach(_arch v73 v75 v79 v81)
         add_dependencies(baybook_tts htp-${_arch})
         add_custom_command(TARGET baybook_tts POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            "${CMAKE_CURRENT_BINARY_DIR}/ggml/src/ggml-hexagon/libggml-htp-${_arch}.so" "${HTP_LIB_DIR}/${ANDROID_ABI}/libggml-htp-${_arch}.so")
+            "${CMAKE_CURRENT_BINARY_DIR}/ggml/src/ggml-hexagon/libggml-htp-${_arch}.so" "${HTP_LIB_DIR}/${ANDROID_ABI}/libggml-htp-voice-${_arch}.so")
     endforeach()
 endif()
 
-# ── libbaybook_mt.so: Hy-MT on upstream llama.cpp, CPU only ────────────────────
+# ── libbaybook_mt.so: Hy-MT on upstream llama.cpp ─────────────────────────────
 # A separate CMake build (its ggml targets would collide with the voice's above), run as
 # an external project with the same Android toolchain.
 include(ExternalProject)
@@ -186,6 +186,14 @@ set(LLAMA_LIBS
     "${LLAMA_BUILD}/ggml/src/libggml.a"
     "${LLAMA_BUILD}/ggml/src/libggml-cpu.a"
     "${LLAMA_BUILD}/ggml/src/libggml-base.a")
+set(LLAMA_NPU_ARGS)
+set(LLAMA_NPU_TARGETS)
+if (HEXAGON_SDK_ROOT)
+    list(APPEND LLAMA_LIBS "${LLAMA_BUILD}/ggml/src/ggml-hexagon/libggml-hexagon.a")
+    set(LLAMA_NPU_ARGS -DGGML_HEXAGON=ON "-DHEXAGON_SDK_ROOT=${HEXAGON_SDK_ROOT}"
+        "-DHEXAGON_TOOLS_ROOT=${HEXAGON_TOOLS_ROOT}" -DPREBUILT_LIB_DIR=android_aarch64)
+    set(LLAMA_NPU_TARGETS htp-v73 htp-v75 htp-v79 htp-v81)
+endif()
 ExternalProject_Add(llama-ext
     SOURCE_DIR "${THIRD_PARTY}/llama.cpp"
     BINARY_DIR "${LLAMA_BUILD}"
@@ -210,7 +218,8 @@ ExternalProject_Add(llama-ext
         -DLLAMA_BUILD_SERVER=OFF
         -DLLAMA_BUILD_APP=OFF
         -DLLAMA_OPENSSL=OFF
-    BUILD_COMMAND "${CMAKE_COMMAND}" --build "${LLAMA_BUILD}" --target llama
+        ${LLAMA_NPU_ARGS}
+    BUILD_COMMAND "${CMAKE_COMMAND}" --build "${LLAMA_BUILD}" --target llama ${LLAMA_NPU_TARGETS}
     BUILD_BYPRODUCTS ${LLAMA_LIBS}
     INSTALL_COMMAND "")
 
@@ -221,3 +230,10 @@ target_include_directories(baybook_mt PRIVATE
     "${THIRD_PARTY}/llama.cpp/ggml/include")
 target_link_libraries(baybook_mt PRIVATE ${LLAMA_LIBS} log m)
 target_link_options(baybook_mt PRIVATE -Wl,--exclude-libs,ALL -Wl,--gc-sections)
+if (HEXAGON_SDK_ROOT)
+    target_link_libraries(baybook_mt PRIVATE ${CMAKE_DL_LIBS})
+    foreach(_arch v73 v75 v79 v81)
+        add_custom_command(TARGET baybook_mt POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${LLAMA_BUILD}/ggml/src/ggml-hexagon/libggml-htp-${_arch}.so" "${HTP_LIB_DIR}/${ANDROID_ABI}/libggml-htp-${_arch}.so")
+    endforeach()
+endif()
