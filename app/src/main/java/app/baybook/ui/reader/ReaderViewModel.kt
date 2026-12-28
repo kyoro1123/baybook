@@ -175,6 +175,7 @@ class ReaderViewModel @Inject constructor(
                 .onEach { connected.setSpeed(it) }
                 .launchIn(viewModelScope)
 
+            bookRepository.bringUpToDate(bookId)
             observeBook()
         }
     }

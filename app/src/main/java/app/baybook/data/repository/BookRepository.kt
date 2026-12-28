@@ -22,9 +22,12 @@ import app.baybook.domain.model.Star
 import app.baybook.domain.text.ChapterText
 import app.baybook.domain.text.TextPipeline
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
@@ -38,7 +41,7 @@ import javax.inject.Singleton
  * Import reads the file ([BookFiles]), cleans it ([BookCleaner]) and writes each chapter's
  * paragraphs to a file of its own, so opening a chapter never parses a book again. The
  * original file is kept beside them: a newer text pipeline re-cleans from it, and the
- * reader's progress, stored against stable chapter ids, survives that.
+ * reader's places move along.
  */
 @Singleton
 class BookRepository @Inject constructor(
@@ -46,6 +49,7 @@ class BookRepository @Inject constructor(
     private val chapterDao: ChapterDao,
     @param:ApplicationContext private val context: Context,
 ) {
+    private val cleaning = Mutex()
 
     /**
      * One book, watched rather than sampled: its voice and language are set on screens
@@ -133,26 +137,29 @@ class BookRepository @Inject constructor(
                     discard(file.name)
                 }
             }
-        for (book in bookDao.indexedBefore(TextPipeline.VERSION)) {
-            try {
-                reindex(book)
-            } catch (e: AppException) {
-                Log.w(TAG, "cannot clean ${book.id} again: ${e.message}")
-            }
-        }
+        bookDao.indexedBefore(TextPipeline.VERSION).forEach { bringUpToDate(it) }
     }
 
     /**
-     * Cleaning a book again under the current pipeline. Chapters keep their ids, so
-     * progress carries over, moved in proportion where a chapter now counts more or fewer
-     * sentences; ones the new rules leave empty disappear with their rows, and a reader who
-     * was in one of them finds the book open at the same share of the whole.
+     * Cleans a book again if an older pipeline cleaned it; its places move along (see
+     * [BookDao.replaceChapters]). The reader waits for this before it opens a book: one read
+     * while its chapters were being replaced would write its place down against the old ones.
      * Spoken audio needs no clearing: it is addressed by the text it says.
      */
-    private suspend fun reindex(book: BookEntity) {
-        val file = File(sourcesDir(), book.id).takeIf { it.exists() } ?: return
-        val clean = BookCleaner.clean(BookFiles.read(file, null))
-        bookDao.replaceChapters(book.id, writeChapters(book.id, clean), TextPipeline.VERSION)
+    suspend fun bringUpToDate(bookId: String) = withContext(Dispatchers.IO) {
+        cleaning.withLock {
+            if (bookId !in bookDao.indexedBefore(TextPipeline.VERSION)) return@withLock
+            val file = File(sourcesDir(), bookId).takeIf { it.exists() } ?: return@withLock
+            try {
+                val clean = BookCleaner.clean(BookFiles.read(file, null))
+                bookDao.replaceChapters(bookId, writeChapters(bookId, clean), TextPipeline.VERSION)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // It stays readable as it was, and the next launch tries again.
+                Log.w(TAG, "cannot clean $bookId again", e)
+            }
+        }
     }
 
     suspend fun setVoice(bookId: String, voiceId: String) = bookDao.setVoice(bookId, voiceId)

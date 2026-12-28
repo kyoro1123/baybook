@@ -53,4 +53,40 @@ class ReindexTest {
         assertEquals(50, db.readingProgressDao().get("b", "c12")?.sentenceIndex)
         db.close()
     }
+
+    @Test
+    fun `places follow their chapters when one more is found among them`() = runBlocking {
+        val db = Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(), AppDatabase::class.java)
+            .allowMainThreadQueries().build()
+        val book = BookEntity("b", "t", null, null, 0, "zh", "", null, 0, textVersion = 1)
+        fun chapters(vararg of: Pair<String, Int>) = of.mapIndexed { i, (title, count) -> ChapterEntity("t$i", "b", title, i, count) }
+        db.bookDao().insertWithChapters(book, chapters("one" to 100, "two and three" to 200, "four" to 100, "five" to 100))
+        // The last one open was never moved in, so it has no place of its own.
+        db.bookDao().setLastChapter("b", "t3", 7)
+        db.readingProgressDao().upsert(ReadingProgressEntity("b", "t2", 30))
+
+        db.bookDao().replaceChapters("b", chapters("one" to 100, "two" to 90, "three" to 110, "four" to 100, "five" to 100), textVersion = 2)
+
+        assertEquals("t4", db.bookDao().lastChapter("b"))
+        assertEquals(mapOf("t3" to 30), db.readingProgressDao().allForBook("b").associate { it.chapterId to it.sentenceIndex })
+        db.close()
+    }
+
+    @Test
+    fun `a file now cut into chapters opens at the one being read`() = runBlocking {
+        val db = Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(), AppDatabase::class.java)
+            .allowMainThreadQueries().build()
+        val book = BookEntity("b", "t", null, null, 0, "zh", "", null, 0, textVersion = 1)
+        db.bookDao().insertWithChapters(book, listOf(ChapterEntity("f", "b", "The book", 0, 1000)))
+        db.bookDao().setLastChapter("b", "f", 7)
+        db.readingProgressDao().upsert(ReadingProgressEntity("b", "f", 730))
+
+        // The first piece keeps the file's id.
+        val pieces = List(10) { ChapterEntity(if (it == 0) "f" else "f#$it", "b", "c$it", it, 100) }
+        db.bookDao().replaceChapters("b", pieces, textVersion = 2)
+
+        assertEquals("f#7", db.bookDao().lastChapter("b"))
+        assertEquals(mapOf("f#7" to 30), db.readingProgressDao().allForBook("b").associate { it.chapterId to it.sentenceIndex })
+        db.close()
+    }
 }

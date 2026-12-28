@@ -1,4 +1,5 @@
-# libbaybook_tts.so: ZONOS3-Mini on Zyphra's own C++/ggml runtime (servers/ggml), CPU only.
+# libbaybook_tts.so: ZONOS3-Mini on Zyphra's own C++/ggml runtime (servers/ggml); its codec
+# may run on a Snapdragon's NPU.
 #
 # Only the runtime's core is built: the backbone (zonos3) and the ZAC codec (zac.cpp).
 # Its own CMakeLists also builds the HTTP server, whose text normalizer is a Rust

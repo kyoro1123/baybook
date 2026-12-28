@@ -110,8 +110,8 @@ Java_app_baybook_data_translation_NativeMt_load(JNIEnv * env, jobject, jstring p
 
     const std::string model_path = utf8(env, path);
     auto * t = new Translator();
-    // On a Snapdragon's NPU a passage is read at once and written a
-    // little faster, and the CPU rests; anywhere it will not open, on the CPU.
+    // On a Snapdragon's NPU a passage is read at once and written a little faster, and the
+    // CPU rests; anywhere it will not open, on the CPU.
     t->npu = npu && npu_generation() != 0 && open(*t, model_path, threads, /*npu=*/true);
     if (!t->npu && !open(*t, model_path, threads, /*npu=*/false)) {
         LOGW("cannot load %s", model_path.c_str());

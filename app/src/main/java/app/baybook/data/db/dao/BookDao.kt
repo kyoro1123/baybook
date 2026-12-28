@@ -26,8 +26,8 @@ interface BookDao {
     suspend fun allIds(): List<String>
 
     /** Books the current text pipeline has not counted, and so cannot be trusted about. */
-    @Query("SELECT * FROM books WHERE textVersion != :version")
-    suspend fun indexedBefore(version: Int): List<BookEntity>
+    @Query("SELECT id FROM books WHERE textVersion != :version")
+    suspend fun indexedBefore(version: Int): List<String>
 
     /**
      * A new book and its chapters, together or not at all: the shelf must never show a
@@ -41,29 +41,60 @@ interface BookDao {
     }
 
     /**
-     * A re-cleaned book's chapters, in one step: those the new rules no longer produce
-     * go, the rest are rewritten under their old ids, and the book is marked current.
-     * If the chapter being read is one that went, the book opens as far in as it was.
+     * A re-cleaned book's chapters for its old ones, in one step, and every place in them
+     * moved along. A chapter is known again by its name, or by its id where the name does not
+     * tell: a plain text's ids only count its chapters, so one more heading found shifts all
+     * that follow. One cut to less than half its size is not the same chapter any more. A
+     * reader who was in one that is gone finds the book open as far in as it was.
      */
     @Transaction
     suspend fun replaceChapters(bookId: String, chapters: List<ChapterEntity>, textVersion: Int) {
-        val place = lastPlace(bookId)?.takeIf { place -> chapters.none { it.id == place.chapterId } }
-        val read = place?.let { sentencesBefore(bookId, it.chapterId) + it.sentenceIndex }
-        val total = sentences(bookId)
-        deleteChaptersExcept(bookId, chapters.map { it.id })
-        // While the old rows still say how many sentences there were.
-        chapters.forEach { rescaleProgress(it.id, it.sentenceCount) }
+        val old = chaptersOf(bookId)
+        val places = progressOf(bookId).associate { it.chapterId to it.sentenceIndex }
+        val byTitle = chapters.groupBy { it.title }
+        val byId = chapters.associateBy { it.id }
+        fun now(was: ChapterEntity): ChapterEntity? =
+            (byTitle[was.title]?.singleOrNull() ?: byId[was.id])?.takeIf { it.sentenceCount * 2 >= was.sentenceCount }
+
+        deleteProgress(bookId)
+        deleteChapters(bookId)
         insertChapters(chapters)
-        if (read != null && total > 0) {
-            var left = (read.toLong() * chapters.sumOf { it.sentenceCount } / total).toInt()
-            val chapter = chapters.firstOrNull { c -> (left < c.sentenceCount).also { if (!it) left -= c.sentenceCount } }
-            if (chapter != null) {
-                saveProgress(ReadingProgressEntity(bookId, chapter.id, left))
-                resumeAt(bookId, chapter.id)
+        for (was in old) {
+            val at = places[was.id] ?: continue
+            val now = now(was) ?: continue
+            saveProgress(ReadingProgressEntity(bookId, now.id, at * now.sentenceCount / was.sentenceCount.coerceAtLeast(1)))
+        }
+
+        val last = lastChapter(bookId)
+        val index = old.indexOfFirst { it.id == last }
+        val now = old.getOrNull(index)?.let(::now)
+        if (now != null) {
+            resumeAt(bookId, now.id)
+        } else if (index >= 0) {
+            val read = old.take(index).sumOf { it.sentenceCount } + (places[last] ?: 0)
+            var left = (read.toLong() * chapters.sumOf { it.sentenceCount } / old.sumOf { it.sentenceCount }.coerceAtLeast(1)).toInt()
+            chapters.firstOrNull { c -> (left < c.sentenceCount).also { if (!it) left -= c.sentenceCount } }?.let {
+                saveProgress(ReadingProgressEntity(bookId, it.id, left))
+                resumeAt(bookId, it.id)
             }
         }
         setTextVersion(bookId, textVersion)
     }
+
+    @Query("SELECT * FROM chapters WHERE bookId = :bookId ORDER BY `index`")
+    suspend fun chaptersOf(bookId: String): List<ChapterEntity>
+
+    @Query("SELECT * FROM reading_progress WHERE bookId = :bookId")
+    suspend fun progressOf(bookId: String): List<ReadingProgressEntity>
+
+    @Query("SELECT lastChapterId FROM books WHERE id = :bookId")
+    suspend fun lastChapter(bookId: String): String?
+
+    @Query("DELETE FROM chapters WHERE bookId = :bookId")
+    suspend fun deleteChapters(bookId: String)
+
+    @Query("DELETE FROM reading_progress WHERE bookId = :bookId")
+    suspend fun deleteProgress(bookId: String)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun saveProgress(place: ReadingProgressEntity)
@@ -71,33 +102,11 @@ interface BookDao {
     @Query("UPDATE books SET lastChapterId = :chapterId WHERE id = :bookId")
     suspend fun resumeAt(bookId: String, chapterId: String)
 
-    @Query("SELECT p.* FROM reading_progress p JOIN books b ON b.id = p.bookId AND b.lastChapterId = p.chapterId WHERE b.id = :bookId")
-    suspend fun lastPlace(bookId: String): ReadingProgressEntity?
-
-    @Query("SELECT COALESCE(SUM(sentenceCount), 0) FROM chapters WHERE bookId = :bookId")
-    suspend fun sentences(bookId: String): Int
-
-    @Query(
-        "SELECT COALESCE(SUM(sentenceCount), 0) FROM chapters WHERE bookId = :bookId " +
-            "AND `index` < (SELECT `index` FROM chapters WHERE id = :chapterId)"
-    )
-    suspend fun sentencesBefore(bookId: String, chapterId: String): Int
-
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insert(book: BookEntity)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertChapters(chapters: List<ChapterEntity>)
-
-    @Query("DELETE FROM chapters WHERE bookId = :bookId AND id NOT IN (:keep)")
-    suspend fun deleteChaptersExcept(bookId: String, keep: List<String>)
-
-    @Query(
-        "UPDATE reading_progress SET sentenceIndex = sentenceIndex * :count / " +
-            "(SELECT sentenceCount FROM chapters WHERE id = :chapterId) WHERE chapterId = :chapterId " +
-            "AND (SELECT sentenceCount FROM chapters WHERE id = :chapterId) > 0"
-    )
-    suspend fun rescaleProgress(chapterId: String, count: Int)
 
     @Query("UPDATE books SET language = :language WHERE id = :bookId")
     suspend fun setLanguage(bookId: String, language: String)

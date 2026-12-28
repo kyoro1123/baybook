@@ -10,6 +10,7 @@ import app.baybook.domain.text.TextNormalizer
 import org.jsoup.Jsoup
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.RandomAccessFile
 import java.nio.charset.Charset
 
 /**
@@ -32,8 +33,9 @@ import java.nio.charset.Charset
  */
 object MobiReader {
 
-    fun read(file: File): SourceBook {
-        val pdb = Pdb(file.readBytes())
+    fun read(file: File): SourceBook = RandomAccessFile(file, "r").use { read(Pdb(it), file.name) }
+
+    private fun read(pdb: Pdb, name: String): SourceBook {
         var start = 0
         var header = Header(pdb, 0)
         if (header.version < 8) {
@@ -44,7 +46,7 @@ object MobiReader {
                 }
             }
         }
-        if (header.encryption != 0) throw AppException(ErrorCode.BOOK_DRM, file.name)
+        if (header.encryption != 0) throw AppException(ErrorCode.BOOK_DRM, name)
 
         val decompress = decompressor(pdb, start, header)
         val text = ByteArrayOutputStream()
@@ -206,15 +208,20 @@ object MobiReader {
 
     // ── PalmDB and headers ────────────────────────────────────────────────────
 
-    private class Pdb(val bytes: ByteArray) {
-        val count = u16(bytes, 76)
-        private val offsets = IntArray(count) { u32(bytes, 78 + it * 8).toInt() }
+    /** Read a record at a time: a comic's pictures, all at once, are more than an app may hold. */
+    private class Pdb(private val file: RandomAccessFile) {
+        val count = u16(bytes(76, 78), 0)
+        private val offsets = bytes(78, 78L + count * 8).let { table -> LongArray(count) { u32(table, it * 8) } }
 
-        fun record(i: Int): ByteArray {
-            // A damaged file points anywhere: before the start, a record would be gigabytes long.
-            val from = offsets[i].coerceIn(0, bytes.size)
-            val to = if (i + 1 < count) offsets[i + 1] else bytes.size
-            return bytes.copyOfRange(from, to.coerceIn(from, bytes.size))
+        fun record(i: Int): ByteArray = bytes(offsets[i], if (i + 1 < count) offsets[i + 1] else file.length())
+
+        /** A damaged file points anywhere; what lies outside it is empty. */
+        private fun bytes(from: Long, to: Long): ByteArray {
+            val start = from.coerceIn(0, file.length())
+            val out = ByteArray((to.coerceIn(start, file.length()) - start).toInt())
+            file.seek(start)
+            file.readFully(out)
+            return out
         }
     }
 

@@ -1,9 +1,5 @@
 package app.baybook.data.translation
 
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.awaitCancellation
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.CoroutineStart
 import android.content.Context
 import android.os.SystemClock
 import android.util.Log
@@ -18,9 +14,13 @@ import app.baybook.domain.error.ErrorCode
 import app.baybook.domain.model.Language
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -68,6 +68,7 @@ class Translator @Inject constructor(
     private val npu: Npu,
 ) {
     private val cacheDir = File(context.filesDir, "translations")
+
     /** The model's own thread: it blocks for seconds at a time. */
     private val engine = Executors.newSingleThreadExecutor { Thread(it, "translate") }.asCoroutineDispatcher()
     private val scope = CoroutineScope(SupervisorJob() + engine)
