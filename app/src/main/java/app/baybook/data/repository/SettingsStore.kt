@@ -56,8 +56,8 @@ class SettingsStore @Inject constructor(
     companion object {
         const val DEFAULT_FONT_SIZE = 17
 
-        /** Raised together with new words in `news_message`, when a version has something everyone must hear once. */
-        private const val NEWS = 1
+        /** Raised together with new words in `news_*`, when a version has something everyone must hear once. */
+        private const val NEWS = 2
     }
 
     private object K {

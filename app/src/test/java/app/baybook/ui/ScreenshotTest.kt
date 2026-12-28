@@ -57,6 +57,7 @@ import app.baybook.ui.library.LibraryContent
 import app.baybook.ui.reader.ChapterList
 import app.baybook.ui.reader.ChapterRow
 import app.baybook.ui.reader.ReaderContent
+import app.baybook.ui.library.NewsList
 import app.baybook.ui.reader.ReaderUiState
 import app.baybook.ui.reader.ReadingSettings
 import app.baybook.ui.reader.SleepOption
@@ -328,6 +329,20 @@ class ScreenshotTest {
     @Test
     @Config(qualifiers = "+en")
     fun sources_en() = shoot("sources_en") { Sources() }
+
+    @Test
+    fun news() = shoot("news") { News() }
+
+    @Test
+    @Config(qualifiers = "+en")
+    fun news_en() = shoot("news_en") { News() }
+
+    @Composable
+    private fun News() {
+        Box(Modifier.fillMaxSize().background(Palette.Background), contentAlignment = Alignment.BottomCenter) {
+            Box(Modifier.padding(12.dp).panel(style = GlassStyle.Thick)) { NewsList(onDone = {}) }
+        }
+    }
 
     @Composable
     private fun Sources() {

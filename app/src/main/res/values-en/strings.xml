@@ -153,8 +153,11 @@
     <string name="clear_cache_message">Speech and translations will be made again. Your place is kept.</string>
 
     <!-- The app itself -->
-    <string name="news_title">New in this version</string>
-    <string name="news_message">Books are now read in a better way. Your place in them may have moved a little.\n\nNPU acceleration can be turned on or off in Settings. It works on some phone processors only.</string>
+    <string name="news_title">What’s new</string>
+    <string name="news_books">New book parsing engine</string>
+    <string name="news_books_points">Your saved place may have moved a little</string>
+    <string name="news_npu">NPU acceleration</string>
+    <string name="news_npu_points">Faster, and uses less power\nFor Snapdragon 8 Gen 2 and later\nTurn it off in Settings if it is unstable</string>
     <string name="got_it">Got it</string>
     <string name="update_title">Version %1$s</string>
     <string name="update_hint">Get it in Settings. Books and progress stay.</string>

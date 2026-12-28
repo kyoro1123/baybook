@@ -158,8 +158,11 @@
     <string name="clear_cache_message">朗读和译文会重新生成，阅读进度不变。</string>
 
     <!-- The app itself -->
-    <string name="news_title">这一版的变化</string>
-    <string name="news_message">书的解析方式更新了，读到的位置可能有一点偏移。\n\n新增 NPU 加速，可在设置里开关，仅支持部分手机处理器。</string>
+    <string name="news_title">更新内容</string>
+    <string name="news_books">书本解析引擎更新</string>
+    <string name="news_books_points">保存的阅读进度可能会有偏移</string>
+    <string name="news_npu">新增 NPU 加速</string>
+    <string name="news_npu_points">提高效率，降低功耗\n支持骁龙 8 Gen 2 及以上处理器\n可在设置里开关，如果不稳定，请关闭这项功能</string>
     <string name="got_it">知道了</string>
     <string name="update_title">新版本 %1$s</string>
     <string name="update_hint">去设置里下载安装，书和进度都会保留</string>
