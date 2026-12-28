@@ -404,6 +404,9 @@ class ScreenshotTest {
     @Test
     fun settings_npu_failed() = shoot("settings_npu_failed") { Settings(Language.ZH, npu = NpuState(on = true, failed = true)) }
 
+    @Test
+    fun settings_npu_unsupported() = shoot("settings_npu_unsupported") { Settings(Language.ZH, npu = NpuState(on = false, supported = false)) }
+
     @Composable
     private fun Settings(language: Language, update: DownloadState? = null, npu: NpuState? = NpuState(on = true)) {
         SettingsContent(

@@ -18,6 +18,8 @@ data class NpuState(
     val on: Boolean,
     /** Chosen, but it would not open, and the CPU is doing the work. */
     val failed: Boolean = false,
+    /** Whether this phone has one we can use at all. */
+    val supported: Boolean = true,
 )
 
 /**
@@ -31,13 +33,13 @@ class Npu @Inject constructor(private val settings: SettingsStore) {
     private val generation: Int by lazy { if (DeviceProfile.supportsLocalModels) NativeTts.npuGeneration() else 0 }
     private val failed = MutableStateFlow(false)
 
-    /** Null on a phone without one we can use. */
-    val state: Flow<NpuState?> = combine(settings.npu, failed) { chosen, failed ->
-        if (generation == 0) null else (chosen ?: (generation >= 75)).let { NpuState(it, it && failed) }
+    val state: Flow<NpuState> = combine(settings.npu, failed) { chosen, failed ->
+        if (generation == 0) NpuState(on = false, supported = false)
+        else (chosen ?: (generation >= 75)).let { NpuState(it, it && failed) }
     }.flowOn(Dispatchers.IO)
 
     /** For the engines, asked on their own threads each time they are about to work. */
-    fun wanted(): Boolean = runBlocking { state.first()?.on == true }
+    fun wanted(): Boolean = runBlocking { state.first().on }
 
     /** An engine has opened: did the NPU take it? */
     fun opened(wanted: Boolean, onNpu: Boolean) {

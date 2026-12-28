@@ -145,6 +145,7 @@
     <string name="npu">NPU acceleration</string>
     <string name="turn_on">Turn on</string>
     <string name="turn_off">Turn off</string>
+    <string name="npu_unsupported">Needs a Snapdragon 8 Gen 2 or later</string>
     <string name="npu_failed">Could not start, using the CPU</string>
     <string name="npu_hint">Experimental. If something goes wrong, turn it off and clear the cache.</string>
     <string name="storage">Storage</string>

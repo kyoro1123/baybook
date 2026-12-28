@@ -108,7 +108,7 @@ fun SettingsContent(
     packs: Map<ModelPack, DownloadState>,
     packBytes: Map<ModelPack, Long>,
     supported: Boolean,
-    /** Null on a phone without an NPU to use: then nothing is said of it. */
+    /** Null for the moment before the chip has been asked. */
     npu: NpuState?,
     onNpu: (Boolean) -> Unit,
     cacheBytes: Long?,
@@ -196,8 +196,15 @@ fun SettingsContent(
                     Section(header = stringResource(R.string.performance)) {
                         ListRow(
                             title = stringResource(R.string.npu),
-                            mark = { Lamp(working = npu.on && !npu.failed) },
-                            subtitle = stringResource(if (npu.failed) R.string.npu_failed else R.string.npu_hint),
+                            // No light where there is nothing to light: red would say it is broken.
+                            mark = if (npu.supported) { { Lamp(working = npu.on && !npu.failed) } } else null,
+                            subtitle = stringResource(
+                                when {
+                                    !npu.supported -> R.string.npu_unsupported
+                                    npu.failed -> R.string.npu_failed
+                                    else -> R.string.npu_hint
+                                }
+                            ),
                             trailing = {
                                 AnimatedContent(
                                     targetState = npu.on,
@@ -211,6 +218,7 @@ fun SettingsContent(
                                             haptic(if (on) Haptic.ToggleOff else Haptic.ToggleOn)
                                             onNpu(!on)
                                         },
+                                        enabled = npu.supported,
                                     )
                                 }
                             },
