@@ -112,7 +112,11 @@ class ChapterPlayback private constructor(
         player.seekTo(chunk.coerceIn(0, player.mediaItemCount - 1), 0L)
     }
 
-    /** The whole chapter, positioned at chunk [from]. Starts sounding only if [play] is true. */
+    /**
+     * The whole chapter, positioned at chunk [from]. Unless [play], nothing is prepared
+     * until the play button is pressed: a prepared player reads ahead, and that ran the
+     * model flat out for a minute of speech for someone who only wanted to read.
+     */
     fun load(chapter: Chapter, voice: VoiceSpec, from: Int, play: Boolean, metadata: MediaMetadata) {
         retried = false
         val texts = List(chapter.grouping.chunkCount, chapter.grouping::chunkText)
@@ -128,8 +132,9 @@ class ChapterPlayback private constructor(
                 .build()
         }
         player.playWhenReady = play
+        if (!play) player.stop()
         player.setMediaItems(items, from.coerceIn(0, (items.size - 1).coerceAtLeast(0)), 0L)
-        player.prepare()
+        if (play) player.prepare()
     }
 
     companion object {
