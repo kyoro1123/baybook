@@ -29,10 +29,13 @@ file(TO_CMAKE_PATH "${CMAKE_MAKE_PROGRAM}" APP_NINJA)
 # The runtime carries its ggml changes as patches and applies them at configure time;
 # the same loop as its own CMakeLists. Most are for GPUs, but the codec's CPU
 # convolution (ggml_conv_1d_implicit) comes from one of them, so all are applied to
-# keep ggml exactly as Zyphra tests it. Already-patched trees are skipped.
+# keep ggml exactly as Zyphra tests it. Ours, in patches/ next to this file, go on top.
+# Already-patched trees are skipped.
 find_package(Git REQUIRED)
 file(GLOB GGML_PATCHES "${ZONOS3}/servers/ggml/patches/*.patch")
 list(SORT GGML_PATCHES)
+file(GLOB OUR_PATCHES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/patches/*.patch")
+list(APPEND GGML_PATCHES ${OUR_PATCHES})
 foreach(_patch ${GGML_PATCHES})
     get_filename_component(_name ${_patch} NAME)
     execute_process(
@@ -50,6 +53,8 @@ endforeach()
 set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
 set(GGML_NATIVE OFF CACHE BOOL "" FORCE)
 set(GGML_OPENMP OFF CACHE BOOL "" FORCE)
+# The block kernels patches/cpu-f32-block-matmul.patch brings back; off by default here.
+set(GGML_LLAMAFILE ON CACHE BOOL "" FORCE)
 set(GGML_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 set(GGML_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
 # Every phone this app targets (Snapdragon 8 Gen 1 and later, Dimensity 9000 and later)
@@ -106,6 +111,11 @@ target_include_directories(zonos3-core
     PRIVATE "${ZONOS3}/servers/ggml/vendor" "${ZONOS3_GENERATED}")
 target_link_libraries(zonos3-core PUBLIC ggml zonos3-lmdb ${CMAKE_DL_LIBS})
 target_compile_options(zonos3-core PRIVATE -w)
+# Lets the compiler add a sum up in a different order, which is what it takes to use the
+# vector units: the codec's resampler, one long sum per sample on a single core, was a tenth
+# of all the time. The sound stays within 7 of 32767.
+set_source_files_properties("${ZONOS3_SRC}/zac.cpp" PROPERTIES
+    COMPILE_OPTIONS "-fassociative-math;-fno-signed-zeros;-fno-trapping-math")
 
 # ── Number reader (zyphra-textnorm) ───────────────────────────────────────────
 # Zyphra's text normalizer turns digits, dates, money and symbols into words the way

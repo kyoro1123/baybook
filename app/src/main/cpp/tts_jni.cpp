@@ -17,6 +17,7 @@
 
 #include <jni.h>
 #include <android/log.h>
+#include <sched.h>
 
 #include <algorithm>
 #include <atomic>
@@ -86,6 +87,7 @@ struct Engine {
     // By the book's language; empty when the heads could not be read (then speech runs unguarded).
     std::optional<zonos3_laci::LaciHeads> heads_zh, heads_en;
     std::atomic<bool> cancelled{false};
+    int               threads = 1;
 
     const zonos3_laci::LaciHeads * heads(const std::string & language) const {
         const auto & h = language == "zh" ? heads_zh : heads_en;
@@ -111,6 +113,18 @@ void destroy(Engine * engine) {
 
 void set_threads(ggml_backend_t backend, int threads) {
     if (backend != nullptr && ggml_backend_is_cpu(backend)) ggml_backend_cpu_set_n_threads(backend, threads);
+}
+
+// Never more threads than the cores Android lets us use, which it can cut at any moment,
+// for one when the screen goes off. ggml's threads wait for each other at every step, so
+// one thread without a core holds up all the rest: six threads on four cores had not
+// finished 36 s of speech after 100 s, four threads took 31 s.
+void fit_threads(Engine & engine) {
+    cpu_set_t cores;
+    if (sched_getaffinity(0, sizeof(cores), &cores) != 0) return;
+    const int threads = std::min(engine.threads, CPU_COUNT(&cores));
+    set_threads(engine.model.backend, threads);
+    set_threads(engine.zac.backend, threads);
 }
 
 // The words the model should say: "2026年" -> "二零二六年", "$3.50" -> "three dollars
@@ -336,10 +350,7 @@ Java_app_baybook_data_speech_NativeTts_init(JNIEnv * env, jobject, jstring backb
     if (engine->textnorm == nullptr) LOGW("text normalizer unavailable");
     engine->heads_zh = parse_heads(laci_heads_zh_json, laci_heads_zh_json_len, "zh");
     engine->heads_en = parse_heads(laci_heads_en_json, laci_heads_en_json_len, "en");
-    // Both default to ggml's four threads. The codec is most of the work (measured on the
-    // phone: 3.3 s with four threads, 2.75 s with six, for 9.6 s of speech).
-    set_threads(engine->model.backend, threads);
-    set_threads(engine->zac.backend, threads);
+    engine->threads = threads;
     LOGI("zonos3 ready, %d threads", threads);
     return reinterpret_cast<jlong>(engine);
 }
@@ -396,6 +407,7 @@ Java_app_baybook_data_speech_NativeTts_synthesize(
     for (int r = 0; r < prefill; ++r) speech.add(silence.data() + static_cast<size_t>(r) * ncb);
 
     const auto started = std::chrono::steady_clock::now();
+    fit_threads(*engine);
     Take take(model, prompt, sampling);
     if (!take.start(engine->heads(utf8(env, language)), frames)) {
         LOGW("prefill failed");
@@ -416,6 +428,7 @@ Java_app_baybook_data_speech_NativeTts_synthesize(
     int retries = 0;
     for (;;) {
         if (engine->cancelled.load(std::memory_order_relaxed) || out.stopped) return STATUS_CANCELLED;
+        fit_threads(*engine);
         zonos3_slot & slot = take.slot;
         if (laci && take.readout_ready) {
             take.readout_ready = false;

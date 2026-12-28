@@ -107,7 +107,8 @@ adb exec-out screencap -p > shot.png      # 看手机当前屏幕
 - 合成与界面怎么分 CPU/GPU 交给系统调度，应用里不写让路、暂停合成之类的调度。
 - 送进模型的文字只做最少的清理（`cleanForTts`）：删网址、给没有结尾标点的段补句号、去掉中文字间的空格；标点原样保留，停顿交给模型自己判断。每段给模型同一档响度和清亮度（`tts_jni.cpp` 的 `condition_buckets`），不对生成的声音做增益处理。
 - 要在几种方案里挑一个的调参先在电脑上用 `tools/tts-ab` 对真书 A/B，结论记在 design.md「调参记录」；明显的修正（比如文字被删错了）直接改，装机听。
-- 原生层两个库，都只用 CPU：`libbaybook_tts.so`（Zyphra 官方运行时的核心，源文件在 CMakeLists 里逐个列出，升级子模块后链接报错就是上游挪了文件）与 `libbaybook_mt.so`（上游 llama.cpp）。两份 ggml 互不可见（全部符号隐藏）。
+- 原生层两个库，都只用 CPU：`libbaybook_tts.so`（Zyphra 官方运行时的核心，源文件在 CMakeLists 里逐个列出，升级子模块后链接报错就是上游挪了文件；`patches/` 里是我们自己给 ggml 打的补丁，打不上就看上游是否已经改好）与 `libbaybook_mt.so`（上游 llama.cpp）。两份 ggml 互不可见（全部符号隐藏）。
+- 说慢或说烫，先用 `simpleperf` 量时间花在哪个函数上再改（design.md「性能记录」）。线程数不能超过系统此刻给的核心数，否则几乎停住（`fit_threads`）。
 - 生成循环照官方服务端逐帧走，开着 LACI 对齐守卫（漏念、卡住、念过头时退回重念），取消是循环每帧看一眼标记。数字、符号读法用官方 zyphra-textnorm（版本锁在 `app/src/main/cpp/rust-toolchain.toml`）。语气控制 steer.gguf 运行时支持，暂未接入。
 - 音色是 `assets/voices/<id>.npy`（896 字节声纹）：加音色就是加一个文件、一个枚举、两份字符串，来源写进 `assets/licenses/voices-NOTICE.txt`。
 
