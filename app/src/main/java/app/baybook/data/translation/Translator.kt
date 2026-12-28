@@ -8,6 +8,7 @@ import android.content.Context
 import android.os.SystemClock
 import android.util.Log
 import app.baybook.data.device.DeviceProfile
+import app.baybook.data.device.Npu
 import app.baybook.data.model.ModelFile
 import app.baybook.data.model.ModelStore
 import app.baybook.data.sha1
@@ -36,7 +37,9 @@ internal object NativeMt {
         System.loadLibrary("baybook_mt")
     }
 
-    external fun load(path: String, threads: Int): Long
+    external fun load(path: String, threads: Int, npu: Boolean): Long
+
+    external fun onNpu(handle: Long): Boolean
 
     /** One chat turn; null on failure or cancellation. */
     external fun generate(handle: Long, message: String, maxTokens: Int, seed: Int): String?
@@ -62,6 +65,7 @@ class Translator @Inject constructor(
     @ApplicationContext context: Context,
     private val models: ModelStore,
     private val gate: InferenceGate,
+    private val npu: Npu,
 ) {
     private val cacheDir = File(context.filesDir, "translations")
     /** The model's own thread: it blocks for seconds at a time. */
@@ -69,6 +73,7 @@ class Translator @Inject constructor(
     private val scope = CoroutineScope(SupervisorJob() + engine)
     private val mutex = Mutex()
     private var handle = 0L
+    private var askedNpu = false
     private var unload: Job? = null
 
     suspend fun translate(text: String, to: Language): String {
@@ -104,25 +109,39 @@ class Translator @Inject constructor(
     }
 
     private fun open(): Long {
-        if (handle != 0L) return handle
+        val wanted = npu.wanted()
+        if (handle != 0L && wanted == askedNpu) return handle
+        close()
         if (!DeviceProfile.supportsLocalModels) throw AppException(ErrorCode.ENGINE_UNSUPPORTED)
         val path = models.path(ModelFile.TRANSLATOR) ?: throw AppException(ErrorCode.MODEL_MISSING)
         val started = SystemClock.elapsedRealtime()
-        val h = NativeMt.load(path.path, DeviceProfile.inferenceThreads)
+        val h = NativeMt.load(path.path, DeviceProfile.inferenceThreads, wanted)
         if (h == 0L) throw AppException(ErrorCode.TRANSLATION_FAILED, "load failed")
         Log.i(TAG, "loaded in ${SystemClock.elapsedRealtime() - started} ms")
+        askedNpu = wanted
+        npu.opened(wanted, NativeMt.onNpu(h))
         handle = h
         return h
+    }
+
+    private fun close() {
+        if (handle != 0L) NativeMt.free(handle)
+        handle = 0L
     }
 
     private fun scheduleUnload() {
         unload = scope.launch {
             delay(IDLE_UNLOAD_MS)
             mutex.withLock {
-                if (handle != 0L) NativeMt.free(handle)
-                handle = 0L
+                close()
             }
         }
+    }
+
+    fun cacheBytes(): Long = cacheDir.listFiles().orEmpty().sumOf { it.length() }
+
+    fun clearCache() {
+        cacheDir.deleteRecursively()
     }
 
     private fun cacheFile(message: String) = File(cacheDir, sha1("$MODEL_VERSION|$message") + ".txt")

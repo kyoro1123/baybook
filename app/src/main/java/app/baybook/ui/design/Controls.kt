@@ -9,6 +9,7 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -57,6 +58,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
@@ -425,6 +430,29 @@ fun TextAction(text: String, onClick: () -> Unit, enabled: Boolean = true) {
             color = if (enabled) Palette.Accent else Palette.TertiaryLabel,
             maxLines = 1,
         )
+    }
+}
+
+/**
+ * A switch with a lamp beside it, as on a piece of equipment: the switch is what was asked,
+ * the lamp whether it is so. Green works, red does not; the row says the same in words, and
+ * is itself what is pressed.
+ */
+@Composable
+fun LampSwitch(on: Boolean, working: Boolean) {
+    val lamp by animateColorAsState(if (working) Palette.Working else Palette.Destructive, tween(MOTION_MS), label = "lamp")
+    val track by animateColorAsState(if (on) Palette.Accent else Palette.SecondaryFill, tween(MOTION_MS), label = "track")
+    val knob by animateColorAsState(if (on) Palette.OnAccent else Palette.SecondaryLabel, tween(MOTION_MS), label = "knob")
+    val at by animateFloatAsState(if (on) 1f else 0f, tween(MOTION_MS), label = "at")
+    Canvas(Modifier.size(76.dp, 26.dp)) {
+        val middle = size.height / 2
+        val bulb = Offset(9.dp.toPx(), middle)
+        drawCircle(Brush.radialGradient(listOf(lamp.copy(alpha = 0.45f), Color.Transparent), bulb, 9.dp.toPx()), 9.dp.toPx(), bulb)
+        drawCircle(lamp, 4.dp.toPx(), bulb)
+        val width = 44.dp.toPx()
+        val left = size.width - width
+        drawRoundRect(track, Offset(left, 0f), Size(width, size.height), CornerRadius(middle))
+        drawCircle(knob, 9.dp.toPx(), Offset(left + middle + (width - size.height) * at, middle))
     }
 }
 

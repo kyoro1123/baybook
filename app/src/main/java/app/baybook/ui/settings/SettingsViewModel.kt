@@ -4,11 +4,14 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.baybook.BuildConfig
 import app.baybook.data.device.DeviceProfile
+import app.baybook.data.device.Npu
+import app.baybook.data.device.NpuState
 import app.baybook.data.model.ModelPack
 import app.baybook.data.model.ModelSource
 import app.baybook.data.model.ModelStore
 import app.baybook.data.repository.SettingsStore
 import app.baybook.data.speech.SpeechCache
+import app.baybook.data.translation.Translator
 import app.baybook.data.update.UpdateStore
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -31,7 +34,9 @@ import kotlinx.coroutines.withContext
 class SettingsViewModel @Inject constructor(
     private val models: ModelStore,
     private val cache: SpeechCache,
+    private val translator: Translator,
     private val settings: SettingsStore,
+    private val npu: Npu,
     val updates: UpdateStore,
 ) : ViewModel() {
 
@@ -39,6 +44,8 @@ class SettingsViewModel @Inject constructor(
     /** Null until read: the mark would start on the wrong choice and slide to the right one. */
     val appearance: StateFlow<Appearance?> = settings.nightMode.map(Appearance::of)
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    /** Null also where the phone has none to offer. */
+    val npuState: StateFlow<NpuState?> = npu.state.stateIn(viewModelScope, SharingStarted.Eagerly, null)
     val supported: Boolean = DeviceProfile.supportsLocalModels
     val version: String = BuildConfig.VERSION_NAME
 
@@ -61,16 +68,23 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch { settings.setNightMode(appearance.mode) }
     }
 
+    fun setNpu(on: Boolean) {
+        viewModelScope.launch { npu.set(on) }
+    }
+
     fun clearCache() {
         viewModelScope.launch {
-            withContext(Dispatchers.IO) { cache.clear() }
+            withContext(Dispatchers.IO) {
+                cache.clear()
+                translator.clearCache()
+            }
             measure()
         }
     }
 
     private fun measure() {
         viewModelScope.launch {
-            _cacheBytes.value = withContext(Dispatchers.IO) { cache.sizeBytes() }
+            _cacheBytes.value = withContext(Dispatchers.IO) { cache.sizeBytes() + translator.cacheBytes() }
         }
     }
 }

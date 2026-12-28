@@ -174,7 +174,7 @@ target_link_options(baybook_tts PRIVATE -Wl,--exclude-libs,ALL -Wl,--gc-sections
 
 # What runs on the NPU itself: one small library per chip generation, from the same source.
 if (HEXAGON_SDK_ROOT)
-    foreach(_arch v75 v79 v81)
+    foreach(_arch v73 v75 v79 v81)
         add_dependencies(baybook_tts htp-${_arch})
         add_custom_command(TARGET baybook_tts POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_if_different
             "${CMAKE_CURRENT_BINARY_DIR}/ggml/src/ggml-hexagon/libggml-htp-${_arch}.so" "${HTP_LIB_DIR}/${ANDROID_ABI}/libggml-htp-voice-${_arch}.so")
@@ -197,7 +197,7 @@ if (HEXAGON_SDK_ROOT)
     list(APPEND LLAMA_LIBS "${LLAMA_BUILD}/ggml/src/ggml-hexagon/libggml-hexagon.a")
     set(LLAMA_NPU_ARGS -DGGML_HEXAGON=ON "-DHEXAGON_SDK_ROOT=${HEXAGON_SDK_ROOT}"
         "-DHEXAGON_TOOLS_ROOT=${HEXAGON_TOOLS_ROOT}" -DPREBUILT_LIB_DIR=android_aarch64)
-    set(LLAMA_NPU_TARGETS htp-v75 htp-v79 htp-v81)
+    set(LLAMA_NPU_TARGETS htp-v73 htp-v75 htp-v79 htp-v81)
 endif()
 ExternalProject_Add(llama-ext
     SOURCE_DIR "${THIRD_PARTY}/llama.cpp"
@@ -237,7 +237,7 @@ target_link_libraries(baybook_mt PRIVATE ${LLAMA_LIBS} log m)
 target_link_options(baybook_mt PRIVATE -Wl,--exclude-libs,ALL -Wl,--gc-sections)
 if (HEXAGON_SDK_ROOT)
     target_link_libraries(baybook_mt PRIVATE ${CMAKE_DL_LIBS})
-    foreach(_arch v75 v79 v81)
+    foreach(_arch v73 v75 v79 v81)
         add_custom_command(TARGET baybook_mt POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_if_different
             "${LLAMA_BUILD}/ggml/src/ggml-hexagon/libggml-htp-${_arch}.so" "${HTP_LIB_DIR}/${ANDROID_ABI}/libggml-htp-${_arch}.so")
     endforeach()

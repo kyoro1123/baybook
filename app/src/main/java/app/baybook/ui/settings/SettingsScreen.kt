@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.baybook.R
+import app.baybook.data.device.NpuState
 import app.baybook.data.model.DownloadState
 import app.baybook.data.model.ModelPack
 import app.baybook.data.update.AppUpdate
@@ -36,6 +37,8 @@ import app.baybook.domain.model.megabytes
 import app.baybook.ui.design.CornerButtons
 import app.baybook.ui.design.GlassAlert
 import app.baybook.ui.design.GlassScaffold
+import app.baybook.ui.design.Haptic
+import app.baybook.ui.design.LampSwitch
 import app.baybook.ui.design.LargeTitle
 import app.baybook.ui.design.ListRow
 import app.baybook.ui.design.MOTION_MS
@@ -46,6 +49,7 @@ import app.baybook.ui.design.SegmentedControl
 import app.baybook.ui.design.TextAction
 import app.baybook.ui.design.Tick
 import app.baybook.ui.design.crossFade
+import app.baybook.ui.design.rememberHaptics
 import app.baybook.ui.theme.Palette
 
 @Composable
@@ -56,6 +60,7 @@ fun SettingsScreen(
     val packs by viewModel.packs.collectAsStateWithLifecycle()
     val cacheBytes by viewModel.cacheBytes.collectAsStateWithLifecycle()
     val appearance by viewModel.appearance.collectAsStateWithLifecycle()
+    val npu by viewModel.npuState.collectAsStateWithLifecycle()
     val update by viewModel.updates.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var choosing by remember { mutableStateOf<ModelPack?>(null) }
@@ -78,6 +83,8 @@ fun SettingsScreen(
         packs = packs,
         packBytes = ModelPack.entries.associateWith(viewModel::bytes),
         supported = viewModel.supported,
+        npu = npu,
+        onNpu = viewModel::setNpu,
         cacheBytes = cacheBytes,
         version = viewModel.version,
         update = update,
@@ -101,6 +108,9 @@ fun SettingsContent(
     packs: Map<ModelPack, DownloadState>,
     packBytes: Map<ModelPack, Long>,
     supported: Boolean,
+    /** Null on a phone without an NPU to use: then nothing is said of it. */
+    npu: NpuState?,
+    onNpu: (Boolean) -> Unit,
     cacheBytes: Long?,
     version: String,
     /** The newest release, when it is not the one installed. */
@@ -179,10 +189,34 @@ fun SettingsContent(
                 }
             }
 
+            // Right above the cache, which its footer sends the reader to.
+            if (npu != null) {
+                item {
+                    val haptic = rememberHaptics()
+                    Section(header = stringResource(R.string.performance), footer = stringResource(R.string.npu_footer)) {
+                        ListRow(
+                            title = stringResource(R.string.npu),
+                            subtitle = stringResource(
+                                when {
+                                    npu.failed -> R.string.npu_failed
+                                    npu.on -> R.string.npu_on
+                                    else -> R.string.npu_off
+                                }
+                            ),
+                            trailing = { LampSwitch(on = npu.on, working = npu.on && !npu.failed) },
+                            onClick = {
+                                haptic(if (npu.on) Haptic.ToggleOff else Haptic.ToggleOn)
+                                onNpu(!npu.on)
+                            },
+                        )
+                    }
+                }
+            }
+
             item {
                 Section(header = stringResource(R.string.storage)) {
                     ListRow(
-                        title = stringResource(R.string.speech_cache),
+                        title = stringResource(R.string.cache),
                         value = cacheBytes?.let { "${it.megabytes} MB" } ?: "…",
                         trailing = {
                             TextAction(

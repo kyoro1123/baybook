@@ -35,6 +35,10 @@ class SettingsStore @Inject constructor(
     /** The shelf in the order of its books' names; otherwise the last one read comes first. */
     val shelfByTitle: Flow<Boolean> = dataStore.data.map { it[K.SHELF_BY_TITLE] ?: false }.distinctUntilChanged()
 
+    /** Whether to use the phone's NPU; null until chosen, see [app.baybook.data.device.Npu]. */
+    val npu: Flow<Boolean?> = dataStore.data.map { it[K.NPU] }.distinctUntilChanged()
+
+    suspend fun setNpu(on: Boolean) = put(K.NPU, on)
     suspend fun setShelfByTitle(byTitle: Boolean) = put(K.SHELF_BY_TITLE, byTitle)
     suspend fun setNightMode(mode: Int) = put(K.NIGHT_MODE, mode)
     suspend fun setFontSize(size: Int) = put(K.FONT_SIZE, size)
@@ -53,6 +57,7 @@ class SettingsStore @Inject constructor(
         val SPEECH_RATE_PERMILLE = intPreferencesKey("speech_rate_permille")
         val NIGHT_MODE = intPreferencesKey("night_mode")
         val FONT_SIZE = intPreferencesKey("font_size")
+        val NPU = booleanPreferencesKey("npu")
         val SHELF_BY_TITLE = booleanPreferencesKey("shelf_by_title")
     }
 }

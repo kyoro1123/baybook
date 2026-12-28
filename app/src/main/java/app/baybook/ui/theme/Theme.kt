@@ -44,6 +44,8 @@ class Colours(
     /** Text and glyphs on a filled accent. */
     val OnAccent: Color,
     val Destructive: Color,
+    /** The lamp of something that is on and working; [Destructive] is the one of what is not. */
+    val Working: Color,
     /** Over the page while a sheet or an alert is up. */
     val Scrim: Color,
     /** The marks a reader puts on books: one colour each, the rainbow several. */
@@ -70,6 +72,7 @@ val DarkColours = Color(0xFFDDD8CF).let { label ->
         Accent = amber,
         OnAccent = Color(0xFF1A1206),
         Destructive = Color(0xFFF0857B),
+        Working = Color(0xFF5CC98A),
         Scrim = Color.Black.copy(alpha = 0.45f),
         Stars = stars(0xFFF0655C, 0xFFEFC03F, 0xFF5CC98A, 0xFF5AA9F2, 0xFFA98BF5, 0xFFF48FC0),
     )
@@ -89,6 +92,7 @@ val LightColours = Color(0xFF2C2925).let { label ->
         Accent = amber,
         OnAccent = Color(0xFFFFF9EF),
         Destructive = Color(0xFFB0382E),
+        Working = Color(0xFF23824C),
         Scrim = Color.Black.copy(alpha = 0.28f),
         Stars = stars(0xFFC93A32, 0xFFA87900, 0xFF23824C, 0xFF2468B8, 0xFF7048C8, 0xFFC23E84),
     )

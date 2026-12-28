@@ -131,10 +131,10 @@ void fit_threads(Engine & engine) {
     set_threads(engine.zac.backend, threads);
 }
 
-// The codec's big matrix products suit the NPU of a Snapdragon 8 Gen 3 or later: a third of
+// The codec's big matrix products suit a Snapdragon's NPU: a third of
 // the CPU's time, and a cooler phone. The backbone's many tiny steps stay on the CPU.
-bool load_codec(Engine & engine, const std::string & path) {
-    if (!has_supported_npu()) return zac_load(engine.zac, path.c_str(), /*use_gpu=*/false);
+bool load_codec(Engine & engine, const std::string & path, bool npu) {
+    if (!npu || npu_generation() == 0) return zac_load(engine.zac, path.c_str(), /*use_gpu=*/false);
     // The NPU's half of ggml, one small library per chip generation, is unpacked next to this one.
     Dl_info self;
     if (dladdr(reinterpret_cast<const void *>(&load_codec), &self) != 0) {
@@ -354,7 +354,7 @@ struct Take {
 }  // namespace
 
 extern "C" JNIEXPORT jlong JNICALL
-Java_app_baybook_data_speech_NativeTts_init(JNIEnv * env, jobject, jstring backbone, jstring codec, jint threads) {
+Java_app_baybook_data_speech_NativeTts_init(JNIEnv * env, jobject, jstring backbone, jstring codec, jint threads, jboolean npu) {
     auto * engine = new Engine();
     const std::string backbone_path = utf8(env, backbone);
     const std::string codec_path = utf8(env, codec);
@@ -363,7 +363,7 @@ Java_app_baybook_data_speech_NativeTts_init(JNIEnv * env, jobject, jstring backb
         destroy(engine);
         return 0;
     }
-    engine->zac_loaded = load_codec(*engine, codec_path);
+    engine->zac_loaded = load_codec(*engine, codec_path, npu);
     if (!engine->zac_loaded) {
         LOGW("codec load failed: %s", codec_path.c_str());
         destroy(engine);
@@ -533,6 +533,16 @@ Java_app_baybook_data_speech_NativeTts_synthesize(
     }
     if (env->ExceptionCheck()) return STATUS_FAILED;
     return out.stopped ? STATUS_CANCELLED : STATUS_OK;
+}
+
+extern "C" JNIEXPORT jint JNICALL
+Java_app_baybook_data_speech_NativeTts_npuGeneration(JNIEnv *, jobject) {
+    return npu_generation();
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_app_baybook_data_speech_NativeTts_onNpu(JNIEnv *, jobject, jlong handle) {
+    return !ggml_backend_is_cpu(reinterpret_cast<Engine *>(handle)->zac.backend);
 }
 
 extern "C" JNIEXPORT void JNICALL

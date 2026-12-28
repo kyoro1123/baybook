@@ -36,7 +36,13 @@ internal object NativeTts {
     }
 
     /** Zero on failure. */
-    external fun init(backbone: String, codec: String, threads: Int): Long
+    external fun init(backbone: String, codec: String, threads: Int, npu: Boolean): Long
+
+    /** 0 on a phone without an NPU we have a program for (npu.h). */
+    external fun npuGeneration(): Int
+
+    /** Whether it runs there, asked for or not. */
+    external fun onNpu(handle: Long): Boolean
 
     /**
      * Blocks until the passage is spoken, cancelled or failed. [voice] is a speaker

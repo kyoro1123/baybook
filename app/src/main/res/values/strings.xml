@@ -146,10 +146,16 @@
     <string name="source_measuring">测速中…</string>
     <string name="source_unreachable">连不上</string>
     <string name="source_speed" translatable="false">%1$.1f MB/s</string>
+    <string name="performance">性能</string>
+    <string name="npu">NPU 加速</string>
+    <string name="npu_on">已开启</string>
+    <string name="npu_off">已关闭</string>
+    <string name="npu_failed">没能启用，正在用 CPU</string>
+    <string name="npu_footer">更省电。有乱码、杂音或闪退，请关闭并清除缓存。</string>
     <string name="storage">存储</string>
-    <string name="speech_cache">朗读缓存</string>
-    <string name="clear_cache_title">清除朗读缓存？</string>
-    <string name="clear_cache_message">再听时会重新生成，阅读进度不变。</string>
+    <string name="cache">缓存</string>
+    <string name="clear_cache_title">清除缓存？</string>
+    <string name="clear_cache_message">朗读和译文会重新生成，阅读进度不变。</string>
 
     <!-- The app itself -->
     <string name="update_title">新版本 %1$s</string>

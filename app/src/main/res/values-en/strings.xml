@@ -141,10 +141,16 @@
     <string name="source_hf_mirror">HF Mirror</string>
     <string name="source_measuring">Measuring…</string>
     <string name="source_unreachable">Unreachable</string>
+    <string name="performance">Performance</string>
+    <string name="npu">NPU acceleration</string>
+    <string name="npu_on">On</string>
+    <string name="npu_off">Off</string>
+    <string name="npu_failed">Could not start, using the CPU</string>
+    <string name="npu_footer">Saves battery. Garbled text, noise or crashes? Turn it off and clear the cache.</string>
     <string name="storage">Storage</string>
-    <string name="speech_cache">Speech cache</string>
-    <string name="clear_cache_title">Clear the speech cache?</string>
-    <string name="clear_cache_message">Audio is made again when you listen. Reading progress stays.</string>
+    <string name="cache">Cache</string>
+    <string name="clear_cache_title">Clear the cache?</string>
+    <string name="clear_cache_message">Speech and translations will be made again. Your place is kept.</string>
 
     <!-- The app itself -->
     <string name="update_title">Version %1$s</string>

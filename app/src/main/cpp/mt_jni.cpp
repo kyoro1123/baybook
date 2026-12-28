@@ -25,6 +25,7 @@ struct Translator {
     llama_model *     model = nullptr;
     llama_context *   ctx   = nullptr;
     std::atomic<bool> cancelled{false};
+    bool              npu = false;
 };
 
 bool on_abort(void * user) {
@@ -103,21 +104,21 @@ bool open(Translator & t, const std::string & path, int threads, bool npu) {
 }  // namespace
 
 extern "C" JNIEXPORT jlong JNICALL
-Java_app_baybook_data_translation_NativeMt_load(JNIEnv * env, jobject, jstring path, jint threads) {
+Java_app_baybook_data_translation_NativeMt_load(JNIEnv * env, jobject, jstring path, jint threads, jboolean npu) {
     llama_log_set(on_log, nullptr);
     llama_backend_init();
 
     const std::string model_path = utf8(env, path);
     auto * t = new Translator();
-    // On the NPU of a Snapdragon 8 Gen 3 or later a passage is read at once and written a
+    // On a Snapdragon's NPU a passage is read at once and written a
     // little faster, and the CPU rests; anywhere it will not open, on the CPU.
-    const bool npu = has_supported_npu() && open(*t, model_path, threads, /*npu=*/true);
-    if (!npu && !open(*t, model_path, threads, /*npu=*/false)) {
+    t->npu = npu && npu_generation() != 0 && open(*t, model_path, threads, /*npu=*/true);
+    if (!t->npu && !open(*t, model_path, threads, /*npu=*/false)) {
         LOGW("cannot load %s", model_path.c_str());
         delete t;
         return 0;
     }
-    LOGI("loaded on %s, %d threads", npu ? "NPU" : "CPU", threads);
+    LOGI("loaded on %s, %d threads", t->npu ? "NPU" : "CPU", threads);
     return reinterpret_cast<jlong>(t);
 }
 
@@ -187,6 +188,11 @@ Java_app_baybook_data_translation_NativeMt_generate(
     llama_sampler_free(sampler);
     if (!ok || t->cancelled.load()) return nullptr;
     return to_jstring(env, out);
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_app_baybook_data_translation_NativeMt_onNpu(JNIEnv *, jobject, jlong handle) {
+    return reinterpret_cast<Translator *>(handle)->npu;
 }
 
 extern "C" JNIEXPORT void JNICALL

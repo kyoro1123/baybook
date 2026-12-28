@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.SystemClock
 import android.util.Log
 import app.baybook.data.device.DeviceProfile
+import app.baybook.data.device.Npu
 import app.baybook.data.model.ModelFile
 import app.baybook.data.model.ModelStore
 import app.baybook.domain.error.AppException
@@ -16,7 +17,8 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * The loaded ZONOS3-Mini model: open it, speak with it, close it. CPU only.
+ * The loaded ZONOS3-Mini model: open it, speak with it, close it. The part that thinks
+ * runs on the CPU, the part that turns it into sound on the [Npu] where there is one.
  *
  * Not thread-safe by design — [SpeechSynthesizer] calls it from its one worker thread.
  * Only [cancel] may come from elsewhere.
@@ -25,8 +27,10 @@ import javax.inject.Singleton
 class SpeechEngine @Inject constructor(
     @param:ApplicationContext private val context: Context,
     private val models: ModelStore,
+    private val npu: Npu,
 ) {
     @Volatile private var handle = 0L
+    private var askedNpu = false
 
     /** True when finished, false when cancelled. Throws when the reader has to be told something. */
     fun synthesize(text: String, speaker: Speaker, language: Language, seed: Long, lead: Lead, sink: PcmSink): Boolean {
@@ -54,16 +58,20 @@ class SpeechEngine @Inject constructor(
     }
 
     private fun open(): Long {
-        handle.takeIf { it != 0L }?.let { return it }
+        val wanted = npu.wanted()
+        if (handle != 0L && wanted == askedNpu) return handle
+        release()
         if (!DeviceProfile.supportsLocalModels) throw AppException(ErrorCode.ENGINE_UNSUPPORTED)
         val backbone = models.path(ModelFile.BACKBONE) ?: throw AppException(ErrorCode.MODEL_MISSING)
         val codec = models.path(ModelFile.CODEC) ?: throw AppException(ErrorCode.MODEL_MISSING)
         val threads = DeviceProfile.inferenceThreads
         val started = SystemClock.elapsedRealtime()
-        val h = NativeTts.init(backbone.path, codec.path, threads)
+        val h = NativeTts.init(backbone.path, codec.path, threads, wanted)
         if (h == 0L) throw AppException(ErrorCode.TTS_FAILED, "init failed")
         // Warning level: some phones (MIUI) drop an app's info logs.
         Log.w(TAG, "opened in ${SystemClock.elapsedRealtime() - started} ms, $threads threads")
+        askedNpu = wanted
+        npu.opened(wanted, NativeTts.onNpu(h))
         handle = h
         return h
     }

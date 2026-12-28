@@ -23,6 +23,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import app.baybook.R
+import app.baybook.data.device.NpuState
 import app.baybook.data.model.DownloadState
 import app.baybook.data.model.ModelPack
 import app.baybook.data.model.ModelSource
@@ -382,8 +383,14 @@ class ScreenshotTest {
     @Config(qualifiers = "+en")
     fun reader_en() = shoot("reader_en") { Reader(ReaderFixture) }
 
+    @Test
+    fun settings_npu_off() = shoot("settings_npu_off") { Settings(Language.ZH, npu = NpuState(on = false)) }
+
+    @Test
+    fun settings_npu_failed() = shoot("settings_npu_failed") { Settings(Language.ZH, npu = NpuState(on = true, failed = true)) }
+
     @Composable
-    private fun Settings(language: Language, update: DownloadState? = null) {
+    private fun Settings(language: Language, update: DownloadState? = null, npu: NpuState? = NpuState(on = true)) {
         SettingsContent(
             appLanguage = language,
             onAppLanguage = {},
@@ -392,6 +399,8 @@ class ScreenshotTest {
             packs = mapOf(ModelPack.SPEECH to DownloadState.Missing, ModelPack.TRANSLATION to DownloadState.Downloading(0.42f)),
             packBytes = mapOf(ModelPack.SPEECH to 1_115_476_064L, ModelPack.TRANSLATION to 1_348_432_160L),
             supported = true,
+            npu = npu,
+            onNpu = {},
             cacheBytes = 312L * 1024 * 1024,
             version = "1.0 (abc1234)",
             update = update?.let { AppUpdate(Release(3, 3), onShelf = true, download = it) },
