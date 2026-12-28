@@ -2,7 +2,7 @@ name: Android
 
 # Every push is built, tested and linted; the APKs and the screenshot renders are kept
 # as artifacts. A tag like v2.1.0 additionally publishes a signed release, which
-# the app offers to its readers.
+# the app offers to its readers; one like v2.1.0-beta.1 a pre-release, which it does not.
 on:
   push:
     branches: ["**"]
@@ -55,6 +55,16 @@ jobs:
           echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/baybook.jks"
           echo "BAYBOOK_KEYSTORE=$RUNNER_TEMP/baybook.jks" >> "$GITHUB_ENV"
 
+      - name: Qualcomm's Hexagon SDK
+        # Compiles what runs on a Snapdragon's NPU. The package llama.cpp's own builds use;
+        # the same version as in app/build.gradle.kts.
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/hexagon.tar.xz" https://github.com/snapdragon-toolchain/hexagon-sdk/releases/download/v6.4.0.2/hexagon-sdk-v6.4.0.2-amd64-lnx.tar.xz
+          echo "b4a57a774795cf12da19a777a5d306e970905bf9758a4c4765e5e4593428ae0b  $RUNNER_TEMP/hexagon.tar.xz" | sha256sum -c
+          tar -xJf "$RUNNER_TEMP/hexagon.tar.xz" -C "$RUNNER_TEMP"
+          rm "$RUNNER_TEMP/hexagon.tar.xz"
+          echo "HEXAGON_SDK_ROOT=$RUNNER_TEMP/6.4.0.2" >> "$GITHUB_ENV"
+
       - name: Test, lint, build
         run: ./gradlew testDebugUnitTest lintDebug assembleDebug --stacktrace
 
@@ -91,4 +101,4 @@ jobs:
         run: |
           ./gradlew assembleRelease --stacktrace
           gh release create "$GITHUB_REF_NAME" app/build/outputs/apk/release/*.apk \
-            --title "$GITHUB_REF_NAME" --generate-notes
+            --title "$GITHUB_REF_NAME" --generate-notes ${{ contains(github.ref_name, '-') && '--prerelease' || '' }}
