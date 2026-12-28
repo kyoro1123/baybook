@@ -33,11 +33,16 @@ object BookCleaner {
         chapters = chapters.map { it.copy(blocks = tidyBreaks(dedupeOpening(it.blocks))) }
         chapters = mergeAndDropEmpty(chapters)
         val named = chapters.map { it.copy(title = withoutAside(it.title).ifBlank { it.title }) }
-        // Every volume has its "1" and its "Chapter I": those say which volume, too.
-        val again = named.groupingBy { it.title }.eachCount().filterValues { it > 1 }
+        // Every volume has its "1" and its "Chapter I": those say which volume, too. Where the
+        // contents do not tell, a heading that comes once, right above one that comes often, is a volume's.
+        fun headings(c: SourceChapter) = c.blocks.takeWhile { it is Block.Heading }.map { it.text }
+        val again = named.flatMap { (headings(it) + it.title).toSet() }.groupingBy { it }.eachCount().filterValues { it > 1 }
+        var volume = ""
         return CleanBook(
             named.map { c ->
-                val title = if (c.title in again && c.part.isNotBlank()) "${c.part} · ${c.title}" else c.title
+                headings(c).zipWithNext().firstOrNull { (above, own) -> above !in again && own in again }?.let { volume = it.first }
+                val part = c.part.ifBlank { volume }
+                val title = if (c.title in again && part.isNotBlank()) "$part · ${c.title}" else c.title
                 CleanChapter(c.id, title, c.blocks.map { it.text })
             },
         )

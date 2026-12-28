@@ -11,13 +11,13 @@ import java.io.File
  * Not a check but a report: every book in the repository's `books/` folder (real books,
  * never committed) imported and cleaned, written to `app/build/reports/books/` for a
  * person to read — what was kept, and everything taken out or changed.
- * Skipped where the folder is absent, as on CI.
+ * BAYBOOK_BOOKS names another folder. Skipped where the folder is absent, as on CI.
  */
 class BookReportTest {
 
     @Test
     fun `report on the books folder`() {
-        val dir = File("../books")
+        val dir = File(System.getenv("BAYBOOK_BOOKS") ?: "../books")
         val files = dir.listFiles()?.filter { it.isFile }?.sortedBy { it.name }.orEmpty()
         assumeTrue("no books folder", files.isNotEmpty())
         val out = File("build/reports/books").apply { deleteRecursively(); mkdirs() }

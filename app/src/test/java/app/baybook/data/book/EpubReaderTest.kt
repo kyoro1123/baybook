@@ -249,6 +249,16 @@ class EpubReaderTest {
     }
 
     @Test
+    fun `a picture standing in the spine is not text`() {
+        val opf = opf(2).replace(Regex("""(<item [^>]*href="c1.xhtml"[^>]*?)media-type="[^"]*\""""), "$1media-type=\"image/png\"")
+        assertTrue("image/png" in opf)
+        val book = EpubReader.read(
+            zip("META-INF/container.xml" to CONTAINER, "OEBPS/content.opf" to opf, "OEBPS/c0.xhtml" to chapter("<p>雪停了。</p>"), "OEBPS/c1.xhtml" to "PNG noise")
+        )
+        assertEquals(1, book.chapters.size)
+    }
+
+    @Test
     fun `a chapter knows the volume the contents file it under`() {
         val nav = """<nav epub:type="toc"><ol><li><a href="c0.xhtml">第一卷</a><ol><li><a href="c1.xhtml">1</a></li></ol></li></ol></nav>"""
         val opf = opf(2).replace("</manifest>", """<item id="nav" href="nav.xhtml" properties="nav"/></manifest>""")

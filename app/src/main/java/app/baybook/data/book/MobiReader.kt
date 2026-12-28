@@ -3,6 +3,7 @@ package app.baybook.data.book
 import app.baybook.domain.book.Cover
 import app.baybook.domain.book.SourceBook
 import app.baybook.domain.book.SourceChapter
+import app.baybook.domain.book.TxtStructure
 import app.baybook.domain.error.AppException
 import app.baybook.domain.error.ErrorCode
 import app.baybook.domain.text.TextNormalizer
@@ -81,7 +82,7 @@ object MobiReader {
             title = title,
             author = header.exth[EXTH_CREATOR]?.let { Jsoup.parse(String(it, header.charset)).text() }?.ifBlank { null },
             cover = cover(pdb, header),
-            chapters = chapters,
+            chapters = if (contents.size < 2) TxtStructure.recut(chapters) else chapters,
         )
     }
 
@@ -210,9 +211,10 @@ object MobiReader {
         private val offsets = IntArray(count) { u32(bytes, 78 + it * 8).toInt() }
 
         fun record(i: Int): ByteArray {
-            val from = offsets[i]
+            // A damaged file points anywhere: before the start, a record would be gigabytes long.
+            val from = offsets[i].coerceIn(0, bytes.size)
             val to = if (i + 1 < count) offsets[i + 1] else bytes.size
-            return bytes.copyOfRange(from, maxOf(from, minOf(to, bytes.size)))
+            return bytes.copyOfRange(from, to.coerceIn(from, bytes.size))
         }
     }
 

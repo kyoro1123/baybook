@@ -44,7 +44,7 @@ class TxtStructureTest {
 
     @Test
     fun `chapter headings in both languages`() {
-        listOf("正文 第九章 归来", "☆、第一章 初见", "【第一章】", "第 12 章 归来", "後記", "第一章 绯红", "第十二章　归来", "第3回", "序章", "楔子", "番外 一", "第三话 雨", "第十節", "卷一 青山", "CHAPTER I.", "Chapter Twenty-One", "Chapter 3 The Return", "PART TWO: HOME", "Chapter 12", "Part Two", "Epilogue")
+        listOf("正文 第九章 归来", "☆、第一章 初见", "【第一章】", "第 12 章 归来", "後記", "第一章 绯红", "第十二章　归来", "第3回", "序章", "楔子", "番外 一", "第三话 雨", "第十節", "卷一 青山", "CHAPTER I.", "Chapter Twenty-One", "Chapter 3 The Return", "PART TWO: HOME", "Chapter 12", "Part Two", "BOOK SECOND—THE FALL", "Epilogue")
             .forEach { assertTrue(it, TxtStructure.isHeading(it)) }
     }
 
@@ -96,6 +96,22 @@ class TxtStructureTest {
         val book = TxtStructure.of("目录\n第一章 甲\n第二章 乙\n第三章 丙\n第一章 甲\n正文一。\n第二章 乙\n正文二。\n第三章 丙\n正文三。", "t")
         assertTrue(book.chapters.first().skip)
         assertEquals(listOf("第一章 甲", "第二章 乙", "第三章 丙"), book.chapters.filter { !it.skip && it.title.isNotEmpty() }.map { it.title })
+    }
+
+    @Test
+    fun `a table of contents is dropped to its last line, though a preface follows it`() {
+        val book = TxtStructure.of("Chapter 1\nChapter 2\nEpilogue\nA preface.\nChapter 1\nOne.\nChapter 2\nTwo.\nEpilogue\nEnd.", "t")
+        assertEquals(listOf("", "Chapter 1", "Chapter 2", "Epilogue"), book.chapters.filter { !it.skip }.map { it.title })
+    }
+
+    @Test
+    fun `an e-book cut anywhere is cut again at its headings`() {
+        fun file(id: String, vararg lines: String) = SourceChapter(id, "西遊記", lines.map { Block.Para(it) })
+        val out = TxtStructure.recut(listOf(file("a", "第一回 靈根", "甲。", "第二回 悟徹", "乙。"), file("b", "丙。", "第三回 四海", "丁。")))
+        assertEquals(listOf("第一回 靈根", "第二回 悟徹", "第三回 四海"), out.filter { it.blocks.isNotEmpty() }.map { it.title })
+        assertEquals(listOf("第二回 悟徹", "乙。", "丙。"), out.first { it.title == "第二回 悟徹" }.blocks.map { it.text })
+        val fine = listOf(file("a", "序章", "甲。"), file("b", "乙。"), file("c", "丙。"))
+        assertEquals(fine, TxtStructure.recut(fine))
     }
 
     @Test

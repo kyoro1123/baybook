@@ -4,6 +4,7 @@ import app.baybook.domain.book.Block
 import app.baybook.domain.book.Cover
 import app.baybook.domain.book.SourceBook
 import app.baybook.domain.book.SourceChapter
+import app.baybook.domain.book.TxtStructure
 import app.baybook.domain.error.AppException
 import app.baybook.domain.error.ErrorCode
 import org.jsoup.Jsoup
@@ -56,9 +57,11 @@ object EpubReader {
         val manifest = opf.select("manifest > item").associate { it.attr("id") to it.attr("href") }
         val navHref = opf.selectFirst("manifest > item[properties~=nav]")?.attr("href")
             ?.let { EpubPaths.resolve(opfDir, it) }
+        // A picture may stand in the spine as a page of its own; read as text it is noise.
+        val pictures = opf.select("manifest > item[media-type^=image/]").map { it.attr("id") }.toSet()
         val spine = opf.select("spine > itemref")
             .filter { it.attr("linear") != "no" }
-            .mapNotNull { it.attr("idref").takeIf(String::isNotEmpty) }
+            .mapNotNull { it.attr("idref").takeIf { id -> id.isNotEmpty() && id !in pictures } }
 
         val contents = navEntries(zip, navHref).ifEmpty { ncxEntries(zip, opf, opfDir) }.groupBy { it.path }
         val unspoken = landmarks(zip, navHref) + guide(opf, opfDir)
@@ -94,7 +97,7 @@ object EpubReader {
             title = bookTitle,
             author = opf.selectFirst("metadata creator")?.text()?.ifBlank { null },
             cover = cover(zip, opf, opfDir),
-            chapters = chapters(pages),
+            chapters = chapters(pages).let { if (contents.values.sumOf { list -> list.size } < 2) TxtStructure.recut(it) else it },
         )
     }
 

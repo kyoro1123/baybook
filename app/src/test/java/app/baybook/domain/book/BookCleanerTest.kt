@@ -28,6 +28,19 @@ class BookCleanerTest {
     }
 
     @Test
+    fun `a heading right above the first of the repeated chapters is their volume`() {
+        fun of(vararg heads: String) = SourceChapter(heads.joinToString(), heads.last(), heads.map { Block.Heading(it) } + Para("雪停了。"))
+        val out = clean(
+            of("罪与罚", "PART I", "CHAPTER I"), of("CHAPTER II"),
+            SourceChapter("p", "PART II", listOf(Block.Heading("PART II"))), of("CHAPTER I"), of("CHAPTER II"),
+        )
+        assertEquals(
+            listOf("PART I · CHAPTER I", "PART I · CHAPTER II", "PART II · CHAPTER I", "PART II · CHAPTER II"),
+            out.chapters.map { it.title },
+        )
+    }
+
+    @Test
     fun `chapters of the same name say which volume they are in`() {
         fun part(volume: String, title: String) = SourceChapter("$volume$title", title, listOf(Para("雪停了。")), part = volume)
         val out = clean(part("第一卷", "1"), part("第一卷", "跋"), part("第二卷", "1"))

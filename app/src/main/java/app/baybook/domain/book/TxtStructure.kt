@@ -29,6 +29,28 @@ object TxtStructure {
         )
     }
 
+    /**
+     * An e-book without a table of contents, cut wherever its files happened to end: when
+     * its lines name more chapters than it has, it is cut at those, as plain text would be.
+     */
+    fun recut(chapters: List<SourceChapter>): List<SourceChapter> {
+        fun isHead(block: Block) = block !is Block.Break && isHeading(block.text)
+        if (chapters.sumOf { it.blocks.count(::isHead) } <= chapters.size) return chapters
+        val out = mutableListOf<SourceChapter>()
+        for (chapter in chapters) {
+            val heads = chapter.blocks.indices.filter { isHead(chapter.blocks[it]) }
+            if (chapter.skip || out.isEmpty()) out += chapter.copy(blocks = chapter.blocks.take(heads.firstOrNull() ?: chapter.blocks.size))
+            // What comes before a file's first heading ends the chapter of the file before.
+            else out[out.lastIndex] = out.last().let { it.copy(blocks = it.blocks + chapter.blocks.take(heads.firstOrNull() ?: chapter.blocks.size)) }
+            if (chapter.skip) continue
+            (heads + chapter.blocks.size).zipWithNext { from, to ->
+                val title = chapter.blocks[from].text
+                out += SourceChapter("${chapter.id}#$from", title, listOf(Block.Heading(title)) + chapter.blocks.subList(from + 1, to))
+            }
+        }
+        return out
+    }
+
     // ── Paragraphs ────────────────────────────────────────────────────────────
 
     internal fun paragraphs(text: String): List<String> {
@@ -100,7 +122,7 @@ object TxtStructure {
         val repeated = heads.zipWithNext().filter { (a, b) -> b == a + 1 && number(paragraphs[a]) == number(paragraphs[b]) }
             .map { it.first }.toSet()
         heads.removeAll(repeated)
-        val contents = contentsRuns(heads)
+        val contents = contentsRuns(heads, paragraphs)
         heads.removeAll(contents)
         if (heads.size < MIN_HEADINGS) return parts(paragraphs, contents)
 
@@ -139,13 +161,18 @@ object TxtStructure {
 
     /**
      * Headings standing three or more in a row, with nothing between them: the file's own
-     * table of contents. The last of the run is the first real chapter, whose text follows it.
+     * table of contents. The last of the run is the first real chapter, whose text follows it,
+     * unless it comes again later: then it only ends the list, with a preface after it.
      */
-    private fun contentsRuns(heads: List<Int>): Set<Int> {
+    private fun contentsRuns(heads: List<Int>, paragraphs: List<String>): Set<Int> {
         val out = mutableSetOf<Int>()
         var run = mutableListOf<Int>()
         fun close() {
-            if (run.size >= CONTENTS_RUN) out += run.dropLast(1)
+            if (run.size >= CONTENTS_RUN) {
+                val last = paragraphs[run.last()]
+                val listed = run.dropLast(1).none { paragraphs[it] == last } && heads.any { it > run.last() && paragraphs[it] == last }
+                out += if (listed) run else run.dropLast(1)
+            }
             run = mutableListOf()
         }
         for (h in heads) {
@@ -203,7 +230,8 @@ object TxtStructure {
     private val EN_HEADING = Regex(
         "^(?:(?i:chapter|part|book|volume)\\s+(?:[0-9]+|[IVXLCDM]+|(?i:one|two|three|four|five|six|seven|eight|nine|ten|" +
             "eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|" +
-            "sixty|seventy|eighty|ninety|the (?:first|last)))|(?i:prologue|epilogue|preface|introduction|afterword))" +
+            "sixty|seventy|eighty|ninety|(?:the )?(?:first|last)|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|" +
+            "eleventh|twelfth|thirteenth|fourteenth|fifteenth))|(?i:prologue|epilogue|preface|introduction|afterword))" +
             "(?=\\s*$|\\s*[.:\\-–—]|\\s+[\"“‘']?\\p{Lu})"
     )
     private val LINE_END = Regex("\\R")
@@ -219,6 +247,6 @@ object TxtStructure {
     private const val MIN_HEADINGS = 2
     private const val CONTENTS_RUN = 3
     private const val CN_HEADING_MAX = 40
-    private const val EN_HEADING_MAX = 60
+    private const val EN_HEADING_MAX = 100
     const val PART_CHARS = 10_000
 }
