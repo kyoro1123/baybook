@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "llama.h"
+#include "npu.h"
 #include "utf8.h"
 
 #define TAG "BaybookMt"
@@ -110,7 +111,7 @@ Java_app_baybook_data_translation_NativeMt_load(JNIEnv * env, jobject, jstring p
     auto * t = new Translator();
     // On the NPU of a Snapdragon 8 Gen 2 or later a passage is read at once and written a
     // little faster, and the CPU rests; anywhere it will not open, on the CPU.
-    const bool npu = open(*t, model_path, threads, /*npu=*/true);
+    const bool npu = has_supported_npu() && open(*t, model_path, threads, /*npu=*/true);
     if (!npu && !open(*t, model_path, threads, /*npu=*/false)) {
         LOGW("cannot load %s", model_path.c_str());
         delete t;

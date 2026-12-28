@@ -37,6 +37,7 @@
 #include "laci-heads-en.h"
 #include "laci-heads-zh.h"
 #include "npy.h"
+#include "npu.h"
 #include "utf8.h"
 #include "zac.h"
 #include "zonos3-laci.h"
@@ -133,6 +134,7 @@ void fit_threads(Engine & engine) {
 // The codec's big matrix products suit the NPU of a Snapdragon 8 Gen 2 or later: a third of
 // the CPU's time, and a cooler phone. The backbone's many tiny steps stay on the CPU.
 bool load_codec(Engine & engine, const std::string & path) {
+    if (!has_supported_npu()) return zac_load(engine.zac, path.c_str(), /*use_gpu=*/false);
     // The NPU's half of ggml, one small library per chip generation, is unpacked next to this one.
     Dl_info self;
     if (dladdr(reinterpret_cast<const void *>(&load_codec), &self) != 0) {
