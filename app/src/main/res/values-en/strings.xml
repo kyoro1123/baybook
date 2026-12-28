@@ -141,7 +141,6 @@
     <string name="source_hf_mirror">HF Mirror</string>
     <string name="source_measuring">Measuring…</string>
     <string name="source_unreachable">Unreachable</string>
-    <string name="performance">Performance</string>
     <string name="npu">NPU acceleration</string>
     <string name="npu_on">On</string>
     <string name="npu_off">Off</string>

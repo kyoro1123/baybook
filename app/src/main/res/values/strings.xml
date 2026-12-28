@@ -146,10 +146,9 @@
     <string name="source_measuring">测速中…</string>
     <string name="source_unreachable">连不上</string>
     <string name="source_speed" translatable="false">%1$.1f MB/s</string>
-    <string name="performance">性能</string>
     <string name="npu">NPU 加速</string>
-    <string name="npu_on">已开启</string>
-    <string name="npu_off">已关闭</string>
+    <string name="npu_on">开启</string>
+    <string name="npu_off">关闭</string>
     <string name="npu_failed">没能启用，正在用 CPU</string>
     <string name="npu_hint">实验性功能。如有异常，请关闭并清除缓存。</string>
     <string name="storage">存储</string>

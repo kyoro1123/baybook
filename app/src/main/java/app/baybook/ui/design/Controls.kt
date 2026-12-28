@@ -62,7 +62,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -432,18 +431,16 @@ fun TextAction(text: String, onClick: () -> Unit, enabled: Boolean = true) {
 }
 
 /**
- * The little bead of light on an appliance: green while the thing works, red while it does
- * not. The row it ends is what is pressed.
+ * The little light on an appliance: green while the thing works, red while it does not. It
+ * only shows; the words and the control beside it say the same without colour.
  */
 @Composable
-fun Lamp(working: Boolean, description: String) {
+fun Lamp(working: Boolean) {
     val light by animateColorAsState(if (working) Palette.Working else Palette.Destructive, tween(MOTION_MS), label = "lamp")
-    Canvas(Modifier.size(9.dp).semantics { contentDescription = description }) {
-        val bead = size.width / 2
-        val halo = bead * 2.4f
-        drawCircle(Brush.radialGradient(0.3f to light.copy(alpha = 0.5f), 1f to Color.Transparent, radius = halo), halo)
-        // Brighter in the middle, where the light is.
-        drawCircle(Brush.radialGradient(0f to lerp(light, Color.White, 0.55f), 0.8f to light, radius = bead), bead)
+    Canvas(Modifier.size(8.dp)) {
+        val halo = 9.dp.toPx()
+        drawCircle(Brush.radialGradient(listOf(light.copy(alpha = 0.45f), Color.Transparent), radius = halo), halo)
+        drawCircle(light)
     }
 }
 
@@ -591,6 +588,8 @@ fun Tick(description: String, tint: Color) {
 fun Section(
     modifier: Modifier = Modifier,
     header: String? = null,
+    /** Right after the header's words. */
+    mark: (@Composable () -> Unit)? = null,
     footer: String? = null,
     /** The space that parts it from the group above; less where a panel has to fit the screen. */
     gap: Dp = SectionGap,
@@ -598,12 +597,14 @@ fun Section(
 ) {
     Column(modifier.fillMaxWidth()) {
         if (header != null) {
-            Text(
-                header,
-                style = MaterialTheme.typography.bodySmall,
-                color = Palette.SecondaryLabel,
-                modifier = Modifier.padding(horizontal = PageInset).padding(top = gap, bottom = 2.dp),
-            )
+            Row(
+                Modifier.padding(horizontal = PageInset).padding(top = gap, bottom = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(header, style = MaterialTheme.typography.bodySmall, color = Palette.SecondaryLabel)
+                mark?.invoke()
+            }
         } else {
             Spacer(Modifier.height(gap - 11.dp))
         }

@@ -37,7 +37,6 @@ import app.baybook.domain.model.megabytes
 import app.baybook.ui.design.CornerButtons
 import app.baybook.ui.design.GlassAlert
 import app.baybook.ui.design.GlassScaffold
-import app.baybook.ui.design.Haptic
 import app.baybook.ui.design.Lamp
 import app.baybook.ui.design.LargeTitle
 import app.baybook.ui.design.ListRow
@@ -49,7 +48,6 @@ import app.baybook.ui.design.SegmentedControl
 import app.baybook.ui.design.TextAction
 import app.baybook.ui.design.Tick
 import app.baybook.ui.design.crossFade
-import app.baybook.ui.design.rememberHaptics
 import app.baybook.ui.theme.Palette
 
 @Composable
@@ -192,21 +190,15 @@ fun SettingsContent(
             // Right above the cache, which it sends the reader to.
             if (npu != null) {
                 item {
-                    val haptic = rememberHaptics()
-                    Section(header = stringResource(R.string.performance)) {
-                        ListRow(
-                            title = stringResource(R.string.npu),
-                            subtitle = stringResource(if (npu.failed) R.string.npu_failed else R.string.npu_hint),
-                            trailing = {
-                                Lamp(
-                                    working = npu.on && !npu.failed,
-                                    description = stringResource(if (npu.on) R.string.npu_on else R.string.npu_off),
-                                )
-                            },
-                            onClick = {
-                                haptic(if (npu.on) Haptic.ToggleOff else Haptic.ToggleOn)
-                                onNpu(!npu.on)
-                            },
+                    Section(
+                        header = stringResource(R.string.npu),
+                        mark = { Lamp(working = npu.on && !npu.failed) },
+                        footer = stringResource(if (npu.failed) R.string.npu_failed else R.string.npu_hint),
+                    ) {
+                        SegmentedControl(
+                            options = listOf(stringResource(R.string.npu_off), stringResource(R.string.npu_on)),
+                            selected = if (npu.on) 1 else 0,
+                            onSelect = { onNpu(it == 1) },
                         )
                     }
                 }
