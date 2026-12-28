@@ -135,9 +135,8 @@ fun LibraryScreen(
     // By id, so the sheet shows the book as it is now. A deleted one is still drawn while its
     // sheet slides away.
     var detailsId by rememberSaveable { mutableStateOf<String?>(null) }
-    val details = rememberLastNonNull(shelf?.books?.firstOrNull { it.id == detailsId })
-    if (detailsId != null && details != null) {
-        val book = details
+    val book = rememberLastNonNull(shelf?.books?.firstOrNull { it.id == detailsId })
+    if (detailsId != null && book != null) {
         BookSheet(
             book = book,
             onStar = { viewModel.setStar(book.id, it) },

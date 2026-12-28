@@ -28,7 +28,7 @@ class ModelSourceTest {
             ModelSource.MODELSCOPE.url(ModelFile.TRANSLATOR),
         )
         assertEquals(
-            "https://huggingface.co/tencent/Hy-MT3-1.8B-GGUF/resolve/main/Hy-MT3-1.8B-Q4_K_M.gguf",
+            "https://huggingface.co/tencent/Hy-MT3-1.8B-GGUF/resolve/02969629feae5b30a9c084179517a5de188f8862/Hy-MT3-1.8B-Q4_K_M.gguf",
             ModelSource.HUGGINGFACE.url(ModelFile.TRANSLATOR),
         )
     }

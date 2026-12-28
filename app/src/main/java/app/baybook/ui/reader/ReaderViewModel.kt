@@ -23,7 +23,6 @@ import app.baybook.domain.model.Book
 import app.baybook.domain.model.Chapter
 import app.baybook.domain.model.Language
 import app.baybook.domain.model.ReadingPosition
-import app.baybook.domain.model.VoiceSpec
 import app.baybook.domain.reader.Drawer
 import app.baybook.domain.reader.ReaderCommand
 import app.baybook.domain.reader.ReaderEvent
@@ -38,6 +37,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -51,6 +51,7 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** When to stop reading: after a span of minutes, or at the end of the chapter. */
 enum class SleepOption(val minutes: Int?) {
@@ -61,15 +62,14 @@ enum class SleepOption(val minutes: Int?) {
     CHAPTER(null),
 }
 
+/** The translation of [source]: on its way until there is either a result or a failure. */
 data class TranslationState(
     val source: String,
     val translated: String? = null,
-    val loading: Boolean = true,
-    /** What went wrong, in words the reader can act on. Null while loading or on success. */
-    @param:StringRes val failure: Int? = null,
-    /** It went wrong for want of the model, which is something to go and fetch. */
-    val needsModel: Boolean = false,
-)
+    val failure: ErrorCode? = null,
+) {
+    val loading: Boolean get() = translated == null && failure == null
+}
 
 data class ReaderUiState(
     /** Null until the book is read; empty when it has no name. */
@@ -142,7 +142,6 @@ class ReaderViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SettingsStore.DEFAULT_FONT_SIZE)
 
     private var book: Book? = null
-    private var voice: VoiceSpec? = null
     private var sleepJob: Job? = null
     private var translateJob: Job? = null
     private var loadJob: Job? = null
@@ -162,7 +161,7 @@ class ReaderViewModel @Inject constructor(
         models.state
             .map { it[ModelPack.TRANSLATION] == DownloadState.Ready }
             .distinctUntilChanged()
-            .onEach { ready -> if (ready && _uiState.value.translation?.needsModel == true) showTranslation() }
+            .onEach { ready -> if (ready && _uiState.value.translation?.failure == ErrorCode.MODEL_MISSING) showTranslation() }
             .launchIn(viewModelScope)
         viewModelScope.launch {
             val connected = ChapterPlayback.connect(context, ::onPlayback)
@@ -191,7 +190,6 @@ class ReaderViewModel @Inject constructor(
             .collect { loaded ->
                 val previous = book
                 book = loaded
-                voice = loaded.voice
                 _uiState.update { it.copy(bookTitle = loaded.title, language = loaded.language) }
                 refreshChapters()
                 when {
@@ -223,10 +221,8 @@ class ReaderViewModel @Inject constructor(
     }
 
     /** The saved chapter, if it still exists — a re-clean may have dropped it. */
-    private suspend fun openingChapter(book: Book): String {
-        val wanted = progress.resumeChapter(bookId)
-        return book.chapters.firstOrNull { it.id == wanted }?.id ?: book.chapters.first().id
-    }
+    private fun openingChapter(book: Book): String =
+        (book.chapters.firstOrNull { it.id == book.lastChapterId } ?: book.chapters.first()).id
 
     // ── Events in ─────────────────────────────────────────────────────────────
 
@@ -360,7 +356,7 @@ class ReaderViewModel @Inject constructor(
         is PlaybackEvent.Waiting -> _uiState.update { it.copy(waiting = event.waiting) }
         // The player only knows that a read failed; the synthesizer knows why.
         PlaybackEvent.Failed -> {
-            val reason = synthesizer.failure.value?.describe() ?: ErrorCode.TTS_FAILED.describe()
+            val reason = synthesizer.failure?.describe() ?: ErrorCode.TTS_FAILED.describe()
             _uiState.update { it.copy(waiting = false, error = reason) }
             send(ReaderEvent.PlayerToggled(false))
         }
@@ -402,7 +398,7 @@ class ReaderViewModel @Inject constructor(
         // The player keeps the old chapter until the new one takes its place. Emptied in
         // between, it stops being a foreground service, and with the screen off Android does
         // not let it become one again: the next chapter was then made too slowly to be heard.
-        _uiState.update { it.copy(isLoading = true, error = null, waiting = false) }
+        _uiState.update { it.copy(isLoading = true, error = null) }
         loadJob?.cancel()
         loadJob = viewModelScope.launch {
             try {
@@ -430,16 +426,20 @@ class ReaderViewModel @Inject constructor(
         // to play; a voice that is not downloaded cannot play anything.
         val blank = count == 0
         val play = autoPlay && !blank && !_uiState.value.needsVoice
+        val cover = withContext(Dispatchers.IO) { artwork() }
 
+        // From here to the player's new playlist nothing may wait: the old one, still
+        // playing, would have its paragraphs taken for this chapter's.
+        //
         // Decided before the state is published, so the reader never shows a pause
         // button for audio that was never going to start.
         send(ReaderEvent.ChapterLoaded(start, play))
         _uiState.update { it.copy(chapter = chapter, isLoading = false) }
-        progress.markChapterOpened(bookId, chapter.id)
+        if (blank) playback?.stop() else prepare(chapter, chunk, play, cover)
         // Opened from the list, a chapter keeps what it had: looking into a finished one
         // must not unfinish it.
         if (at != null) saveProgress(start)
-        if (blank) playback?.stop() else prepare(chapter, chunk, play)
+        progress.markChapterOpened(bookId, chapter.id)
     }
 
     /**
@@ -448,9 +448,9 @@ class ReaderViewModel @Inject constructor(
      * than an empty space — the made-up one too, for a book that came without: the
      * system cannot draw our Compose cover, only a file.
      */
-    private fun prepare(chapter: Chapter, from: Int, play: Boolean) {
+    private fun prepare(chapter: Chapter, from: Int, play: Boolean, cover: File) {
         val player = playback ?: return
-        val voice = voice ?: return
+        val voice = book?.voice ?: return
         player.load(
             chapter = chapter,
             voice = voice,
@@ -459,7 +459,7 @@ class ReaderViewModel @Inject constructor(
             metadata = MediaMetadata.Builder()
                 .setTitle(context.chapterTitle(chapter.title, chapter.index))
                 .setArtist(context.bookTitle(book?.title.orEmpty()))
-                .setArtworkUri(artwork().toUri())
+                .setArtworkUri(cover.toUri())
                 .build(),
         )
     }
@@ -472,42 +472,20 @@ class ReaderViewModel @Inject constructor(
 
     private fun showTranslation() {
         val state = _uiState.value
-        val chapter = state.chapter ?: return
         // Nothing can move while the card is up (rule 3), so this is the paragraph on screen.
-        val text = paragraph(chapter, state.chunk) ?: return
+        val text = state.chapter?.grouping?.chunkText(state.chunk)?.trim()?.ifEmpty { null } ?: return
         _uiState.update { it.copy(translation = TranslationState(source = text)) }
         translateJob = viewModelScope.launch {
-            val outcome = try {
-                Result.success(translate(text))
+            val done = try {
+                TranslationState(text, translated = translator.translate(text, state.language.translateTo))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Result.failure(e)
+                TranslationState(text, failure = (e as? AppException)?.code ?: ErrorCode.TRANSLATION_FAILED)
             }
-            _uiState.update { current ->
-                // Put away, or replaced, while the model was working.
-                if (current.translation?.source != text) return@update current
-                current.copy(
-                    translation = TranslationState(
-                        source = text,
-                        translated = outcome.getOrNull(),
-                        loading = false,
-                        failure = outcome.exceptionOrNull()?.describe(),
-                        needsModel = (outcome.exceptionOrNull() as? AppException)?.code == ErrorCode.MODEL_MISSING,
-                    )
-                )
-            }
+            // Unless put away, or replaced, while the model was working.
+            _uiState.update { if (it.translation?.source == text) it.copy(translation = done) else it }
         }
-    }
-
-    private fun paragraph(chapter: Chapter, chunk: Int): String? {
-        val range = chapter.grouping.sentenceRange(chunk)
-        return chapter.text.span(range.first, range.last + 1).trim().takeIf { it.isNotBlank() }
-    }
-
-    private suspend fun translate(text: String): String {
-        val from = book?.language ?: throw IllegalStateException("no book")
-        return translator.translate(text, from.translateTo)
     }
 
     // ── Plumbing ──────────────────────────────────────────────────────────────
@@ -519,8 +497,6 @@ class ReaderViewModel @Inject constructor(
      * home screen or locking the phone does not clear this, so listening carries on there.
      */
     override fun onCleared() {
-        translateJob?.cancel()
-        sleepJob?.cancel()
         playback?.stop()
         playback?.release()
     }

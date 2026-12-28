@@ -229,7 +229,6 @@ class ScreenshotTest {
         translation = TranslationState(
             source = "…",
             translated = "It was the best of times, it was the worst of times; it was the age of wisdom, it was the age of foolishness; it was the epoch of belief, it was the epoch of incredulity; it was the season of Light, it was the season of Darkness; it was the spring of hope, it was the winter of despair.",
-            loading = false,
         ),
     )
 
@@ -248,7 +247,7 @@ class ScreenshotTest {
 
     @Test
     fun reader_no_translator() = shoot("reader_no_translator") {
-        Reader(TranslationFixture.copy(translation = TranslationState(source = "…", loading = false, failure = R.string.error_model_missing, needsModel = true)))
+        Reader(TranslationFixture.copy(translation = TranslationState(source = "…", failure = ErrorCode.MODEL_MISSING)))
     }
 
     private val Chapters400 = List(400) { ChapterRow("c$it", "第${it + 1}章 夜行", it, 40, if (it < 119) 40 else if (it == 119) 12 else 0) }

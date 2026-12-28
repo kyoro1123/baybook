@@ -18,13 +18,6 @@ class ProgressStore @Inject constructor(
     suspend fun positionIn(bookId: String, chapterId: String): Int =
         dao.get(bookId, chapterId)?.sentenceIndex ?: 0
 
-    /**
-     * Which chapter opening the book should land in. Where inside it is a separate
-     * question, asked by [positionIn] once the chapter is actually loaded — the two are
-     * stored separately because they are true of different things.
-     */
-    suspend fun resumeChapter(bookId: String): String? = bookDao.getById(bookId)?.lastChapterId
-
     /** How far into each chapter the reader got, for the chapter list. */
     suspend fun sentencesReadPerChapter(bookId: String): Map<String, Int> =
         dao.allForBook(bookId).associate { it.chapterId to it.sentenceIndex }

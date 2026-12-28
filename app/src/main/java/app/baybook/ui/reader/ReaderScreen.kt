@@ -74,6 +74,7 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.baybook.R
+import app.baybook.domain.error.ErrorCode
 import app.baybook.domain.reader.Drawer
 import app.baybook.ui.bookTitle
 import app.baybook.ui.chapterTitle
@@ -101,6 +102,7 @@ import app.baybook.ui.design.pressable
 import app.baybook.ui.design.rememberHaptics
 import app.baybook.ui.design.rememberLastNonNull
 import app.baybook.ui.design.windowHeight
+import app.baybook.ui.error.describe
 import app.baybook.ui.theme.Palette
 import app.baybook.ui.theme.proseStyle
 import app.baybook.ui.theme.translationSize
@@ -333,7 +335,7 @@ private fun PlayerBar(
 ) {
     val settingsOpen = state.reader.open == Drawer.Settings
     val view = LocalView.current
-    // A detent for each paragraph the bar passes, the same click the wheel makes.
+    // A detent for each paragraph a finger passes, whichever of the two handles it is on.
     LaunchedEffect(state.chunk) {
         if (state.reader.scrubbing) view.perform(Haptic.Tick)
     }
@@ -662,10 +664,10 @@ private fun Translation(state: TranslationState, prose: TextStyle, onModels: () 
                 val style = MaterialTheme.typography.bodyLarge
                 when {
                     shown.loading -> Text(stringResource(R.string.translating), style = style, color = Palette.SecondaryLabel)
-                    shown.needsModel -> ModelLink(
+                    shown.failure == ErrorCode.MODEL_MISSING -> ModelLink(
                         stringResource(R.string.translation_model_missing), stringResource(R.string.go_download), onModels,
                     )
-                    shown.failure != null -> Text(stringResource(shown.failure), style = style, color = Palette.Destructive)
+                    shown.failure != null -> Text(stringResource(shown.failure.describe()), style = style, color = Palette.Destructive)
                     // The translation is prose; the messages around it are not.
                     else -> Text(shown.translated.orEmpty(), style = prose, color = Palette.Label)
                 }

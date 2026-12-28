@@ -3,9 +3,6 @@ package app.baybook.data.speech
 import android.util.Log
 import app.baybook.domain.error.AppException
 import app.baybook.domain.error.ErrorCode
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.TimeUnit
@@ -53,10 +50,9 @@ class SpeechSynthesizer @Inject constructor(
     private val queue = LinkedHashMap<String, SpeechStream>()
     private var running: SpeechStream? = null
 
-    private val _failure = MutableStateFlow<AppException?>(null)
-
     /** The last synthesis failure, so the reader can be told why the voice stopped. */
-    val failure: StateFlow<AppException?> = _failure.asStateFlow()
+    @Volatile var failure: AppException? = null
+        private set
 
     private val worker = Thread(::loop, "speech").apply {
         isDaemon = true
@@ -135,19 +131,15 @@ class SpeechSynthesizer @Inject constructor(
                 // It has been spoken either way: a full disk costs the next listen, not this one.
                 runCatching { stream.withBytes { bytes, length -> cache.put(request.key, bytes, length) } }
                     .onFailure { Log.w(TAG, "not cached", it) }
-                _failure.value = null
+                failure = null
             } else {
                 stream.abort()
             }
-        } catch (e: AppException) {
-            Log.w(TAG, "synthesis failed: ${e.message}")
-            _failure.value = e
-            stream.fail(e)
         } catch (e: Exception) {
-            Log.e(TAG, "synthesis failed", e)
-            val wrapped = AppException(ErrorCode.TTS_FAILED, e.message, e)
-            _failure.value = wrapped
-            stream.fail(wrapped)
+            Log.w(TAG, "synthesis failed", e)
+            val reason = e as? AppException ?: AppException(ErrorCode.TTS_FAILED, e.message, e)
+            failure = reason
+            stream.fail(reason)
         }
     }
 

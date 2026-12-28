@@ -1,8 +1,8 @@
 name: Android
 
 # Every push is built, tested and linted; the APKs and the screenshot renders are kept
-# as artifacts. A tag like v2.1.0 additionally publishes a signed release that the phone
-# picks up through Obtainium.
+# as artifacts. A tag like v2.1.0 additionally publishes a signed release, which
+# the app offers to its readers.
 on:
   push:
     branches: ["**"]

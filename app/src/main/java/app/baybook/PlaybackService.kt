@@ -71,7 +71,8 @@ class PlaybackService : MediaSessionService() {
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo) = mediaSession
 
-    // Swiping the app away ends the service unless it is still reading aloud.
+    // Swiping the app away ends the service unless it is still reading aloud. The default would
+    // also end it while the next paragraph is still being made.
     override fun onTaskRemoved(rootIntent: Intent?) {
         val player = mediaSession?.player
         if (player == null || !player.playWhenReady || player.mediaItemCount == 0) stopSelf()

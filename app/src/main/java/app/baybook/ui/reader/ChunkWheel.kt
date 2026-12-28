@@ -139,13 +139,11 @@ fun ChunkWheel(
         }
     }
 
-    // The wheel reports its centre only while it owns the position, and the tick is
-    // part of that: haptics during playback would buzz once per chunk, unasked.
+    // The wheel reports its centre only while it owns the position.
     LaunchedEffect(listState) {
         snapshotFlow { centre }.collect { index ->
             if (!dragging) return@collect
             onScrolledTo(index)
-            view.perform(Haptic.Tick)
         }
     }
 
@@ -199,100 +197,98 @@ fun ChunkWheel(
             listState.centreOn(chunk)
         }
 
-        Box(Modifier.fillMaxSize()) {
-            LazyColumn(
-                state = listState,
-                flingBehavior = snapBehavior,
-                contentPadding = PaddingValues(vertical = edgePadding),
-                modifier = Modifier
-                    .fillMaxSize()
-                    .nestedScroll(touch)
-                    // Text dissolves toward the edges instead of being painted over. A
-                    // gradient of the background colour would show as a band under the
-                    // glass bars. This is an alpha mask, so whatever is behind the page
-                    // shows through untouched.
-                    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                    .drawWithContent {
-                        drawContent()
-                        drawRect(EdgeMask, blendMode = BlendMode.DstIn)
-                    }
-            ) {
-                items(chunkCount, key = { it }) { index ->
-                    // The paragraph in focus is the one the voice is in, while there is a
-                    // voice; only without one is it whichever sits in the middle. During
-                    // playback the wheel starts easing toward the next paragraph before
-                    // the voice gets there, and lighting it on position alone made it
-                    // flash bright before a word of it was spoken.
-                    val focused = index == (spoken ?: centre)
+        LazyColumn(
+            state = listState,
+            flingBehavior = snapBehavior,
+            contentPadding = PaddingValues(vertical = edgePadding),
+            modifier = Modifier
+                .fillMaxSize()
+                .nestedScroll(touch)
+                // Text dissolves toward the edges instead of being painted over. A
+                // gradient of the background colour would show as a band under the
+                // glass bars. This is an alpha mask, so whatever is behind the page
+                // shows through untouched.
+                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                .drawWithContent {
+                    drawContent()
+                    drawRect(EdgeMask, blendMode = BlendMode.DstIn)
+                }
+        ) {
+            items(chunkCount, key = { it }) { index ->
+                // The paragraph in focus is the one the voice is in, while there is a
+                // voice; only without one is it whichever sits in the middle. During
+                // playback the wheel starts easing toward the next paragraph before
+                // the voice gets there, and lighting it on position alone made it
+                // flash bright before a word of it was spoken.
+                val focused = index == (spoken ?: centre)
 
-                    // A change of emphasis fades rather than switches.
-                    val focus by animateFloatAsState(
-                        if (focused) 1f else 0f, tween(EMPHASIS_MS), label = "focus",
-                    )
-                    val paragraph = lerp(dim, bright, focus)
+                // A change of emphasis fades rather than switches.
+                val focus by animateFloatAsState(
+                    if (focused) 1f else 0f, tween(EMPHASIS_MS), label = "focus",
+                )
+                val paragraph = lerp(dim, bright, focus)
 
-                    Box(
+                Box(
+                    modifier = Modifier
+                        // Sized by its text: any fixed height is wrong for most paragraphs.
+                        .fillMaxWidth()
+                        .padding(vertical = GAP)
+                        .graphicsLayer {
+                            // Read layout inside the draw scope: deferred, so scrolling
+                            // allocates nothing and triggers no recomposition.
+                            val info = listState.layoutInfo
+                            val item = info.visibleItemsInfo.firstOrNull { it.index == index }
+                            // Measured against a fixed share of the screen rather
+                            // than against each paragraph's own height — otherwise a
+                            // short paragraph would fade out after travelling far
+                            // less distance than a long one, and the wheel would
+                            // dim unevenly as the lengths varied.
+                            val viewport =
+                                (info.viewportEndOffset - info.viewportStartOffset).toFloat()
+                            val distance = if (item == null) 1f else {
+                                val middle =
+                                    (info.viewportStartOffset + info.viewportEndOffset) / 2f
+                                abs(item.offset + item.size / 2f - middle) / (viewport / 3f)
+                            }
+                            // Squared, not linear: full emphasis holds around the
+                            // centre and drops away quickly past it, which is what
+                            // makes one paragraph read as *the* paragraph.
+                            val fade = (distance * distance).coerceAtMost(1f)
+                            // A trace of scale, not a swell, which makes the page
+                            // breathe under the eye. Brightness does the emphasis.
+                            val scale = 1f - fade * 0.04f
+                            scaleX = scale
+                            scaleY = scale
+                            // Floored rather than fading to nothing: this is a page,
+                            // not a lyric sheet. The eye reads ahead and glances
+                            // back, and a neighbour dimmed past legibility takes
+                            // that away to buy an effect.
+                            alpha = (1f - fade * 0.62f).coerceIn(0.30f, 1f)
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = chunkText(index),
+                        // One size for every paragraph. Setting the centre one
+                        // larger would change how tall it measures, and shove
+                        // everything below it about as it passed the middle.
+                        style = textStyle,
+                        color = paragraph,
+                        // One alignment for every line in the column. Centring
+                        // reads well for a lyric, which is one line long; a
+                        // paragraph centred gives the eye a different starting
+                        // point on every return sweep and nothing to aim at.
+                        textAlign = TextAlign.Start,
                         modifier = Modifier
-                            // Sized by its text: any fixed height is wrong for most paragraphs.
-                            .fillMaxWidth()
-                            .padding(vertical = GAP)
-                            .graphicsLayer {
-                                // Read layout inside the draw scope: deferred, so scrolling
-                                // allocates nothing and triggers no recomposition.
-                                val info = listState.layoutInfo
-                                val item = info.visibleItemsInfo.firstOrNull { it.index == index }
-                                // Measured against a fixed share of the screen rather
-                                // than against each paragraph's own height — otherwise a
-                                // short paragraph would fade out after travelling far
-                                // less distance than a long one, and the wheel would
-                                // dim unevenly as the lengths varied.
-                                val viewport =
-                                    (info.viewportEndOffset - info.viewportStartOffset).toFloat()
-                                val distance = if (item == null) 1f else {
-                                    val middle =
-                                        (info.viewportStartOffset + info.viewportEndOffset) / 2f
-                                    abs(item.offset + item.size / 2f - middle) / (viewport / 3f)
-                                }
-                                // Squared, not linear: full emphasis holds around the
-                                // centre and drops away quickly past it, which is what
-                                // makes one paragraph read as *the* paragraph.
-                                val fade = (distance * distance).coerceAtMost(1f)
-                                // A trace of scale, not a swell, which makes the page
-                                // breathe under the eye. Brightness does the emphasis.
-                                val scale = 1f - fade * 0.04f
-                                scaleX = scale
-                                scaleY = scale
-                                // Floored rather than fading to nothing: this is a page,
-                                // not a lyric sheet. The eye reads ahead and glances
-                                // back, and a neighbour dimmed past legibility takes
-                                // that away to buy an effect.
-                                alpha = (1f - fade * 0.62f).coerceIn(0.30f, 1f)
+                            // In line with the words on the panels over it.
+                            .padding(horizontal = PanelInset + PageInset)
+                            // The voice speaks a paragraph at a time, so a tap anywhere in
+                            // one reads it from the top.
+                            .pointerInput(index) { detectTapGestures(onTap = { read(index) }) }
+                            .semantics {
+                                onClick(readFromHere) { read(index); true }
                             },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = chunkText(index),
-                            // One size for every paragraph. Setting the centre one
-                            // larger would change how tall it measures, and shove
-                            // everything below it about as it passed the middle.
-                            style = textStyle,
-                            color = paragraph,
-                            // One alignment for every line in the column. Centring
-                            // reads well for a lyric, which is one line long; a
-                            // paragraph centred gives the eye a different starting
-                            // point on every return sweep and nothing to aim at.
-                            textAlign = TextAlign.Start,
-                            modifier = Modifier
-                                // In line with the words on the panels over it.
-                                .padding(horizontal = PanelInset + PageInset)
-                                // The voice speaks a paragraph at a time, so a tap anywhere in
-                                // one reads it from the top.
-                                .pointerInput(index) { detectTapGestures(onTap = { read(index) }) }
-                                .semantics {
-                                    onClick(readFromHere) { read(index); true }
-                                },
-                        )
-                    }
+                    )
                 }
             }
         }

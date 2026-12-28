@@ -155,7 +155,7 @@ private fun ReaderState.step(event: ReaderEvent): Transition = when (event) {
     // once that has run out, any stop is the last.
     ReaderEvent.TouchDown ->
         if (scrubbing) Transition(this)
-        else Transition(copy(scrubbing = true, open = null, playing = false, resume = playing && !lastParagraph), listOf(ReaderCommand.Pause))
+        else Transition(copy(scrubbing = true, open = null, playing = false, resume = listening && !lastParagraph), listOf(ReaderCommand.Pause))
 
     is ReaderEvent.Scrolled ->
         if (scrubbing) Transition(copy(sentence = event.sentence)) else Transition(this)

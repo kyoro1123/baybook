@@ -4,6 +4,7 @@ import android.app.Application
 import android.database.sqlite.SQLiteDatabase
 import androidx.room.Room
 import app.baybook.domain.model.Star
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -34,12 +35,12 @@ class MigrationTest {
         val db = Room.databaseBuilder(app, AppDatabase::class.java, "old.db")
             .addMigrations(*MIGRATIONS).allowMainThreadQueries().build()
 
-        val book = db.bookDao().getById("b")!!
+        val book = db.bookDao().observeWithChapters("b").first()!!.book
         assertEquals("三体", book.title)
         assertNull(book.star)
         assertEquals(42, db.readingProgressDao().allForBook("b").single().sentenceIndex)
         db.bookDao().setStar("b", Star.GOLD.name)
-        assertEquals("GOLD", db.bookDao().getById("b")!!.star)
+        assertEquals("GOLD", db.bookDao().observeWithChapters("b").first()!!.book.star)
         db.close()
     }
 

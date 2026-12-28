@@ -238,6 +238,15 @@ class ReaderMachineTest {
     }
 
     @Test
+    fun `moving on from a translation gives the voice back when the finger lifts`() {
+        val dragged = playing.on(translate).state.on(ReaderEvent.TouchDown).state.on(ReaderEvent.Scrolled(30)).state
+        val (state, commands) = dragged.on(ReaderEvent.TouchUp)
+        assertTrue(state.playing)
+        assertEquals(listOf(ReaderCommand.SeekTo(30), ReaderCommand.SaveProgress(30), ReaderCommand.Play), commands)
+        assertFalse(paused.on(translate).state.on(ReaderEvent.TouchDown).state.on(ReaderEvent.TouchUp).state.playing)
+    }
+
+    @Test
     fun `pressing play while a translation shows puts it away`() {
         // The bug: play pressed by hand, the voice read on, the card stayed behind.
         val looking = playing.on(translate).state
@@ -422,9 +431,12 @@ class ReaderMachineTest {
             if (!hand && event !is ReaderEvent.Toggle && before.open != Drawer.Translation && !before.asked) {
                 assertEquals("closed unasked: $case", before.open, after.open)
             }
-            // However the translation goes, a voice it stopped comes back, unless a finger or a chapter took over.
+            // However the translation goes, a voice it stopped comes back; a finger hands it on, below.
             if (before.translating && before.resume && (event is ReaderEvent.Close || event is ReaderEvent.Toggle)) {
                 assertTrue("voice not given back: $case", after.playing)
+            }
+            if (event == ReaderEvent.TouchDown && !before.lastParagraph) {
+                assertEquals("a finger only holds the voice: $case", before.listening, after.listening)
             }
             if (!before.translating) assertFalse("hide with nothing shown: $case", ReaderCommand.HideTranslation in commands)
         }

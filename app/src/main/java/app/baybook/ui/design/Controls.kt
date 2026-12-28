@@ -54,7 +54,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -176,9 +175,8 @@ fun CornerButtons(onBack: (() -> Unit)? = null, actions: (@Composable RowScope.(
 }
 
 /** Where whatever floats at the top of a screen floats. */
-private fun Modifier.barPlace(): Modifier = composed {
+private fun Modifier.barPlace(): Modifier =
     fillMaxWidth().statusBarsPadding().padding(horizontal = PanelInset, vertical = 4.dp)
-}
 
 /**
  * The top bar while searching: one capsule, laid out as the reader's bar is — the way

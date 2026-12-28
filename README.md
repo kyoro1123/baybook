@@ -34,7 +34,7 @@ Tap any paragraph to hear it from there. The voice keeps going with the screen o
 
 <img src="docs/images/translate_en.png" alt="Stuck on a paragraph? The translation opens from the player" />
 
-It works both ways, English to Chinese and Chinese to English. The translator looks at the paragraph before as well, so names stay the same from one to the next.
+It works both ways, English to Chinese and Chinese to English. Tap again to put it away, and if you were listening, the voice picks up where you were.
 
 <br />
 

@@ -14,7 +14,7 @@ import javax.inject.Singleton
 @Module
 @InstallIn(SingletonComponent::class)
 object StorageModule {
-    /** Spoken sentences, in app-private storage so the system never clears them mid-chapter. */
+    /** Spoken paragraphs, in app-private storage so the system never clears them mid-chapter. */
     @Provides @Singleton
     fun provideSpeechCache(@ApplicationContext context: Context): SpeechCache =
         SpeechCache(File(context.filesDir, "speech"))

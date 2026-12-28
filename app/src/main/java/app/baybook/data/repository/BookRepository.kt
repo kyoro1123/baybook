@@ -154,14 +154,11 @@ class BookRepository @Inject constructor(
         bookDao.replaceChapters(book.id, writeChapters(book.id, clean), TextPipeline.VERSION)
     }
 
-    suspend fun setVoice(bookId: String, voiceId: String) =
-        withContext(Dispatchers.IO) { bookDao.setVoice(bookId, voiceId) }
+    suspend fun setVoice(bookId: String, voiceId: String) = bookDao.setVoice(bookId, voiceId)
 
-    suspend fun setStar(bookId: String, star: Star?) =
-        withContext(Dispatchers.IO) { bookDao.setStar(bookId, star?.name) }
+    suspend fun setStar(bookId: String, star: Star?) = bookDao.setStar(bookId, star?.name)
 
-    suspend fun setLanguage(bookId: String, language: Language) =
-        withContext(Dispatchers.IO) { bookDao.setLanguage(bookId, language.code) }
+    suspend fun setLanguage(bookId: String, language: Language) = bookDao.setLanguage(bookId, language.code)
 
     private suspend fun register(bookId: String, file: File, name: String?): Book {
         val source = BookFiles.read(file, name)

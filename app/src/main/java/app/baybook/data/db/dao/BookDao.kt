@@ -28,9 +28,6 @@ interface BookDao {
     @Query("SELECT * FROM books WHERE textVersion != :version")
     suspend fun indexedBefore(version: Int): List<BookEntity>
 
-    @Query("SELECT * FROM books WHERE id = :id")
-    suspend fun getById(id: String): BookEntity?
-
     /**
      * A new book and its chapters, together or not at all: the shelf must never show a
      * book that has no chapters yet. Abort rather than replace on a clash, since replacing

@@ -46,7 +46,7 @@ enum class ModelFile(
     /** Where it sits in the repo, which may be a folder; it is stored as [fileName]. */
     val repoPath: String = fileName,
     /** A commit, so a re-upload upstream cannot change what the checksum was taken of. */
-    val revision: String = "main",
+    val revision: String,
     /** The same files' home on ModelScope, uploaded there by the model's own makers. */
     val modelScopeRepo: String = repo,
 ) {
@@ -65,7 +65,7 @@ enum class ModelFile(
     TRANSLATOR(
         "Hy-MT3-1.8B-Q4_K_M.gguf", "tencent/Hy-MT3-1.8B-GGUF", 1_348_432_160,
         "bae6e591103654ff43ef0de7d1492f6e6df1f955505f6bb2cc52e86fc399a942", ModelPack.TRANSLATION,
-        modelScopeRepo = "Tencent-Hunyuan/Hy-MT3-1.8B-GGUF",
+        revision = "02969629feae5b30a9c084179517a5de188f8862", modelScopeRepo = "Tencent-Hunyuan/Hy-MT3-1.8B-GGUF",
     );
 }
 
