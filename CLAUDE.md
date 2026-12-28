@@ -163,7 +163,7 @@ adb exec-out screencap -p > shot.png      # 看手机当前屏幕
 
 - 组件在 `ui/design/`：`GlassScaffold`（底色 + 浮动栏，`overlay` 拿到栏高）、`GlassTopBar`（可选 `onTitleClick`、`quiet` 自动淡出）、`CornerButtons`、`GlassSearchBar`、`GlassIconButton`（无底）、`Section`/`ListRow`/`RowDivider`、`ChosenTick`（单选列表的对勾）、`SegmentedControl`、`Stepper`、`PillButton`（实心，一页只有一个）、`TextAction`（行尾的琥珀色文字按钮）、`GlassSheet`、`GlassAlert`、`FeedbackOverlay`、`CoverArt`。不要直接用 Material 的 Scaffold/TopAppBar/AlertDialog/Card。
 - 控件都是平的：分段控件选中的字变亮、底下一条琥珀短线滑过去；步进器、试听键、次要按钮（下载、清除）只有字或图标，没有淡色填充（压在玻璃上像一块脏痕）；分组没有外框，只用细分隔线和留白。实心只留给播放键和每个面板上唯一的主操作。
-- 开和关用行尾的文字按钮（`TextAction`，和「清除」一样），写点了会怎样：开着写「关闭」，关着写「开启」；标题旁一颗小灯珠 `Lamp` 显示状态，绿是在用、红是没在用；手机不支持时按钮变灰、没有灯珠。只有「NPU 加速」一处（用户 2026-12-28 定的；拨动开关、发光的电源键、单独的灯珠、分段控件都试过，觉得突兀）。
+- 开和关用行尾的文字按钮（`TextAction`，和「清除」一样），写点了会怎样：开着写「关闭」，关着写「开启」；标题旁一颗小灯珠 `Lamp` 显示状态，绿是在用、红是没在用；手机不支持时按钮变灰、灯珠是红的。只有「NPU 加速」一处（用户 2026-12-28 定的；拨动开关、发光的电源键、单独的灯珠、分段控件都试过，觉得突兀）。
 - 琥珀色标记「当前选中」全应用一致：分段控件的短线、章节列表的竖条、音色的对勾、打开着的「译文」「设置」键。状态图标用正文色的对勾，不用绿色徽章；状态用形状区分，不只靠颜色。
 - 危险操作（删除本书）是细线下单独一行的红字加垃圾桶图标，没有底色。
 - 点击反馈全应用只有一种 `pressable()`：按下时字和图标变暗、抬起淡回，不画高光方块，不缩放。

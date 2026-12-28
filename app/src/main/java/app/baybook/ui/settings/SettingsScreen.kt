@@ -196,8 +196,7 @@ fun SettingsContent(
                     Section(header = stringResource(R.string.performance)) {
                         ListRow(
                             title = stringResource(R.string.npu),
-                            // No light where there is nothing to light: red would say it is broken.
-                            mark = if (npu.supported) { { Lamp(working = npu.on && !npu.failed) } } else null,
+                            mark = { Lamp(working = npu.on && !npu.failed) },
                             subtitle = stringResource(
                                 when {
                                     !npu.supported -> R.string.npu_unsupported
