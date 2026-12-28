@@ -20,10 +20,18 @@ class BookCleanerTest {
             chapter("Contents", Para("Chapter 1")),
             chapter("版权信息", Para("ISBN 978-7")),
             chapter("图书在版编目（CIP）数据", Para("ISBN 978-7")),
+            chapter("版權頁", Para("ISBN 978-7")),
             chapter("Chapter 1", Para("Story.")),
             SourceChapter("x", "Map", listOf(Para("A list.")), skip = true),
         )
         assertEquals(listOf("Chapter 1"), out.chapters.map { it.title })
+    }
+
+    @Test
+    fun `chapters of the same name say which volume they are in`() {
+        fun part(volume: String, title: String) = SourceChapter("$volume$title", title, listOf(Para("雪停了。")), part = volume)
+        val out = clean(part("第一卷", "1"), part("第一卷", "跋"), part("第二卷", "1"))
+        assertEquals(listOf("第一卷 · 1", "跋", "第二卷 · 1"), out.chapters.map { it.title })
     }
 
     @Test

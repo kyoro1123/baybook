@@ -28,6 +28,8 @@ data class SourceChapter(
     val blocks: List<Block>,
     /** The file itself says nobody reads this aloud: a table of contents, a copyright page, an index. */
     val skip: Boolean = false,
+    /** What the table of contents files it under: a volume, one book of several. */
+    val part: String = "",
 )
 
 sealed interface Block {

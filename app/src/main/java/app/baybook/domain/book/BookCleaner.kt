@@ -32,8 +32,14 @@ object BookCleaner {
         chapters = dropWatermarks(chapters)
         chapters = chapters.map { it.copy(blocks = tidyBreaks(dedupeOpening(it.blocks))) }
         chapters = mergeAndDropEmpty(chapters)
+        val named = chapters.map { it.copy(title = withoutAside(it.title).ifBlank { it.title }) }
+        // Every volume has its "1" and its "Chapter I": those say which volume, too.
+        val again = named.groupingBy { it.title }.eachCount().filterValues { it > 1 }
         return CleanBook(
-            chapters.map { c -> CleanChapter(c.id, withoutAside(c.title).ifBlank { c.title }, c.blocks.map { it.text }) },
+            named.map { c ->
+                val title = if (c.title in again && c.part.isNotBlank()) "${c.part} · ${c.title}" else c.title
+                CleanChapter(c.id, title, c.blocks.map { it.text })
+            },
         )
     }
 
@@ -242,13 +248,13 @@ object BookCleaner {
 
     /** Sections an audiobook never reads, recognised by the title the book gives them. */
     private val SKIP_TITLE = Regex(
-        "(?i)(目录|目次|目　录|contents|table of contents|版权(信息|页|声明)?|copyright( page)?|图书在版编目.*|" +
-            "索引|index|参考文献|参考书目|bibliography|注释|endnotes|notes|" +
+        "(?i)(目录|目錄|目次|目　录|contents|table of contents|版权(信息|页|声明)?|版權(信息|頁|聲明)?|copyright( page)?|图书在版编目.*|" +
+            "索引|index|参考文献|参考书目|參考文獻|參考書目|bibliography|注释|注釋|註釋|endnotes|notes|" +
             "制作信息|出版信息|书籍信息|关于本书|关于本电子书|about this e-?book|" +
             "(内容|书籍|作品)?简介|内容提要|编辑推荐|" +
             "(also|other books|more books|books) by .*)"
     )
-    private val CONTENTS_TITLE = Regex("(?i)(目录|目次|目　录|contents|table of contents)")
+    private val CONTENTS_TITLE = Regex("(?i)(目录|目錄|目次|目　录|contents|table of contents)")
 
     private val GUTENBERG_START = Regex("(?i)\\*{3}\\s*START\\s+OF\\s+(THE|THIS)\\s+PROJECT\\s+GUTENBERG")
     private val GUTENBERG_END = Regex("(?i)\\*{3}\\s*END\\s+OF\\s+(THE|THIS)\\s+PROJECT\\s+GUTENBERG")

@@ -231,7 +231,7 @@ class EpubReaderTest {
             "c0.xhtml" to "第一部", "c3.xhtml" to "第二部",
             pages = arrayOf("<p>他走了。</p>", "<p>没有人说话，</p><p>一夜。</p>", "<h4>02</h4><p>天亮了。</p>", "<p>雪停了。</p>", "<p>“好。”她说。</p>"),
         )
-        assertEquals(listOf("第一部", "第一部 · 1", "02", "第二部", "第二部 · 1"), book.chapters.map { it.title })
+        assertEquals(listOf("第一部", "第一部", "02", "第二部", "第二部"), book.chapters.map { it.title })
     }
 
     @Test
@@ -246,6 +246,26 @@ class EpubReaderTest {
         val marked = """<p>海森堡<a href="n.xhtml#z1"><sup>【14】</sup></a>之前的时光。</p>"""
         val note = """<p><a href="c0.xhtml#z1">【14】</a> 德国物理学家。</p>"""
         assertEquals(listOf("海森堡之前的时光。"), paragraphs(marked + note))
+    }
+
+    @Test
+    fun `a chapter knows the volume the contents file it under`() {
+        val nav = """<nav epub:type="toc"><ol><li><a href="c0.xhtml">第一卷</a><ol><li><a href="c1.xhtml">1</a></li></ol></li></ol></nav>"""
+        val opf = opf(2).replace("</manifest>", """<item id="nav" href="nav.xhtml" properties="nav"/></manifest>""")
+        val book = EpubReader.read(
+            zip(
+                "META-INF/container.xml" to CONTAINER, "OEBPS/content.opf" to opf, "OEBPS/nav.xhtml" to chapter(nav),
+                "OEBPS/c0.xhtml" to chapter("<h1>第一卷</h1>"), "OEBPS/c1.xhtml" to chapter("<p>雪停了。</p>"),
+            )
+        )
+        assertEquals(listOf("第一卷" to "", "1" to "第一卷"), book.chapters.map { it.title to it.part })
+    }
+
+    @Test
+    fun `a bare number linked to a note that links back is a note reference`() {
+        val body = """<p>每位貝尼<a id="b1" href="#f1">1</a>女修，見第<a id="x" href="#top">3</a>章。</p>""" +
+            """<p id="f1" epub:type="footnote"><a href="#b1">1</a> 良好。</p><p id="top">完。</p>"""
+        assertEquals(listOf("每位貝尼女修，見第3章。", "完。"), paragraphs(body))
     }
 
     @Test

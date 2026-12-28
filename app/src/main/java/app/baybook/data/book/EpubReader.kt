@@ -86,12 +86,12 @@ object EpubReader {
             // heading, not by the last subsection listed under it.
             val title = entries.firstOrNull()?.title ?: blocks.firstOrNull()?.let(::openingTitle)
                 // Named after where the contents say we are: a sentence of the story is no name.
-                ?: if (skip || blocks.isEmpty()) "" else "$part · ${++untitled}"
-            entries.lastOrNull()?.takeIf { list.isEmpty() }?.let {
-                part = it.title
+                ?: if (skip || blocks.isEmpty()) "" else if (++untitled == 1) part else "$part · $untitled"
+            entries.lastOrNull()?.takeIf { list.isEmpty() }?.let { it.part.ifEmpty { it.title } }?.takeIf { it != part }?.let {
+                part = it
                 untitled = 0
             }
-            Page(SourceChapter(idref, title, blocks, skip), marks)
+            Page(SourceChapter(idref, title, blocks, skip, entries.firstOrNull()?.part.orEmpty()), marks)
         }
         if (pages.isEmpty()) throw AppException(ErrorCode.BOOK_MALFORMED, "empty spine")
 
@@ -110,8 +110,8 @@ object EpubReader {
 
     // ── Several chapters in one file ──────────────────────────────────────────
 
-    /** A line of the table of contents; [anchor] is the place inside the file, or empty. */
-    private class Entry(val path: String, val anchor: String, val title: String)
+    /** A line of the table of contents, under [part] or at the top; [anchor] is the place inside the file, or empty. */
+    private class Entry(val path: String, val anchor: String, val title: String, val part: String)
 
     /** A heading the table of contents lists, with [at] blocks of its file before it. */
     private class Mark(val entry: Entry, val level: String, val at: Int)
@@ -142,7 +142,7 @@ object EpubReader {
                 if (before.all { it is Block.Heading }) continue
                 out += next.copy(blocks = before)
                 from = mark.at
-                next = whole.copy(id = "${whole.id}#${mark.entry.anchor}", title = mark.entry.title)
+                next = whole.copy(id = "${whole.id}#${mark.entry.anchor}", title = mark.entry.title, part = mark.entry.part)
             }
             out + next.copy(blocks = whole.blocks.drop(from))
         }
@@ -214,7 +214,10 @@ object EpubReader {
         val doc = parseXhtml(zip, navPath) ?: return emptyList()
         val navDir = navPath.substringBeforeLast('/', "")
         val toc = doc.selectFirst("nav[epub:type~=toc]") ?: doc.selectFirst("nav") ?: return emptyList()
-        return toc.select("a[href]").mapNotNull { entry(navDir, it.attr("href"), it.text()) }
+        return toc.select("a[href]").mapNotNull {
+            val above = it.closest("li")?.parent()?.closest("li")?.selectFirst("a, span")
+            entry(navDir, it.attr("href"), it.text(), above?.text())
+        }
     }
 
     /** EPUB 2 NCX, identified by its media type rather than its file extension. */
@@ -226,14 +229,16 @@ object EpubReader {
         val doc = parseXml(zip, ncxPath) ?: return emptyList()
         val ncxDir = ncxPath.substringBeforeLast('/', "")
         return doc.select("navPoint").mapNotNull { point ->
-            entry(ncxDir, point.selectFirst("content")?.attr("src").orEmpty(), point.selectFirst("navLabel > text")?.text().orEmpty())
+            entry(ncxDir, point.selectFirst("content")?.attr("src").orEmpty(), label(point).orEmpty(), point.parent()?.closest("navPoint")?.let(::label))
         }
     }
 
+    private fun label(point: Element): String? = point.selectFirst("navLabel > text")?.text()
+
     /** Known by its whole path: two chapters in different folders may share a file name. */
-    private fun entry(dir: String, href: String, title: String): Entry? =
+    private fun entry(dir: String, href: String, title: String, part: String?): Entry? =
         if (title.isBlank()) null
-        else Entry(EpubPaths.resolve(dir, href), EpubPaths.percentDecode(href.substringAfter('#', "")), title)
+        else Entry(EpubPaths.resolve(dir, href), EpubPaths.percentDecode(href.substringAfter('#', "")), title, part.orEmpty())
 
     /** Tags without their namespace prefix, which is each file's own choice: `item` or `opf:item`. */
     private fun parseXml(zip: ZipFile, entryPath: String): Document? {

@@ -22,7 +22,9 @@ package app.baybook.domain.text
  * 5: an EPUB file holding several chapters is cut into them.
  * 6: contents pages made by hand, Chinese copyright data and notes marked 【1】 go; a file
  *    without a title is not named after its first sentence.
+ * 7: chapters of the same name say which volume they are in; bare note numbers and
+ *    copyright pages in traditional Chinese go.
  */
 object TextPipeline {
-    const val VERSION = 6
+    const val VERSION = 7
 }

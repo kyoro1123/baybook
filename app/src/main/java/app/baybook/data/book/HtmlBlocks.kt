@@ -20,6 +20,8 @@ object HtmlBlocks {
 
     /** [atHeading] hears of each heading on the way, and how many blocks stand before it. */
     fun of(body: Element, atHeading: (Element, Int) -> Unit = { _, _ -> }): List<Block> {
+        // First, while the notes they lead to are still there to tell them by.
+        body.select("a[href^=#]").filter { isPairedMarker(body, it) }.forEach { it.remove() }
         body.select(UNSPEAKABLE).remove()
         body.select("sup").filter { isNoteMarker(it) }.forEach { it.remove() }
         body.select("a[href]").filter { isNoteLink(it) }.forEach { link ->
@@ -130,6 +132,17 @@ object HtmlBlocks {
         val text = a.text().trim()
         return NOTE_MARKER.matches(text) && (a.parents().any { it.tagName() == "sup" } || a.selectFirst("sup") != null ||
             text.startsWith("[") || text.startsWith("【") || text.firstOrNull()?.let { it in "①②③④⑤⑥⑦⑧⑨⑩*†‡" } == true)
+    }
+
+    /**
+     * A bare "1" in the running text, linked to a place that links back to it. Opening its
+     * paragraph it is the note's own number, and stays with the note.
+     */
+    private fun isPairedMarker(body: Element, a: Element): Boolean {
+        val text = a.text().trim()
+        if (a.id().isEmpty() || !NOTE_MARKER.matches(text) || a.closest("p, li")?.text().orEmpty().startsWith(text)) return false
+        val note = body.getElementById(a.attr("href").drop(1)) ?: return false
+        return note.select("a[href]").any { it.attr("href") == "#${a.id()}" }
     }
 
     private val NOTE_MARKER = Regex("[\\[［【(（]?\\s*(\\d{1,3}|[a-z]|[①-⑳]|\\*{1,3}|[†‡])\\s*[\\]］】)）]?")
