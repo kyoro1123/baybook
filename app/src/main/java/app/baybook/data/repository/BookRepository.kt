@@ -145,7 +145,8 @@ class BookRepository @Inject constructor(
     /**
      * Cleaning a book again under the current pipeline. Chapters keep their ids, so
      * progress carries over, moved in proportion where a chapter now counts more or fewer
-     * sentences; ones the new rules leave empty disappear with their rows.
+     * sentences; ones the new rules leave empty disappear with their rows, and a reader who
+     * was in one of them finds the book open at the same share of the whole.
      * Spoken audio needs no clearing: it is addressed by the text it says.
      */
     private suspend fun reindex(book: BookEntity) {

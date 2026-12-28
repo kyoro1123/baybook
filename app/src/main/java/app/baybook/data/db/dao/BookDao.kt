@@ -8,6 +8,7 @@ import androidx.room.Transaction
 import app.baybook.data.db.BookWithChapters
 import app.baybook.data.db.entity.BookEntity
 import app.baybook.data.db.entity.ChapterEntity
+import app.baybook.data.db.entity.ReadingProgressEntity
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -42,15 +43,45 @@ interface BookDao {
     /**
      * A re-cleaned book's chapters, in one step: those the new rules no longer produce
      * go, the rest are rewritten under their old ids, and the book is marked current.
+     * If the chapter being read is one that went, the book opens as far in as it was.
      */
     @Transaction
     suspend fun replaceChapters(bookId: String, chapters: List<ChapterEntity>, textVersion: Int) {
+        val place = lastPlace(bookId)?.takeIf { place -> chapters.none { it.id == place.chapterId } }
+        val read = place?.let { sentencesBefore(bookId, it.chapterId) + it.sentenceIndex }
+        val total = sentences(bookId)
         deleteChaptersExcept(bookId, chapters.map { it.id })
         // While the old rows still say how many sentences there were.
         chapters.forEach { rescaleProgress(it.id, it.sentenceCount) }
         insertChapters(chapters)
+        if (read != null && total > 0) {
+            var left = (read.toLong() * chapters.sumOf { it.sentenceCount } / total).toInt()
+            val chapter = chapters.firstOrNull { c -> (left < c.sentenceCount).also { if (!it) left -= c.sentenceCount } }
+            if (chapter != null) {
+                saveProgress(ReadingProgressEntity(bookId, chapter.id, left))
+                resumeAt(bookId, chapter.id)
+            }
+        }
         setTextVersion(bookId, textVersion)
     }
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun saveProgress(place: ReadingProgressEntity)
+
+    @Query("UPDATE books SET lastChapterId = :chapterId WHERE id = :bookId")
+    suspend fun resumeAt(bookId: String, chapterId: String)
+
+    @Query("SELECT p.* FROM reading_progress p JOIN books b ON b.id = p.bookId AND b.lastChapterId = p.chapterId WHERE b.id = :bookId")
+    suspend fun lastPlace(bookId: String): ReadingProgressEntity?
+
+    @Query("SELECT COALESCE(SUM(sentenceCount), 0) FROM chapters WHERE bookId = :bookId")
+    suspend fun sentences(bookId: String): Int
+
+    @Query(
+        "SELECT COALESCE(SUM(sentenceCount), 0) FROM chapters WHERE bookId = :bookId " +
+            "AND `index` < (SELECT `index` FROM chapters WHERE id = :chapterId)"
+    )
+    suspend fun sentencesBefore(bookId: String, chapterId: String): Int
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insert(book: BookEntity)
