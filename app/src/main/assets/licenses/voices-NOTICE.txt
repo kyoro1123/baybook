@@ -23,3 +23,8 @@ Speech engine
   crates regex, regex-syntax, regex-automata, aho-corasick, memchr (MIT or
   Apache 2.0; memchr and aho-corasick also Unlicense), fancy-regex, bit-set and
   bit-vec (MIT or Apache 2.0).
+
+Translator
+  Hy-MT3-1.8B model weights: Tencent, Apache License 2.0 (downloaded on first use).
+  llama.cpp (https://github.com/ggml-org/llama.cpp, build b13455): the ggml authors,
+  MIT License.

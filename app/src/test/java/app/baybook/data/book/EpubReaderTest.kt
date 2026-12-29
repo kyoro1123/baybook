@@ -294,19 +294,15 @@ class EpubReaderTest {
 
     @Test
     fun `a damaged file is malformed, not a crash`() {
-        val broken = listOf(
-            File.createTempFile("baybook-test", ".mobi").apply {
-                deleteOnExit()
-                writeBytes(ByteArray(200) { -1 }.also { "BOOKMOBI".toByteArray().copyInto(it, 60) })
-            },
-        )
-        for (file in broken) {
-            try {
-                BookFiles.read(file, "x.mobi")
-                fail("expected a malformed refusal")
-            } catch (e: AppException) {
-                assertEquals(ErrorCode.BOOK_MALFORMED, e.code)
-            }
+        val broken = File.createTempFile("baybook-test", ".mobi").apply {
+            deleteOnExit()
+            writeBytes(ByteArray(200) { -1 }.also { "BOOKMOBI".toByteArray().copyInto(it, 60) })
+        }
+        try {
+            BookFiles.read(broken, "x.mobi")
+            fail("expected a malformed refusal")
+        } catch (e: AppException) {
+            assertEquals(ErrorCode.BOOK_MALFORMED, e.code)
         }
     }
 

@@ -60,9 +60,8 @@ class PaletteTest {
 
     private fun everySurface(check: (Colours, Color, String) -> Unit) {
         for (colours in themes) {
-            val panes = mapOf("glass" to colours.Glass)
             check(colours, colours.Background, "page, dark=${colours.isDark}")
-            for ((name, pane) in panes) check(colours, pane, "$name, dark=${colours.isDark}")
+            check(colours, colours.Glass, "glass, dark=${colours.isDark}")
         }
     }
 

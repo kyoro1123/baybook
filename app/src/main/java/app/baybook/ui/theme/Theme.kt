@@ -20,8 +20,9 @@ import app.baybook.domain.model.Star
  * Both are made the same way, for reading for an hour:
  *  - Dark is Nord, slate blue and snow; light is parchment and brown ink, with the red
  *    of Flexoki. One is as soft as the other: words stand at 11:1 on both pages.
- *  - A ground that is neither black nor white, and one text colour on it. Pure white on pure black is 21:1, where strokes bloom into the black;
- *    black on pure white glares. 7:1 is what comfortable reading needs.
+ *  - A ground that is neither black nor white, and one text colour on it. Pure white on
+ *    pure black is 21:1, where strokes bloom into the black; black on pure white glares.
+ *    7:1 is what comfortable reading needs.
  *  - Hierarchy by opacity of that one text colour, never by hue.
  *  - What floats is lighter than the page, in the light as in the dark: nearer is lighter.
  *  - One accent, for things that can be pressed and nothing else: ice by night, a deep red

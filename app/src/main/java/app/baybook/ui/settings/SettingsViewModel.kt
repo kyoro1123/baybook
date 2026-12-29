@@ -44,7 +44,7 @@ class SettingsViewModel @Inject constructor(
     /** Null until read: the mark would start on the wrong choice and slide to the right one. */
     val appearance: StateFlow<Appearance?> = settings.nightMode.map(Appearance::of)
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
-    /** Null also where the phone has none to offer. */
+    /** Null until the phone has been asked. */
     val npuState: StateFlow<NpuState?> = npu.state.stateIn(viewModelScope, SharingStarted.Eagerly, null)
     val supported: Boolean = DeviceProfile.supportsLocalModels
     val version: String = BuildConfig.VERSION_NAME

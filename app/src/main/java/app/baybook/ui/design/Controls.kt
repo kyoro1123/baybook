@@ -442,8 +442,8 @@ fun TextAction(text: String, onClick: () -> Unit, enabled: Boolean = true) {
 
 /**
  * A plain dot, like the one the system shows while the microphone is on: green while the
- * thing works, red while it does not. It
- * only shows; the button at the end of the row is what is pressed, and says what it will do.
+ * thing works, red while it does not. It only shows; the button at the end of the row is
+ * what is pressed, and says what it will do.
  */
 @Composable
 fun Lamp(working: Boolean) {

@@ -56,8 +56,8 @@ fun proseStyle(language: Language, size: TextUnit = 17.sp): TextStyle = TextStyl
 )
 
 /**
- * English prose. Literata was drawn for Google Play
- * Books to be read at length on a phone: a book face, but with sturdy serifs and little
+ * English prose. Literata was drawn for Google Play Books to be read at length on a
+ * phone: a book face, but with sturdy serifs and little
  * contrast between thick and thin, so it does not shimmer light-on-dark the way a
  * classic book face's hairlines do. One weight is all prose needs — emphasis on the page
  * is brightness, never bold. Chinese stays in the system sans: a song-style face's thin

@@ -86,7 +86,8 @@ import org.robolectric.annotation.GraphicsMode
  * Not a golden-image comparison: these exist so a change to the UI can be looked at —
  * by whoever is making it — before it reaches a phone. There is no backdrop, so panels are
  * their plain fallback, without the lens; layout, type, colour and edges are faithful.
- * Each in the dark and, as `_light`, in the light. In Chinese, the default; the `_en` shots show the same screens with English words.
+ * Each in the dark and, as `_light`, in the light. In Chinese, the default; the `_en`
+ * shots show the same screens with English words.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)

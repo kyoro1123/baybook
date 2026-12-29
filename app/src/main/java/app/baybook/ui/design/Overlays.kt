@@ -55,8 +55,7 @@ import kotlinx.coroutines.launch
 
 /**
  * A sheet that rises over the screen as a floating [panel]: inset from the sides and
- * bottom, rounded all round — the same object as the reader's player, only taller, and in
- * thicker glass, so that the page is light and shade behind the list and never words.
+ * bottom, rounded all round — the same object as the reader's player, only taller.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

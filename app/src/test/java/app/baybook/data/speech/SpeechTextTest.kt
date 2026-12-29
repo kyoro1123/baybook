@@ -23,7 +23,7 @@ class SpeechTextTest {
     fun `foreign or broken uris are not requests`() {
         assertNull(SpeechRequest.fromUri("https://example.com/a.mp3"))
         assertNull(SpeechRequest.fromUri("speech://s?v=nobody&l=zh&t=x"))
-        assertNull(SpeechRequest.fromUri("speech://s?v=serena&l=zh"))
+        assertNull(SpeechRequest.fromUri("speech://s?v=zh_male_1&l=zh"))
     }
 
     @Test
