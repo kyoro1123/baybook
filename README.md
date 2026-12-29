@@ -52,7 +52,7 @@ Leave a cover alone and it's just the cover. Give the book a star and its foil g
 
 ## Made for long reads
 
-Warm grey on near-black at night, dark ink on warm paper by day, switching along with your phone. English books are set in Literata, a typeface designed for reading on screens, and paragraphs follow the book's own.
+Snow white on slate blue at night, brown ink on parchment by day, switching along with your phone. English books are set in Literata, a typeface designed for reading on screens, and paragraphs follow the book's own.
 
 Tables of contents, footnotes, copyright pages and the ads stamped into web novels are cleared out when you import a book, so what you see and hear is the story. Baybook opens EPUB, MOBI, AZW3 and TXT.
 
@@ -60,7 +60,7 @@ A big library stays easy to get around. Sort it by title and run a finger down t
 
 ## Privacy
 
-The voice and the translation run on your phone, and your books and progress stay there. No account, no analytics, no ads.
+The voice and the translation run on your phone, and your books and progress stay there; the only copy is Android's own backup, if you have it switched on. No account, no analytics, no ads.
 
 Baybook goes online for two things: downloading its models the first time, and checking GitHub for a new version when you open it, at most once a day.
 
@@ -70,9 +70,15 @@ Baybook goes online for two things: downloading its models the first time, and c
 2. In the app, tap **Download the voice model** and pick whichever source is fastest. It's a little over 1 GB, so Wi-Fi is a good idea. You can read while it downloads.
 3. Tap **＋** to add your books, as many at once as you like, then open one and press play.
 
-The voice and the translator need a flagship phone from the last few years (Snapdragon 8 Gen 1 or Dimensity 9000 and up). The two models take about 2.5 GB, and the audio you've listened to is kept in up to 2 GB more. On a phone that can't run them, Baybook is still a perfectly good reader.
+The voice and the translator need a flagship phone from the last few years (Snapdragon 8 Gen 1 or Dimensity 9000 and up). The two models take about 2.5 GB, and the audio you've listened to is kept in up to 2 GB more. On a phone that can't run them, Baybook is still a perfectly good reader. With a Snapdragon 8 Gen 2 or newer, it can hand much of the work to the NPU, which is quicker and easier on the battery.
 
 When a major version comes out, the library tells you. Install it over the old one without uninstalling first, and your books and progress stay.
+
+## Where it's going
+
+Baybook does what it set out to do, and no new features are planned. From here on it gets bug fixes, and new voice and translation models as their makers release them.
+
+Found a bug? [Open an issue](https://github.com/kyoro1123/baybook/issues), or send a fix. Want something it doesn't do? Take the code and make it yours; the notes for developers below show where to start.
 
 <br />
 
@@ -92,6 +98,20 @@ git -C third_party/zonos3 submodule update --init --depth 1 servers/ggml/ggml th
 ```
 
 You'll need JDK 21, the Android SDK, NDK `30.0.16248370`, CMake `4.1.2`, Python and [rustup](https://rustup.rs), which fetches the Rust version pinned in `app/src/main/cpp/rust-toolchain.toml`. Signing is optional: put `BAYBOOK_KEYSTORE` and `BAYBOOK_KEYSTORE_PASSWORD` in `local.properties`, or the debug key is used. Pushing a `v*` tag makes CI build and publish a signed release.
+
+NPU support also needs Qualcomm's [Hexagon SDK](https://github.com/snapdragon-toolchain/hexagon-sdk/releases) 6.4.0.2, with `HEXAGON_SDK_ROOT` in `local.properties` pointing at it. Without it you get a build that runs on the CPU alone.
+
+**Making it your own.** Kotlin paths are under `app/src/main/java/app/baybook`, native ones under `app/src/main/cpp`.
+
+| To change | Start with |
+|---|---|
+| The voice model | `data/model/ModelStore.kt` and `ModelSource.kt` for the files and where they come from, `tts_jni.cpp` for running it. Raise `ENGINE_VERSION` in `data/speech/SpeechText.kt`, or old audio keeps playing from the cache. |
+| The translation model | The same two model files, then `data/translation/Translator.kt` for the prompt and `mt_jni.cpp` for running it. Raise `MODEL_VERSION` in `Translator.kt`. |
+| The voices | Put a ZONOS3 speaker embedding (`.npy`) in `assets/voices`, then add it to `domain/model/Voice.kt`, `ui/voice/VoicePicker.kt` and both `strings.xml` files. |
+| How books are cleaned up | `domain/book` and `data/book`. Raise `TextPipeline.VERSION`, and books already on the shelf are processed again. |
+| Colours, type and glass | `ui/theme` and `ui/design` |
+
+Before you publish a version of your own, give it its own name, icon and `applicationId`, and point `RELEASES` in `data/update/UpdateStore.kt` at your repository. Otherwise it will offer your readers our updates.
 
 The voice and the translator run on 64-bit ARM chips with i8mm. Switching the app's language needs Android 13.
 

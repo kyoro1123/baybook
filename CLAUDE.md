@@ -3,6 +3,7 @@
 安卓电子书阅读器（EPUB、MOBI/AZW3、TXT），像音乐播放器一样既能读也能听：ZONOS3-Mini 在手机上实时生成朗读（不联网、不需要服务器），分段滚轮让文字跟着声音一段一段走；点「译文」用 Hy-MT 在手机上翻译当前段（中英互译）。
 
 - **文档只有三份**，不要再加：`docs/design.md`（做什么 + 怎么做，含调参记录）、README（给外人看，`README.md` 英文为主页，`README.zh-CN.md` 中文，各自地道地写，改一份要同步另一份；写成产品介绍的样子：图为主、话少、不列参数，技术内容只放在最后折叠的「给开发者」里）、本文件（怎么干活 + 定过的规矩）。新决定写进其中一处。
+- **功能已经做完**（用户 2026-12-30 定）：从 3.6 起只修 bug、跟着官方模型更新做适配，不再加新功能。这个项目是给别人改的基底，想要别的功能请他们自己 fork；收到功能建议也这样回复。
 - **三根支柱**：读听之间的分段（`domain/text`）、实时朗读（`data/speech` + `app/src/main/cpp`）、简单的中英学习（点「译文」看当前段译文）。不加别的。
 - **一切为核心体验服务**（用户 2026-12 定）：力气花在读、听、看译文上。配套功能（模型下载、设置、存储……）够用就好：优先交给系统，不为少见情况加机制和按钮，「最佳实践」不等于做全。不写「以防万一」的代码：只为真出现过的问题加判断、缓存、重试和宽限，能重来一次就好的不做合并和恢复。动手前先想它在应用里有多重要，再决定写多少代码；拿不准就先说方案。
 - 界面功能保持克制，不加用户没要的个性化选项。
@@ -26,6 +27,7 @@
 - 签名：`~\.android\readio.jks`，备份在 `OneDrive\Backups\readio\`；路径与密码在 `local.properties`（路径里的 `:` 要写成 `\:`，否则 lint 报错），键是 `BAYBOOK_KEYSTORE` / `BAYBOOK_KEYSTORE_PASSWORD`。debug/release 同一把钥匙。钥匙文件名、里面的别名 `readio`、CI secrets `READIO_KEYSTORE_B64` / `READIO_KEYSTORE_PASSWORD` 沿用改名前的，不要改（改了旧钥匙对不上）
 - Rust：Scoop `main/rustup-gnu`（GNU 版自带链接器，不需要 Visual Studio），工具链 1.100.1 + `aarch64-linux-android` 目标
 - 原生构建（朗读与翻译从源码编译）：sdkmanager 装的 NDK `30.0.16248370` 与 CMake `4.1.2`；Scoop `python`（ggml 配置时要）、`ninja`
+- 高通 Hexagon SDK 6.4.0.2：在 `~\.android\hexagon-sdk\6.4.0.2`，`local.properties` 的 `HEXAGON_SDK_ROOT` 指过去；没有它也能编译，只是没有 NPU 加速（CI 自己下载同一版本）
 - 源码是子模块：`git submodule update --init`，再 `git -C third_party/zonos3 submodule update --init --depth 1 servers/ggml/ggml third_party/zyphra-textnorm`（fusealign 是服务端用的，不要拉）
 - 跑 gradle 前的 PowerShell 环境：`JAVA_HOME`、`ANDROID_HOME`、`RUSTUP_HOME`、`CARGO_HOME` 若没有就从用户环境变量读（`$env:JAVA_HOME = [Environment]::GetEnvironmentVariable("JAVA_HOME","User")`，其余同理）；把 `~\scoop\apps\python\current`、`~\scoop\shims`、`$env:CARGO_HOME\bin` 加到 `Path` 前面
 - GitHub：gh 已登录，网络偶尔不稳，失败先重试；`git push` 报 schannel 握手失败时用 `git -c http.sslBackend=openssl push`
@@ -108,7 +110,7 @@ adb exec-out screencap -p > shot.png      # 看手机当前屏幕
 - 合成与界面怎么分 CPU/GPU 交给系统调度，应用里不写让路、暂停合成之类的调度。
 - 送进模型的文字只做最少的清理（`cleanForTts`）：删网址、给没有结尾标点的段补句号、去掉中文字间的空格；标点原样保留，停顿交给模型自己判断。每段给模型同一档响度和清亮度（`tts_jni.cpp` 的 `condition_buckets`），不对生成的声音做增益处理。
 - 要在几种方案里挑一个的调参先在电脑上用 `tools/tts-ab` 对真书 A/B，结论记在 design.md「调参记录」；明显的修正（比如文字被删错了）直接改，装机听。
-- 原生层两个库，都只用 CPU：`libbaybook_tts.so`（Zyphra 官方运行时的核心，源文件在 CMakeLists 里逐个列出，升级子模块后链接报错就是上游挪了文件；`patches/` 里是我们自己给 ggml 打的补丁，打不上就看上游是否已经改好）与 `libbaybook_mt.so`（上游 llama.cpp）。两份 ggml 互不可见（全部符号隐藏）。
+- 原生层两个库，默认用 CPU，有骁龙 NPU 时声码器和翻译放到 NPU 上（`npu.h`、`Npu.kt`）：`libbaybook_tts.so`（Zyphra 官方运行时的核心，源文件在 CMakeLists 里逐个列出，升级子模块后链接报错就是上游挪了文件；`patches/` 里是我们自己给 ggml 打的补丁，打不上就看上游是否已经改好）与 `libbaybook_mt.so`（上游 llama.cpp）。两份 ggml 互不可见（全部符号隐藏）。
 - 说慢或说烫，先用 `simpleperf` 量时间花在哪个函数上再改（design.md「性能记录」）。线程数不能超过系统此刻给的核心数，否则几乎停住（`fit_threads`）。
 - 生成循环照官方服务端逐帧走，开着 LACI 对齐守卫（漏念、卡住、念过头时退回重念），取消是循环每帧看一眼标记。数字、符号读法用官方 zyphra-textnorm（版本锁在 `app/src/main/cpp/rust-toolchain.toml`）。语气控制 steer.gguf 运行时支持，暂未接入。
 - 音色是 `assets/voices/<id>.npy`（896 字节声纹）：加音色就是加一个文件、一个枚举、两份字符串，来源写进 `assets/licenses/voices-NOTICE.txt`。
