@@ -74,6 +74,9 @@ void set_tokens(llama_batch_ext * batch, const llama_token * tokens, int32_t n, 
     llama_batch_ext_set_output_logits(batch, n - 1, true);
 }
 
+// As small as a passage allows. An NPU program can address 3 GB on a Snapdragon 8 Gen 2, the
+// voice and the translator share it, and when it runs out the whole app is ended: with
+// llama.cpp's own sizes the two came to 2.8 GB there, with these to 2.3.
 bool open(Translator & t, const std::string & path, int threads, bool npu) {
     ggml_backend_dev_t device = npu ? ggml_backend_dev_by_type(GGML_BACKEND_DEVICE_TYPE_GPU) : nullptr;
     if (npu && !device) return false;
@@ -81,9 +84,11 @@ bool open(Translator & t, const std::string & path, int threads, bool npu) {
     llama_model_params mp = llama_model_default_params();
     mp.devices      = devices;
     mp.n_gpu_layers = npu ? 99 : 0;
+    mp.no_host      = true;  // the word table is read by the CPU only
     llama_context_params cp = llama_context_default_params();
-    cp.n_ctx               = 4096;
+    cp.n_ctx               = 2048;  // the longest passage and its longest answer
     cp.n_batch             = 2048;
+    cp.n_ubatch            = 128;
     cp.n_threads           = threads;
     cp.n_threads_batch     = threads;
     cp.op_offload          = npu;
