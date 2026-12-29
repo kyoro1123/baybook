@@ -18,13 +18,14 @@ import app.baybook.domain.model.Star
  * The app's colours, in the dark and in the light: one set of roles, two sets of values.
  *
  * Both are made the same way, for reading for an hour:
- *  - A warm ground that is neither black nor white, and one warm text colour on it at
- *    about 13:1. Pure white on pure black is 21:1, where strokes bloom into the black;
+ *  - Dark is Nord, slate blue and snow; light is parchment and brown ink, with the red
+ *    of Flexoki. One is as soft as the other: words stand at 11:1 on both pages.
+ *  - A ground that is neither black nor white, and one text colour on it. Pure white on pure black is 21:1, where strokes bloom into the black;
  *    black on pure white glares. 7:1 is what comfortable reading needs.
  *  - Hierarchy by opacity of that one text colour, never by hue.
  *  - What floats is lighter than the page, in the light as in the dark: nearer is lighter.
- *  - One amber accent, for things that can be pressed and nothing else. By day it is a
- *    deep amber, since the light one cannot be read on paper.
+ *  - One accent, for things that can be pressed and nothing else: ice by night, a deep red
+ *    by day. What is chosen is marked by a pale capsule, not by a colour.
  *
  * Every pairing is held to its contrast by `PaletteTest`; change a value there and see.
  */
@@ -41,11 +42,10 @@ class Colours(
     val TertiaryFill: Color,
     /** The one accent. Interactive things only — never decoration. */
     val Accent: Color,
-    /** Text and glyphs on a filled accent. */
-    val OnAccent: Color,
     val Destructive: Color,
-    /** The lamp of something that is on and working; [Destructive] is the one of what is not. */
+    /** The lamps of what works and of what does not: purer than any word's colour, or they would not seem lit. */
     val Working: Color,
+    val Failing: Color,
     /** Over the page while a sheet or an alert is up. */
     val Scrim: Color,
     /** The marks a reader puts on books: one colour each, the rainbow several. */
@@ -58,41 +58,42 @@ class Colours(
     val Glass: Color = lerp(Background, Color.White, 0.05f)
 }
 
-val DarkColours = Color(0xFFDDD8CF).let { label ->
-    val amber = Color(0xFFE5A55D)
+/** Nord: nord0 for the page, nord6 for words, nord8 for what can be pressed. */
+val DarkColours = Color(0xFFECEFF4).let { label ->
     Colours(
         isDark = true,
-        Background = Color(0xFF161513),
+        Background = Color(0xFF2E3440),
         Label = label,
-        SecondaryLabel = label.copy(alpha = 0.66f),
-        TertiaryLabel = label.copy(alpha = 0.38f),
-        Separator = label.copy(alpha = 0.13f),
+        SecondaryLabel = label.copy(alpha = 0.72f),
+        TertiaryLabel = label.copy(alpha = 0.42f),
+        Separator = label.copy(alpha = 0.14f),
         SecondaryFill = label.copy(alpha = 0.14f),
         TertiaryFill = label.copy(alpha = 0.08f),
-        Accent = amber,
-        OnAccent = Color(0xFF1A1206),
-        Destructive = Color(0xFFF0857B),
-        Working = Color(0xFF5CC98A),
+        Accent = Color(0xFF88C0D0),
+        // Nord's own red, lighter: as it is, it cannot be read on slate.
+        Destructive = Color(0xFFF4ADB3),
+        Working = Color(0xFF30D158),
+        Failing = Color(0xFFFF6259),
         Scrim = Color.Black.copy(alpha = 0.45f),
         Stars = stars(0xFFF0655C, 0xFFEFC03F, 0xFF5CC98A, 0xFF5AA9F2, 0xFFA98BF5, 0xFFF48FC0),
     )
 }
 
-val LightColours = Color(0xFF2C2925).let { label ->
-    val amber = Color(0xFF8A5510)
+/** Parchment: near white it glared beside the slate of the dark theme. */
+val LightColours = Color(0xFF3A322A).let { label ->
     Colours(
         isDark = false,
-        Background = Color(0xFFF5F1E9),
+        Background = Color(0xFFF4ECD8),
         Label = label,
-        SecondaryLabel = label.copy(alpha = 0.72f),
+        SecondaryLabel = label.copy(alpha = 0.76f),
         TertiaryLabel = label.copy(alpha = 0.42f),
         Separator = label.copy(alpha = 0.13f),
-        SecondaryFill = label.copy(alpha = 0.12f),
+        SecondaryFill = label.copy(alpha = 0.10f),
         TertiaryFill = label.copy(alpha = 0.06f),
-        Accent = amber,
-        OnAccent = Color(0xFFFFF9EF),
-        Destructive = Color(0xFFB0382E),
-        Working = Color(0xFF23824C),
+        Accent = Color(0xFFAF3029),
+        Destructive = Color(0xFFAF3029),
+        Working = Color(0xFF12983C),
+        Failing = Color(0xFFE0352B),
         Scrim = Color.Black.copy(alpha = 0.28f),
         Stars = stars(0xFFC93A32, 0xFFA87900, 0xFF23824C, 0xFF2468B8, 0xFF7048C8, 0xFFC23E84),
     )
@@ -113,7 +114,7 @@ val Palette: Colours
 /** What Material's own parts (the sheet, the text cursor, selection) take their colours from. */
 private fun Colours.scheme() = (if (isDark) darkColorScheme() else lightColorScheme()).copy(
     primary = Accent,
-    onPrimary = OnAccent,
+    onPrimary = Background,
     background = Background,
     onBackground = Label,
     surface = Background,

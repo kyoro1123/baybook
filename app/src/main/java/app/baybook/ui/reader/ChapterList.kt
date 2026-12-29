@@ -114,14 +114,16 @@ fun ChapterList(
         }
         LazyColumn(
             state = listState,
-            // The last row ends above the panel's round corners, which cut into its amber bar.
+            // The last row ends above the panel's round corners, which cut into its capsule.
             contentPadding = PaddingValues(bottom = 12.dp),
             modifier = Modifier.weight(1f).fillMaxWidth(),
         ) {
             itemsIndexed(shown, key = { _, row -> row.id }) { index, row ->
                 ChapterRowItem(row = row, current = row.id == currentId, onClick = { onOpen(row.id) })
                 // Under the row, not over it: the list opens on a row, right below the field's own line.
-                if (index < shown.lastIndex) RowDivider()
+                // None along the current chapter's capsule, which has an edge of its own.
+                val beside = row.id == currentId || shown.getOrNull(index + 1)?.id == currentId
+                if (index < shown.lastIndex && !beside) RowDivider()
             }
         }
     }
@@ -159,20 +161,14 @@ private fun ChapterRowItem(
             .heightIn(min = 56.dp)
             .then(if (row.isEmpty) Modifier else Modifier.pressable(onClick = onClick))
             .semantics { if (current) stateDescription = listening }
-            .padding(end = PageInset, top = 8.dp, bottom = 8.dp),
+            // The chapter being read lies in a pale capsule, as whatever is chosen does: in a
+            // list of fifty, bold alone does not carry.
+            .padding(horizontal = ChosenInset)
+            .background(if (current) Palette.SecondaryFill else Color.Transparent, RoundedCornerShape(20.dp))
+            .padding(horizontal = PageInset - ChosenInset, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // The chapter being read is marked, not merely bolder: in a list of fifty,
-        // weight alone does not carry. A bar at the edge marks it without adding a
-        // column of icons every other row leaves empty.
-        Box(
-            Modifier
-                .width(3.dp)
-                .height(24.dp)
-                .clip(RoundedCornerShape(topEnd = 2.dp, bottomEnd = 2.dp))
-                .background(if (current) Palette.Accent else Color.Transparent),
-        )
-        Column(Modifier.weight(1f).padding(start = PageInset - 3.dp)) {
+        Column(Modifier.weight(1f)) {
             Text(
                 chapterTitle(row.title, row.index),
                 style = MaterialTheme.typography.bodyLarge.copy(
@@ -182,7 +178,6 @@ private fun ChapterRowItem(
                     // A cover or a divider: nothing here to open, and saying so is kinder
                     // than letting the tap do nothing.
                     row.isEmpty -> Palette.TertiaryLabel
-                    current -> Palette.Accent
                     else -> Palette.Label
                 },
                 // Two lines: a list need not line up the way a shelf does, and the end of a
@@ -196,6 +191,9 @@ private fun ChapterRowItem(
         }
     }
 }
+
+/** How far the current chapter's capsule keeps from the panel's edge. */
+private val ChosenInset = 8.dp
 
 /**
  * The one line a chapter row can afford under its title: what it is, or how far in the

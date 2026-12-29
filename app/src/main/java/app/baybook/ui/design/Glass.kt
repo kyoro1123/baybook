@@ -61,9 +61,11 @@ fun Modifier.pressable(
     enabled: Boolean = true,
     role: Role? = Role.Button,
     label: String? = null,
+    /** Given by a control that shows the press in a way of its own as well. */
+    interactions: MutableInteractionSource? = null,
     onClick: () -> Unit,
 ): Modifier = composed {
-    val source = remember { MutableInteractionSource() }
+    val source = interactions ?: remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
     val alpha by animateFloatAsState(
         targetValue = if (pressed) PRESSED_ALPHA else 1f,

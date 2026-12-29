@@ -13,10 +13,11 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -47,6 +48,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -56,10 +58,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -69,6 +77,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -78,9 +87,10 @@ import app.baybook.domain.error.ErrorCode
 import app.baybook.domain.reader.Drawer
 import app.baybook.ui.bookTitle
 import app.baybook.ui.chapterTitle
+import app.baybook.ui.design.Drop
+import app.baybook.ui.design.DropsShown
 import app.baybook.ui.design.FeedbackOverlay
 import app.baybook.ui.design.GlassScaffold
-import app.baybook.ui.design.GlassStyle
 import app.baybook.ui.design.GlassTopBar
 import app.baybook.ui.design.Haptic
 import app.baybook.ui.design.ListRow
@@ -89,6 +99,7 @@ import app.baybook.ui.design.PANEL_MOTION_MS
 import app.baybook.ui.design.PageInset
 import app.baybook.ui.design.PanelInset
 import app.baybook.ui.design.PanelShape
+import app.baybook.ui.design.RowDivider
 import app.baybook.ui.design.Section
 import app.baybook.ui.design.SegmentedControl
 import app.baybook.ui.design.Stepper
@@ -96,11 +107,15 @@ import app.baybook.ui.design.TightSectionGap
 import app.baybook.ui.design.crossFade
 import app.baybook.ui.design.drawerEnter
 import app.baybook.ui.design.drawerExit
+import app.baybook.ui.design.droplet
+import app.baybook.ui.design.elastic
 import app.baybook.ui.design.panel
 import app.baybook.ui.design.perform
 import app.baybook.ui.design.pressable
 import app.baybook.ui.design.rememberHaptics
 import app.baybook.ui.design.rememberLastNonNull
+import app.baybook.ui.design.rememberLift
+import app.baybook.ui.design.rememberMark
 import app.baybook.ui.design.windowHeight
 import app.baybook.ui.error.describe
 import app.baybook.ui.theme.Palette
@@ -108,6 +123,7 @@ import app.baybook.ui.theme.proseStyle
 import app.baybook.ui.theme.translationSize
 import app.baybook.ui.voice.VoicePickerViewModel
 import app.baybook.ui.voice.VoiceSection
+import kotlin.math.abs
 import kotlinx.coroutines.delay
 
 @Composable
@@ -346,12 +362,7 @@ private fun PlayerBar(
             .padding(horizontal = PanelInset)
             .padding(bottom = PanelInset),
     ) {
-        val glass = when {
-            settingsOpen -> GlassStyle.Thick
-            state.translation != null -> GlassStyle.Soft
-            else -> GlassStyle.Regular
-        }
-        Column(Modifier.fillMaxWidth().panel(style = glass)) {
+        Column(Modifier.fillMaxWidth().panel()) {
             // In one place, standing on the controls: going from one to the other, the panel is
             // as tall as the taller of the two and never as tall as both.
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
@@ -438,7 +449,7 @@ private fun ModelLink(text: String, action: String?, onClick: () -> Unit, modifi
 
 /**
  * A button beside play: a glyph and the word for it, since a bare glyph has to be learnt.
- * Both are amber while what it opens is open: the colour of what is chosen everywhere.
+ * Both are in the accent while what it opens is open.
  */
 @Composable
 private fun PlayerButton(
@@ -490,6 +501,14 @@ private fun TranslateToggle(on: Boolean, onClick: () -> Unit) {
 
 private enum class PlayGlyph { Play, Pause, Busy }
 
+/** Light on the rounded edge of the play button, from the same side as on the glass. */
+private val PlayEdge = Brush.linearGradient(
+    0f to Color.White.copy(alpha = 0.75f),
+    0.35f to Color.Transparent,
+    0.65f to Color.Transparent,
+    1f to Color.Black.copy(alpha = 0.30f),
+)
+
 /** The one solid shape on the screen, and the only control found without looking. */
 @Composable
 private fun PlayButton(playing: Boolean, busy: Boolean, enabled: Boolean, onClick: () -> Unit) {
@@ -498,8 +517,9 @@ private fun PlayButton(playing: Boolean, busy: Boolean, enabled: Boolean, onClic
     Box(
         Modifier
             .size(60.dp)
-            .clip(CircleShape)
-            .background(if (enabled) Palette.Label else Palette.TertiaryFill)
+            .shadow(if (enabled) 6.dp else 0.dp, CircleShape)
+            .background(if (enabled) Palette.Label else Palette.TertiaryFill, CircleShape)
+            .then(if (enabled) Modifier.border(1.5.dp, PlayEdge, CircleShape) else Modifier)
             .pressable(
                 enabled = enabled,
                 label = label,
@@ -555,15 +575,20 @@ private fun ScrubBar(
     onScrub: (Float) -> Unit,
     onEnd: () -> Unit,
 ) {
-    var dragging by remember { mutableStateOf(false) }
+    // Where the finger has it, which is between paragraphs; the place itself goes by whole ones.
+    var finger by remember { mutableStateOf<Float?>(null) }
+    val held by remember { derivedStateOf { finger != null } }
     val start by rememberUpdatedState(onStart)
     val scrub by rememberUpdatedState(onScrub)
     val end by rememberUpdatedState(onEnd)
     val current by rememberUpdatedState(progress)
-    val thickness by animateDpAsState(if (dragging) 6.dp else 3.dp, tween(MOTION_MS), label = "rule")
-    val knob by animateDpAsState(if (dragging) 16.dp else 10.dp, tween(MOTION_MS), label = "knob")
-    val inset = 8.dp
+    // From its place at once when a chapter opens, gliding after that.
+    val mark = rememberMark(progress.coerceIn(0f, 1f), { finger }, key = enabled)
+    val lift = rememberLift(Drop.Handle, held)
+    // The line's round end, 1.5dp past where it is drawn from, is in line with the words above.
+    val inset = 9.5.dp
     val description = stringResource(R.string.chapter_progress)
+    val (trackColor, doneColor, knobColor) = Triple(Palette.SecondaryFill, Palette.SecondaryLabel, Palette.Label)
 
     BoxWithConstraints(
         Modifier
@@ -574,44 +599,74 @@ private fun ScrubBar(
             .pointerInput(enabled) {
                 if (!enabled) return@pointerInput
                 val track = size.width - 2 * inset.toPx()
-                var at = 0f
-                detectHorizontalDragGestures(
-                    onDragStart = { at = current; dragging = true; start() },
-                    onDragEnd = { dragging = false; end() },
-                    onDragCancel = { dragging = false; end() },
-                ) { _, dx ->
-                    at = (at + dx / track).coerceIn(0f, 1f)
-                    scrub(at)
+                awaitEachGesture {
+                    val down = awaitFirstDown()
+                    val from = current
+                    var moving = false
+                    // The knob goes with the finger from the first pixel; the page only once it is
+                    // clearly a drag, so a thumb that merely touches the bar loses no place.
+                    finger = from
+                    try {
+                        do {
+                            val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                            val moved = change.position.x - down.position.x
+                            val at = from + moved / track
+                            change.consume()
+                            finger = elastic(at, 0f..1f, ScrubGive.toPx() / track)
+                            if (!moving && abs(moved) > viewConfiguration.touchSlop) {
+                                moving = true
+                                start()
+                            }
+                            if (moving) scrub(at.coerceIn(0f, 1f))
+                        } while (change.pressed)
+                    } finally {
+                        finger = null
+                        if (moving) end()
+                    }
                 }
             },
-        contentAlignment = Alignment.CenterStart,
     ) {
-        val track = maxWidth - inset * 2
-        val done = progress.coerceIn(0f, 1f)
-        Box(
-            Modifier
-                .padding(horizontal = inset)
-                .fillMaxWidth()
-                .height(thickness)
-                .clip(CircleShape)
-                .background(Palette.SecondaryFill),
-        ) {
-            Box(
-                Modifier
-                    .fillMaxHeight()
-                    .fillMaxWidth(done)
-                    .background(Palette.SecondaryLabel),
-            )
+        val edge = with(LocalDensity.current) { inset.toPx() }
+        val track = constraints.maxWidth - 2 * edge
+        val middle = constraints.maxHeight / 2f
+        // The knob stops where its own edge meets the line's end. Held, it keeps in by as much
+        // as the ends can be pulled: the drop is wide, and the panel would cut it off.
+        val (resting, room) = with(LocalDensity.current) { 3.5.dp.toPx() to ScrubGive.toPx() }
+        fun knobAt(): Offset {
+            val within = resting + (room - resting) * lift.value.coerceIn(0f, 1f)
+            return Offset(edge + within + (track - 2 * within) * mark.at, middle)
         }
-        Box(
+        Canvas(
             Modifier
-                .offset { IntOffset((inset + track * done - knob / 2).roundToPx(), 0) }
-                .size(knob)
-                .clip(CircleShape)
-                .background(Palette.Label),
-        )
+                .fillMaxSize()
+                .droplet(
+                    Drop.Handle,
+                    DropSize,
+                    lift = { lift.value },
+                    centre = ::knobAt,
+                    speed = { mark.speed * track },
+                ),
+        ) {
+            val up = lift.value.coerceIn(0f, 1f)
+            val thick = (3.dp + 3.dp * up).toPx()
+            val knob = knobAt()
+            // Pulled past an end, the line is drawn out with the knob.
+            val first = Offset(edge + track * minOf(mark.at, 0f), middle)
+            val last = Offset(edge + track * maxOf(mark.at, 1f), middle)
+            drawLine(trackColor, first, last, thick, StrokeCap.Round)
+            if (mark.at > 0f) drawLine(doneColor, first, knob, thick, StrokeCap.Round)
+            // The knob becomes the drop; where there are none, it only grows.
+            if (DropsShown) drawCircle(knobColor, 5.dp.toPx(), knob, alpha = (1f - up * 1.5f).coerceAtLeast(0f))
+            else drawCircle(knobColor, (5.dp + 3.dp * up).toPx(), knob)
+        }
     }
 }
+
+/** The knob's drop: at either end of the bar it just reaches the panel's edge. */
+private val DropSize = DpSize(40.dp, 29.dp)
+
+/** How far the bar can be pulled past either end. */
+private val ScrubGive = 8.dp
 
 /** A sleep option in words. */
 @Composable
@@ -631,7 +686,7 @@ private fun rateLabel(rate: Float): String {
  * middle of the screen: the original above, its translation below. It comes and goes with
  * the translate button, and goes by itself when the reader moves elsewhere.
  *
- * An amber rule down its side, as beside a quotation, parts it from the player's controls
+ * A rule in the accent down its side, as beside a quotation, parts it from the player's controls
  * and answers the lit translate button. As tall as the translation needs, up to half the
  * screen, and scrolling past that.
  */
@@ -715,6 +770,8 @@ fun ReadingSettings(
                     )
                 },
             )
+            RowDivider()
+            voices()
         }
         Section(header = stringResource(R.string.speed), gap = TightSectionGap) {
             SegmentedControl(
@@ -723,7 +780,6 @@ fun ReadingSettings(
                 onSelect = { onRate(RATES[it]) },
             )
         }
-        voices()
         // One row of segments, like speed: as a list of five rows it took half the panel.
         Section(header = stringResource(R.string.sleep_timer), gap = TightSectionGap) {
             val options = SleepOption.entries
@@ -749,7 +805,7 @@ private val RATES = listOf(0.75f, 1f, 1.25f, 1.5f, 2f)
 /** Long enough that a glance at the chapter name is never cut short. */
 private const val BAR_IDLE_MS = 4_000L
 
-/** The amber rule beside a translation, as wide as the bar beside the current chapter. */
+/** The rule beside a translation. */
 private val RuleWidth = 3.dp
 
 private const val MIN_FONT = 13

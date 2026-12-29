@@ -24,9 +24,20 @@ class PaletteTest {
     }
 
     @Test
-    fun `the lamp of what works can be seen on every surface`() = everySurface { colours, surface, where ->
-        val ratio = contrast(colours.Working, surface)
-        assertTrue("$where: $ratio", ratio >= 3.0)
+    fun `words in a capsule can be read on every surface`() = everySurface { colours, surface, where ->
+        // What is chosen, and the alert's red button.
+        for ((word, fill) in listOf(colours.Label to colours.SecondaryFill, colours.Destructive to colours.TertiaryFill)) {
+            val ratio = contrast(word, fill.compositeOver(surface))
+            assertTrue("$where: $ratio", ratio >= 4.5)
+        }
+    }
+
+    @Test
+    fun `the lamps can be seen on every surface`() = everySurface { colours, surface, where ->
+        for (lamp in listOf(colours.Working, colours.Failing)) {
+            val ratio = contrast(lamp, surface)
+            assertTrue("$where: $ratio", ratio >= 3.0)
+        }
     }
 
     /** Signs rather than words, so 3:1. */
@@ -36,11 +47,6 @@ class PaletteTest {
             val ratio = contrast(ink, surface)
             assertTrue("$star, $where: $ratio", ratio >= 3.0)
         }
-    }
-
-    @Test
-    fun `words on solid amber can be read`() {
-        for (colours in themes) assertTrue(contrast(colours.OnAccent, colours.Accent) >= 4.5)
     }
 
     @Test

@@ -39,7 +39,6 @@ import app.baybook.domain.reader.Drawer
 import app.baybook.domain.reader.ReaderState
 import app.baybook.domain.text.ChapterText
 import app.baybook.ui.design.GlassScaffold
-import app.baybook.ui.design.GlassStyle
 import app.baybook.ui.design.GlassTopBar
 import app.baybook.ui.design.ListRow
 import app.baybook.ui.design.Notice
@@ -266,7 +265,7 @@ class ScreenshotTest {
     @Composable
     private fun Chapters(query: String) {
         Box(Modifier.fillMaxSize().background(Palette.Background), contentAlignment = Alignment.BottomCenter) {
-            Box(Modifier.padding(8.dp).panel(style = GlassStyle.Thick)) {
+            Box(Modifier.padding(8.dp).panel()) {
                 ChapterList(Chapters400, "c119", onOpen = {}, initialQuery = query)
             }
         }
@@ -277,6 +276,9 @@ class ScreenshotTest {
 
     @Test
     fun reader_settings() = shoot("reader_settings") { Reader(ReaderFixture, drawer = Drawer.Settings) }
+
+    @Test
+    fun reader_voices() = shoot("reader_voices") { Reader(ReaderFixture, drawer = Drawer.Settings, voicesOpen = true) }
 
     @Test
     @Config(qualifiers = "+en")
@@ -317,7 +319,7 @@ class ScreenshotTest {
     @Test
     fun book_details() = shoot("book_details") {
         Box(Modifier.fillMaxSize().background(Palette.Background), contentAlignment = Alignment.BottomCenter) {
-            Box(Modifier.padding(8.dp).panel(style = GlassStyle.Thick)) {
+            Box(Modifier.padding(8.dp).panel()) {
                 BookDetails(Books[0], onStar = {}, onLanguage = {}, onDelete = {})
             }
         }
@@ -340,14 +342,14 @@ class ScreenshotTest {
     @Composable
     private fun News() {
         Box(Modifier.fillMaxSize().background(Palette.Background), contentAlignment = Alignment.BottomCenter) {
-            Box(Modifier.padding(12.dp).panel(style = GlassStyle.Thick)) { NewsList(onDone = {}) }
+            Box(Modifier.padding(12.dp).panel()) { NewsList(onDone = {}) }
         }
     }
 
     @Composable
     private fun Sources() {
         Box(Modifier.fillMaxSize().background(Palette.Background), contentAlignment = Alignment.BottomCenter) {
-            Box(Modifier.padding(8.dp).panel(style = GlassStyle.Thick)) {
+            Box(Modifier.padding(8.dp).panel()) {
                 SourceList(
                     measure = {
                         when (it) {
@@ -451,12 +453,12 @@ class ScreenshotTest {
     }
 
     @Composable
-    private fun Reader(state: ReaderUiState, sleepLeft: String? = null, drawer: Drawer? = null) {
+    private fun Reader(state: ReaderUiState, sleepLeft: String? = null, drawer: Drawer? = null, voicesOpen: Boolean = false) {
         ReaderContent(
             state = if (drawer == null) state else state.copy(reader = state.reader.copy(open = drawer)), fontSize = 17, sleepLeft = sleepLeft,
             onBack = {}, chapters = Chapters400, onChapterOpen = {},
             settings = {
-                ReadingSettings(17, {}, 1f, {}, SleepOption.OFF, {}) { VoiceSection(VoiceUiState(), {}, {}) }
+                ReadingSettings(17, {}, 1f, {}, SleepOption.OFF, {}) { VoiceSection(VoiceUiState(), {}, {}, startOpen = voicesOpen) }
             },
             onModels = {},
             onPlayPause = {}, onToggle = {}, onClose = {}, onTapChunk = {},

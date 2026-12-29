@@ -6,8 +6,11 @@ import app.baybook.domain.model.Star
  * The foils themselves, ported layer by layer from pokemon-cards-css by Simon Goellner
  * (@simeydotme), GPL-3.0, https://github.com/simeydotme/pokemon-cards-css. The numbers are
  * that project's, in CSS's own terms, and the layers are put together by CSS's rules, so a
- * foil may well swallow a title, as it does there. Its images are not used: glitter is worked
- * out here, and so is the engraving, which there is drawn by hand for every card.
+ * foil may well swallow a title, as it does there. Its images are not used: the glitter and the
+ * figures pressed into the foils are drawn here by formula.
+ *
+ * A foil only ever adds light: the cover keeps its own colours, but for the two whose cards
+ * are printed in gold or in rainbow colours to begin with. Dyeing the rest was tried, and ugly.
  */
 
 /**
@@ -16,13 +19,13 @@ import app.baybook.domain.model.Star
  */
 internal fun foilShader(star: Star?): String = CSS + when (star) {
     null -> VEIL + TRAINER_GALLERY
-    Star.RED -> SLASHES + FULL_ART
-    Star.GOLD -> SECRET_RARE
-    Star.GREEN -> AMAZING_RARE
+    Star.RED -> SLASHES + V_REGULAR
+    Star.GOLD -> GLITTER + MAZE + SECRET_RARE
+    Star.GREEN -> GLITTER + AMAZING_RARE
     Star.BLUE -> HOLO_RARE
-    Star.PURPLE -> SPECTRUM + VEIL + RAINBOW_ALT
-    Star.PINK -> SLASHES + TRAINER_HOLO
-    Star.RAINBOW -> SPECTRUM + RAINBOW_RARE
+    Star.PURPLE -> RADIANT
+    Star.PINK -> COSMOS
+    Star.RAINBOW -> GLITTER + RINGS + SPECTRUM + RAINBOW_RARE
 } + MAIN
 
 /** What the foils are written in. `at` counts as if every card were 300 wide, like the original's. */
@@ -45,9 +48,7 @@ float3 softLight(float3 b, float3 s) {
     return mix(b - (1.0 - 2.0 * s) * b * (1.0 - b), b + (2.0 * s - 1.0) * (d - b), step(0.5, s));
 }
 float3 screen(float3 b, float3 s) { return b + s - b * s; }
-float3 exclusion(float3 b, float3 s) { return b + s - 2.0 * b * s; }
 float3 dodge(float3 b, float3 s) { return min(b / max(1.0 - s, 0.001), 1.0); }
-float3 burn(float3 b, float3 s) { return 1.0 - min((1.0 - b) / max(s, 0.001), 1.0); }
 float3 withLum(float3 c, float l) {
     c += l - lum(c);
     float low = min(c.r, min(c.g, c.b));
@@ -59,7 +60,6 @@ float3 withLum(float3 c, float l) {
 float sat(float3 c) { return max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b)); }
 float3 withSat(float3 c, float s) { return (c - min(c.r, min(c.g, c.b))) * s / max(sat(c), 0.001); }
 float3 hue(float3 b, float3 s) { return withLum(withSat(s, sat(b)), lum(b)); }
-float3 saturation(float3 b, float3 s) { return withLum(withSat(b, sat(s)), lum(b)); }
 
 // A layer on what is below it, `blended` where both are solid.
 float4 lay(float4 b, float4 s, float3 blended) {
@@ -115,33 +115,11 @@ float rand(float2 p) {
     q += dot(q, q.yzx + 33.33);
     return fract((q.x + q.y) * q.z);
 }
-// Dust: mostly faint, a few grains bright and larger.
-float3 glitter(float2 at) {
-    float fine = pow(rand(floor(at * 1.25)), 5.0);
-    float2 cell = floor(at / 3.2);
-    float2 spot = float2(rand(cell + 11.0), rand(cell + 37.0)) * 0.6 + 0.2;
-    float big = step(0.86, rand(cell)) * (1.0 - smoothstep(0.14, 0.34, distance(fract(at / 3.2), spot)));
-    return float3(max(0.8 * fine, big));
-}
-
-float tone(float2 at) { return lum(float3(card.eval(clamp(at, float2(1.0), whole() - 1.0) * size.x / 300.0).rgb)); }
-// Fine lines pressed into the card that bend with the picture and stop at its outlines, so
-// that the light seems to lie on the things in it.
-float engraving(float2 at) {
-    float n = tone(at - float2(0.0, 5.0));
-    float s = tone(at + float2(0.0, 5.0));
-    float w = tone(at - float2(5.0, 0.0));
-    float e = tone(at + float2(5.0, 0.0));
-    float far = tone(at - float2(9.0)) + tone(at + float2(9.0)) + tone(at + float2(9.0, -9.0)) + tone(at + float2(-9.0, 9.0));
-    float relief = (n + s + w + e + far) / 8.0;
-    float outline = length(float2(e - w, s - n));
-    float turn = at.y / 2.6 + 5.0 * relief + 0.5 * sin(at.x / 23.0) + 0.35 * sin(at.x / 9.0 + at.y / 31.0);
-    float line = 0.5 + 0.5 * cos(6.2832 * turn);
-    return line * (1.0 - 0.85 * smoothstep(0.25, 0.7, outline));
-}
+// One pressed line for every whole number, its edges soft over a pixel whatever the size.
+float pressed(float turn) { return 0.5 + 0.5 * cos(6.2832 * turn); }
 // How bright the pressed foil is there, and how much of the shine it lets out.
 float leaf(float line) { return 0.55 * line * line * line; }
-float hold(float line) { return min(1.0, 1.3 * line); }
+float hold(float line) { return 0.3 + 0.7 * line; }
 """
 
 /** [strength] is how far the card is picked up: none of this shows on one lying still. */
@@ -154,7 +132,53 @@ half4 main(float2 at) {
 }
 """
 
-/** Metal slashes under bands of coloured light, seen through the engraving. */
+/**
+ * Loose flakes, each round, of its own size and facing its own way, so that one flashes as the
+ * card turns while its neighbour goes out. `grain` is the room a flake has.
+ */
+private const val GLITTER = """
+float3 flakes(float2 at, float grain, float share, float seed) {
+    float2 cell = floor(at / grain);
+    float big = rand(cell + seed + 5.0);
+    float radius = grain * mix(0.13, 0.30, big * big * big);
+    float2 spot = cell * grain + mix(float2(radius), float2(grain - radius), float2(rand(cell + seed + 11.0), rand(cell + seed + 37.0)));
+    float soft = 0.7 * 300.0 / size.x;
+    float shape = 1.0 - smoothstep(radius - soft, radius + soft, distance(at, spot));
+    float facing = rand(cell + seed + 71.0);
+    float turned = dot(light - 0.5, float2(cos(6.2832 * facing), sin(6.2832 * facing)));
+    float flash = pow(0.5 + 0.5 * cos(6.2832 * (rand(cell + seed + 97.0) + 1.6 * turned)), 5.0);
+    float3 colour = mix(pillar(1.0 + 2.0 * fract(facing + turned)), float3(1.0), 0.75 * flash * flash);
+    return step(rand(cell + seed), share) * shape * flash * colour;
+}
+float3 glitter(float2 at) {
+    float2 turned = float2(0.8 * at.x - 0.6 * at.y, 0.6 * at.x + 0.8 * at.y);
+    return max(flakes(at, 6.0, 0.6, 0.0), max(flakes(turned, 3.9, 0.7, 130.0), 0.8 * flakes(at + 3.0, 2.8, 0.7, 260.0)));
+}
+"""
+
+/** Lines turning square corners into one another, slantwise, like a maze. */
+private const val MAZE = """
+float figure(float2 at) {
+    float2 q = float2(at.x + at.y, at.y - at.x) * 0.7071 / 42.0;
+    float2 cell = floor(q);
+    q = fract(q);
+    float way = floor(4.0 * rand(cell + 3.0));
+    if (mod(way, 2.0) > 0.5) q.x = 1.0 - q.x;
+    if (way > 1.5) q.y = 1.0 - q.y;
+    return pressed(6.0 * max(q.x, q.y) + 0.5);
+}
+"""
+
+/** Rings round the middle of the card, drawn out toward two corners. */
+private const val RINGS = """
+float figure(float2 at) {
+    float2 q = at - 0.5 * whole();
+    float2 turned = float2(q.x + q.y, 0.55 * (q.y - q.x)) * 0.7071;
+    return pressed((length(turned) + 9.0 * sin(3.0 * atan(turned.y, turned.x))) / 8.0);
+}
+"""
+
+/** Metal slashes under bands of coloured light, with a fine grain in them. */
 private const val SLASHES = """
 float3 slashes(float t) {
     t = 12.0 * fract(t / 0.12);
@@ -165,106 +189,131 @@ float3 slashes(float t) {
     c = mix(c, edge, ramp(4.5, 5.2, t));
     return mix(c, dark, ramp(5.2, 10.0, t));
 }
-float3 sheen(float2 at, float line, float2 scale, float2 position, float tall, float turn) {
+float3 sheen(float2 at, float grain, float2 scale, float2 position, float tall, float turn) {
     float2 g = drift();
     float4 shade = pool(away(at, float2(2.0, 1.0), g), float3(0.12, 0.20, 1.20),
         float4(0.0, 0.0, 0.0, 0.10), float4(0.0, 0.0, 0.0, 0.15), float4(0.0, 0.0, 0.0, 0.25));
     float3 metal = slashes(along(at, 133.0, scale, position));
     metal = lay(shade, float4(metal, 1.0), hardLight(shade.rgb, metal)).rgb;
     float3 colour = pillar(along(at, 0.0, float2(2.0, tall), float2(0.0, g.y)) / 0.05 - 1.0 + turn);
-    return softLight(hue(metal, colour), float3(leaf(line)));
+    return screen(hue(metal, colour), float3(grain));
+}
+// Smooth between its points, or it is squares.
+float speckle(float2 at) {
+    float2 cell = floor(at);
+    float2 f = smoothstep(0.0, 1.0, at - cell);
+    float n = mix(mix(rand(cell), rand(cell + float2(1.0, 0.0)), f.x), mix(rand(cell + float2(0.0, 1.0)), rand(cell + 1.0), f.x), f.y);
+    return n * n * n;
 }
 """
 
-/** Pokemon V, full art: two sets of slashes running against each other. */
-private const val FULL_ART = """
+/** Pokemon V: broad slanting bars of light, a sparkle in them. */
+private const val V_REGULAR = """
 float3 foil(float3 c, float2 at) {
     float2 g = drift();
-    float2 p = float2(g.x + 0.2 * g.y, g.y);
-    float line = engraving(at);
-    float middle = offCentre();
-    float3 shine = sheen(at, line, float2(3.0, 1.0), p, 7.0, 0.0);
-    float3 across = grade(sheen(at, line, float2(1.95, 1.0), -p, 4.0, 5.0), 0.8 + 0.4 * middle, 1.5, 1.25);
-    shine = mix(shine, exclusion(shine, across), hold(line));
-    shine = mix(shine, overlay(shine, float3(1.0)), 0.75 * (1.0 - ramp(0.0, 0.4, away(at, float2(1.0), float2(0.0)))));
-    c = mix(c, dodge(c, grade(shine, 0.4 + 0.4 * middle, 1.4, 2.25)), hold(line));
-    float4 glare = pool(away(at, float2(1.2, 1.5), float2(0.5)), float3(0.05, 0.60, 1.50),
-        float4(float3(0.75), 1.0), float4(hsl(200.0, 0.05, 0.35), 1.0), float4(hsl(320.0, 0.40, 0.10), 1.0));
-    return mix(c, hardLight(c, grade(glare.rgb, 1.0, 1.2, 1.0)), 0.75);
+    float grain = 0.32 * speckle(at * 0.9);
+    float3 shine = sheen(at, grain, float2(3.0, 1.0), g, 7.0, 0.0);
+    float3 across = grade(sheen(at, grain, float2(1.95, 1.0), -g, 4.0, 5.0), 1.0, 2.5, 1.75);
+    shine = grade(softLight(shine, across), 0.7, 2.0, 0.5);
+    c = dodge(c, shine);
+    float4 glare = pool(away(at, float2(1.0), float2(0.0)), float3(0.0, 0.45, 1.30),
+        float4(1.0), float4(hsl(210.0, 0.03, 0.54), 0.33), float4(float3(0.2), 0.9));
+    return mix(c, hardLight(c, grade(glare.rgb, 0.9, 1.75, 1.0)), 0.5 * glare.a);
 }
 """
 
-/** Trainer, full art: the same slashes, paler, with the light pooled on them. */
-private const val TRAINER_HOLO = """
+/** Cosmos: planets, swirls and star dust at three depths, each moving at its own speed. */
+private const val COSMOS = """
+float3 band(float i) {
+    i = mod(i, 12.0);
+    i = i > 5.5 ? 11.0 - i : i;
+    if (i < 0.5) return hsl(53.0, 0.65, 0.60);
+    if (i < 1.5) return hsl(93.0, 0.56, 0.50);
+    if (i < 2.5) return hsl(176.0, 0.54, 0.49);
+    if (i < 3.5) return hsl(228.0, 0.59, 0.55);
+    if (i < 4.5) return hsl(283.0, 0.60, 0.55);
+    return hsl(326.0, 0.59, 0.51);
+}
+float3 bands(float2 at, float from) {
+    float t = along(at, 82.0, float2(4.0, 9.0), from + (1.0 - 2.0 * from) * light) / 0.04 + 2.2;
+    return mix(band(floor(t)), band(floor(t) + 1.0), fract(t));
+}
+// Discs up to `most` across the middle, few of them that big; `many` is the share of cells with one.
+float discs(float2 at, float room, float most, float many, float seed) {
+    float2 q = at / room;
+    float2 cell = floor(q) + seed;
+    float big = mix(0.35, 1.0, pow(rand(cell + 61.0), 2.0)) * most / room;
+    float2 spot = mix(float2(big), float2(1.0 - big), float2(rand(cell + 5.0), rand(cell + 23.0)));
+    float soft = 0.8 * 300.0 / size.x / room;
+    // Ruled across, as they are printed.
+    float ruled = 0.8 + 0.2 * pressed(at.y / 2.6);
+    return step(1.0 - many, rand(cell)) * ruled * (1.0 - smoothstep(big - soft, big + soft, distance(fract(q), spot)));
+}
+// A few spirals, two arms each.
+float swirl(float2 at) {
+    float2 q = at / 150.0 + 0.2;
+    float2 cell = floor(q);
+    float2 d = fract(q) - 0.5;
+    float r = length(d);
+    float arm = pow(0.5 + 0.5 * sin(2.0 * atan(d.y, d.x) + 30.0 * r + 6.0 * rand(cell)), 3.0);
+    return step(0.45, rand(cell + 3.0)) * arm * smoothstep(0.02, 0.06, r) * (1.0 - smoothstep(0.10, 0.34, r));
+}
 float3 foil(float3 c, float2 at) {
-    float2 g = drift();
-    float2 p = float2(g.x + 0.2 * g.y, g.y);
-    float line = engraving(at);
-    float middle = offCentre();
-    float3 shine = sheen(at, line, float2(3.0, 1.0), p, 7.0, 0.0);
-    float3 across = grade(sheen(at, line, float2(1.95, 1.0), -p, 4.0, 5.0), 0.85 + 0.4 * middle, 2.0, 0.5);
-    shine = mix(shine, exclusion(shine, across), hold(line));
-    shine = mix(shine, float3(1.0), 0.5 * (1.0 - ramp(0.0, 0.8, away(at, float2(1.0), float2(0.0)))));
-    c = mix(c, dodge(c, grade(shine, 0.8 + 0.05 * middle, 1.75, 1.2)), hold(line));
-    float4 glare = pool(away(at, float2(1.7), float2(0.5)), float3(0.05, 0.60, 1.50),
-        float4(float3(0.75), 1.0), float4(hsl(200.0, 0.05, 0.35), 1.0), float4(hsl(320.0, 0.40, 0.10), 1.0));
-    return mix(c, c * grade(glare.rgb, 1.5, 1.4, 1.0), 0.75);
+    float r = away(at, float2(1.0), float2(0.0));
+    float2 tip = light - 0.5;
+    float4 night = pool(r, float3(0.05, 0.60, 1.30), float4(hsl(204.0, 1.0, 0.95), 0.8), float4(hsl(230.0, 0.40, 0.45), 0.9), float4(hsl(250.0, 0.30, 0.15), 1.0));
+    c = mix(c, overlay(c, night.rgb), 0.75 * night.a);
+    // The fine dust gathers in the spirals and is thin elsewhere.
+    float dust = max(discs(at, 3.4, 0.75, 0.9, 3.0), discs(at + 1.0, 2.5, 0.6, 0.9, 53.0));
+    float arm = swirl(at);
+    float far = max(dust * (0.06 + arm) + 0.22 * arm, max(discs(at, 9.0, 0.9, 0.5, 83.0), discs(at, 21.0, 2.8, 0.6, 3.0)));
+    float3 shine = bands(at, 0.10) * far * (1.3 - 0.6 * r);
+    shine = screen(shine, grade(bands(at, 0.20), 1.25, 1.75, 1.0) * discs(at + 40.0 - 5.0 * tip, 37.0, 4.6, 0.6, 13.0));
+    shine = screen(shine, grade(bands(at, 0.35), 1.35, 1.75, 1.0) * discs(at + 90.0 - 12.0 * tip, 66.0, 7.0, 0.6, 29.0));
+    shine = screen(shine, 0.22 * bands(at, 0.10) * (1.0 - ramp(0.0, 0.8, r)));
+    return screen(dodge(c, 0.75 * shine), 0.45 * shine);
 }
 """
 
 /**
- * Secret Rare: gold leaf, engraved, with glitter pressed into it. The cards there are printed
+ * Secret Rare: gold leaf with a maze and a little glitter pressed into it. The cards there are printed
  * in gold to begin with, so the cover is too.
  */
 private const val SECRET_RARE = """
 float3 foil(float3 c, float2 at) {
     float r = away(at, float2(1.0), float2(0.0));
     float middle = offCentre();
-    float line = engraving(at);
+    float line = mix(0.6, figure(at), 0.6);
     float2 q = at - 0.5 * whole();
     float turn = 4.0 * fract(atan(q.x, -q.y) / 6.2832);
     float3 wheel = turn < 3.0 ? pillar(3.0 + turn) : mix(pillarAt(0.0), pillarAt(3.0), turn - 3.0);
     float4 night = pool(r, float3(0.10, 0.90, 2.0), float4(0.0, 0.0, 0.0, 0.98), float4(float3(0.95), 0.15), float4(float3(0.95), 0.15));
     float3 shine = lay(night, float4(wheel, 1.0), overlay(night.rgb, wheel)).rgb;
-    shine = softLight(hardLight(shine, glitter(at + 7.0)), glitter(at));
+    float3 dust = float3(lum(glitter(at)));
+    shine = mix(float3(lum(shine)), shine, 0.35);
+    shine = softLight(hardLight(shine, 0.3 + 0.7 * dust), 0.35 + 0.65 * dust);
     float3 gold = mix(hsl(46.0, 0.95, 0.50), hsl(52.0, 1.0, 0.69), along(at, 45.0, float2(1.0), float2(0.0)));
     gold *= mix(hsl(10.0, 0.20, 0.90), float3(0.0), ramp(0.10, 0.70, r));
     gold = grade(hardLight(gold, float3(leaf(line))), 1.25, 1.25, 0.35);
     shine = mix(shine, max(shine, gold), 0.8);
-    shine = overlay(shine, grade(glitter(at + 19.0 + 2.0 * light), 0.6 + 0.6 * middle, 1.5, 1.0));
+    shine = overlay(shine, 0.4 + 0.6 * dust);
     float ink = lum(c);
     float3 print = mix(float3(0.13, 0.08, 0.02), float3(0.80, 0.60, 0.20), ramp(0.0, 0.6, ink));
-    c = mix(c, mix(print, float3(1.0, 0.94, 0.70), ramp(0.6, 1.0, ink)), 0.8);
+    c = mix(c, mix(print, float3(1.0, 0.97, 0.84), ramp(0.6, 1.0, ink)), 0.8);
     c = mix(c, dodge(c, grade(shine, 0.4 + 0.2 * middle, 1.0, 2.7)), hold(line));
     float4 glare = pool(r, float3(0.0, 1.8, 3.0), float4(hsl(45.0, 0.08, 0.80), 0.3), float4(hsl(22.0, 0.15, 0.12), 1.0), float4(0.0));
     return mix(c, hardLight(c, grade(glare.rgb, 1.3, 1.5, 1.0)), glare.a);
 }
 """
 
-/** Amazing Rare: star dust, in whatever colour the light has there. */
+/** Amazing Rare: loose dust in greens and gold. */
 private const val AMAZING_RARE = """
 float3 foil(float3 c, float2 at) {
     float r = away(at, float2(1.0), float2(0.0));
-    float line = engraving(at);
-    float4 mist = pool(r, float3(0.10, 0.50, 0.90),
-        float4(hsl(150.0, 0.20, 0.10), 1.0), float4(hsl(177.0, 0.22, 0.80), 0.1), float4(float3(0.95), 0.98));
-    float3 dust = glitter(at + 7.0);
-    float3 shine = lay(mist, float4(dust, 1.0), burn(mist.rgb, dust)).rgb;
-    shine = grade(softLight(shine, glitter(at)), 1.0, 1.0, 1.0);
-    float4 warm = pool(r, float3(0.10, 0.50, 0.60),
-        float4(hsl(50.0, 0.20, 0.90), 0.95), float4(0.71, 0.545, 0.643, 0.5), float4(0.0, 0.0, 0.0, 1.0));
-    float3 pressed = lay(warm, float4(float3(leaf(line)), 1.0), burn(warm.rgb, float3(leaf(line)))).rgb;
-    shine = mix(shine, max(shine, pressed), 0.5);
-    float3 colour = pillar(along(at, 133.0, float2(4.0, 8.0), 0.5 + (0.5 - drift()) * 3.0) / 0.05 + 4.0);
-    shine = saturation(shine, grade(colour, 0.75 - 0.5 * offCentre(), 1.0, 1.0));
-    c = mix(c, dodge(c, grade(shine, 1.0, 1.0, 0.9)), hold(line));
     float4 glare = pool(r, float3(0.0, 0.45, 1.20),
         float4(hsl(50.0, 0.20, 0.90), 0.45), float4(hsl(150.0, 0.20, 0.30), 0.45), float4(0.0, 0.0, 0.0, 0.9));
-    float4 more = pool(r, float3(0.0, 0.45, 0.90),
-        float4(hsl(50.0, 0.20, 0.90), 0.75), float4(hsl(150.0, 0.20, 0.30), 0.65), float4(0.0, 0.0, 0.0, 1.0));
-    more = float4(grade(more.rgb, 1.0, 1.5, 1.0), more.a * hold(line));
-    glare = lay(glare, more, overlay(glare.rgb, more.rgb));
-    return mix(c, overlay(c, grade(glare.rgb, 0.9, 2.0, 1.0)), glare.a);
+    c = mix(c, overlay(c, grade(glare.rgb, 0.9, 2.0, 1.0)), glare.a);
+    return screen(c, glitter(at));
 }
 """
 
@@ -288,7 +337,7 @@ float3 foil(float3 c, float2 at) {
     float2 g = drift();
     float r = away(at, float2(1.0), float2(0.0));
     float t = 14.0 * along(at, 110.0, float2(4.0), (0.5 - g) * float2(2.6, 3.5) + 0.5);
-    float3 shine = overlay(float3(0.4 * step(0.5, fract(at.x / 4.0))), mix(bright(floor(t)), bright(floor(t) + 1.0), fract(t)));
+    float3 shine = overlay(float3(0.4 * pressed(at.x / 4.0)), mix(bright(floor(t)), bright(floor(t) + 1.0), fract(t)));
     float3 one = bars(along(at, 90.0, float2(2.0), float2((0.5 - g.x) * 1.65 + 0.5 + 0.5 * g.y, 0.0)), 12.0);
     float3 two = bars(along(at, 90.0, float2(2.0), float2((g.x - 0.5) * 0.9 + 0.5 - 0.75 * g.y, 0.0)), 8.0);
     shine = hardLight(shine, grade(screen(two, one), 1.15, 1.1, 1.0));
@@ -299,11 +348,11 @@ float3 foil(float3 c, float2 at) {
     float4 more = pool(r, float3(0.05, 0.55, 1.10), float4(hsl(180.0, 1.0, 0.95), 1.0), float4(float3(0.39), 0.25), float4(0.0, 0.0, 0.0, 0.36));
     more.rgb = grade(more.rgb, 0.6, 3.0, 1.0);
     glare = lay(glare, more, overlay(glare.rgb, more.rgb));
-    return mix(c, overlay(c, grade(glare.rgb, 0.8, 1.5, 1.0)), 0.8 * glare.a);
+    return mix(c, overlay(c, grade(glare.rgb, 0.98, 1.5, 1.0)), 0.88 * glare.a);
 }
 """
 
-/** Seven deep colours in turn, for the two rainbow foils. */
+/** Seven deep colours in turn. */
 private const val SPECTRUM = """
 float3 deep(float i) {
     i = mod(i, 7.0);
@@ -321,15 +370,16 @@ float3 spectrum(float2 at, float degrees, float2 position) {
 """
 
 /**
- * Rainbow Rare: glittering colours crossing, the engraving dark in them. The cards there are
+ * Rainbow Rare: glittering colours crossing, faint rings in them. The cards there are
  * printed in pale rainbow colours to begin with, so the cover is too.
  */
 private const val RAINBOW_RARE = """
 float3 foil(float3 c, float2 at) {
     float middle = offCentre();
     float2 slow = 0.25 + 0.5 * light;
-    float3 dust = glitter(at);
-    float line = engraving(at);
+    // Barely there: what is seen on the real card is the colours, soft and matt.
+    float line = mix(0.6, figure(at), 0.3);
+    float3 dust = float3(0.38 + 0.62 * lum(glitter(at)));
     float3 sweep = mix(deep(0.0), deep(4.0), clamp(along(at, -45.0, float2(2.0), slow), 0.0, 1.0));
     float3 shine = withLum(softLight(spectrum(at, -30.0, slow), dust), lum(sweep));
     shine = mix(shine, min(shine, float3(min(2.5 * leaf(line), 1.0))), 0.6 * (middle + 0.4) * hold(line));
@@ -358,23 +408,37 @@ float3 veilAt(float i) {
 float3 veil(float t) { t = t / 0.05 - 1.0; return mix(veilAt(floor(t)), veilAt(floor(t) + 1.0), fract(t)); }
 """
 
-/** VMax, alternate art: the same colours, deeper and full of glitter. */
-private const val RAINBOW_ALT = """
+/** Radiant: beams crossing in a lattice, violet away from the light. */
+private const val RADIANT = """
+// Up in steps to a ridge and down again. The steps are the facets seen in the beams.
+float ridge(float t) {
+    float at = 10.0 * fract(t / 0.12);
+    float i = floor(at);
+    float k = i > 4.5 ? 8.0 - i : i;
+    return i > 8.5 ? 0.0 : k < 0.5 ? 0.10 : k < 1.5 ? 0.20 : k < 2.5 ? 0.35 : k < 3.5 ? 0.425 : 0.50;
+}
+float3 pastel(float i) {
+    i = mod(i, 6.0);
+    if (i < 0.5) return hsl(3.0, 0.95, 0.85);
+    if (i < 1.5) return hsl(207.0, 1.0, 0.84);
+    if (i < 2.5) return hsl(29.0, 1.0, 0.85);
+    if (i < 3.5) return hsl(160.0, 1.0, 0.86);
+    if (i < 4.5) return hsl(309.0, 0.94, 0.87);
+    return hsl(188.0, 0.95, 0.85);
+}
 float3 foil(float3 c, float2 at) {
-    float middle = offCentre();
-    float2 g = drift();
-    float3 dust = glitter(at);
-    float line = engraving(at);
-    float3 bands = veil(along(at, 133.0, float2(2.0, 4.0), float2(0.0, g.y)));
-    float3 shine = overlay(spectrum(at, -30.0, 1.5 * g), dust);
-    shine = mix(shine, withLum(shine, lum(bands)), 0.75);
-    shine = mix(shine, dodge(shine, grade(float3(leaf(line)), 1.5, 1.5, 1.0)), 0.4 * (middle + 0.6) * hold(line));
-    float3 across = grade(overlay(spectrum(at, -60.0, -1.5 * g), dust), 0.6 + 0.5 * middle, 3.0, 1.0);
-    shine = mix(shine, dodge(shine, across), min(1.2 - 0.5 * middle, 1.0));
-    c = mix(c, dodge(c, grade(shine, 0.3 + 0.3 * middle, 3.0, 1.8)), hold(line));
-    float4 glare = pool(away(at, float2(1.0), float2(0.0)), float3(0.0, 0.45, 1.0),
-        float4(hsl(50.0, 0.20, 0.90), 0.75), float4(hsl(150.0, 0.20, 0.30), 0.65), float4(0.0, 0.0, 0.0, 1.0));
-    return mix(c, overlay(c, grade(glare.rgb, 0.9, 2.0, 1.0)), 0.75 * glare.a);
+    float2 g = 1.5 * (drift() - 0.5) + 0.5;
+    float2 slow = whole() * (0.25 + 0.5 * light);
+    float r = distance(at, slow) / length(max(slow, whole() - slow));
+    float facet = min(ridge(along(at, 45.0, float2(2.1), g)), ridge(along(at, -45.0, float2(2.1), g)));
+    float3 lamp = mix(float3(0.95), hsl(281.0, 0.62, 0.58), ramp(0.20, 1.30, r));
+    float t = 6.0 * along(at, 55.0, float2(4.0, 1.0), -2.5 * (drift() - 0.5) + 0.5);
+    float3 soft = mix(pastel(floor(t)), pastel(floor(t) + 1.0), fract(t));
+    float3 shine = facet + lamp - 2.0 * facet * lamp;
+    shine = grade(shine * mix(float3(1.0), soft, 0.35), 0.5, 2.0, 1.75);
+    c = dodge(c, shine);
+    float3 glare = grade(mix(float3(0.62), float3(0.25), ramp(0.0, 1.1, away(at, float2(1.0), float2(0.0)))), 1.0, 1.5, 1.0);
+    return mix(c, hardLight(c, glare), 0.75);
 }
 """
 

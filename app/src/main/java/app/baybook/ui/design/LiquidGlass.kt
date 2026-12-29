@@ -5,9 +5,6 @@ import android.graphics.RuntimeShader
 import android.graphics.Shader
 import android.os.Build
 import androidx.annotation.RequiresApi
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -33,7 +30,6 @@ import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionOnScreen
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import app.baybook.ui.theme.Palette
@@ -45,7 +41,8 @@ import kotlin.math.ceil
  * same glass; only the page behind differs.
  *
  * Only for what floats over the page, and never glass on glass: what sits on a panel is
- * flat, a thin overlay that belongs to it (Apple's own rule for Liquid Glass). The light
+ * flat, a thin overlay that belongs to it (Apple's own rule for Liquid Glass), but for the
+ * drop a mark turns into while it is held, see Droplet.kt. The light
  * is fixed and nothing moves by itself: this is a page people read for an hour.
  */
 
@@ -74,20 +71,12 @@ internal fun Modifier.backdropSource(backdrop: Backdrop?): Modifier =
             drawLayer(backdrop.layer)
         }
 
-/** Which glass: how soft the page is behind it, and how much of it comes through. */
-enum class GlassStyle(internal val blur: Dp, internal val clarity: Float) {
-    /** Bars and the player: a few words, with the page showing through. */
-    Regular(6.dp, 1f),
-
-    /**
-     * The player with a translation in it: it often lies over the very paragraph being read, the darkest text on
-     * the page, whose letters must not show between its own. Still glass, not a plain card.
-     */
-    Soft(14.dp, 0.7f),
-
-    /** Sheets, alerts and the chapter list: lists to read, so the page is only light and shade behind them. */
-    Thick(24.dp, 0.4f),
-}
+/**
+ * One glass everywhere, whatever is on it, as on iOS: about as soft as its regular material,
+ * enough that letters behind are no longer letters. What is bright behind is held down by
+ * `through` in the shader, so a panel full of words needs no thicker glass of its own.
+ */
+private val GlassBlur = 8.dp
 
 val PanelShape = RoundedCornerShape(28.dp)
 
@@ -98,20 +87,16 @@ val PanelInset = 12.dp
 val PageInset = 20.dp
 
 /** The one shape of anything that floats: top bar, player, translation, notice, sheet, alert. */
-fun Modifier.panel(shape: RoundedCornerShape = PanelShape, style: GlassStyle = GlassStyle.Regular): Modifier = composed {
+fun Modifier.panel(shape: RoundedCornerShape = PanelShape): Modifier = composed {
     val backdrop = LocalBackdrop.current
-    val glass = if (backdrop != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        // A panel that opens onto more words softens as it grows, not in one frame.
-        val blur by animateDpAsState(style.blur, tween(PANEL_MOTION_MS), label = "blur")
-        val clarity by animateFloatAsState(style.clarity, tween(PANEL_MOTION_MS), label = "clarity")
-        Modifier.lens(backdrop, shape, blur, clarity, Palette.Glass, Palette.Background).clip(shape)
+    if (backdrop != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        Modifier.lens(backdrop, shape, Palette.Glass, Palette.Background).clip(shape)
     } else {
-        Modifier.clip(shape).background(Palette.Glass)
+        Modifier.clip(shape).background(Palette.Glass).border(1.dp, rim(Palette.Label.copy(alpha = 0.10f)), shape)
     }
-    glass.border(1.dp, rim(Palette.Label.copy(alpha = 0.10f)), shape)
 }
 
-/** An even hairline, lit where the light falls, at the top left, and faintly where it leaves. */
+/** The edge of a plain pane: a hairline, lit where the light falls, at the top left, and faintly where it leaves. */
 private fun rim(edge: Color): Brush = Brush.linearGradient(
     0f to Color.White.copy(alpha = 0.42f),
     0.22f to edge,
@@ -120,7 +105,7 @@ private fun rim(edge: Color): Brush = Brush.linearGradient(
 )
 
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
-private fun Modifier.lens(backdrop: Backdrop, shape: RoundedCornerShape, blurred: Dp, clarity: Float, face: Color, ground: Color): Modifier = composed {
+private fun Modifier.lens(backdrop: Backdrop, shape: RoundedCornerShape, face: Color, ground: Color): Modifier = composed {
     var origin by remember { mutableStateOf(Offset.Zero) }
     // Compiled once: a panel changing size comes back through the cache below every frame.
     val shader = remember { RuntimeShader(LENS) }
@@ -132,15 +117,14 @@ private fun Modifier.lens(backdrop: Backdrop, shape: RoundedCornerShape, blurred
                 setFloatUniform("size", size.width, size.height)
                 setFloatUniform("margin", margin)
                 setFloatUniform("radius", shape.topStart.toPx(size, this@drawWithCache).coerceAtMost(size.minDimension / 2))
-                setFloatUniform("depth", LensDepth.toPx().coerceAtMost(size.minDimension / 2))
-                setFloatUniform("bend", LensBend.toPx())
-                setFloatUniform("drop", ShadeDrop.toPx())
-                setFloatUniform("clarity", clarity)
+                setFloatUniform("dp", density)
                 setFloatUniform("face", face.red, face.green, face.blue)
                 setFloatUniform("ground", ground.red, ground.green, ground.blue)
             }
-            val blur = blurred.toPx()
+            val blur = GlassBlur.toPx()
             val page = obtainGraphicsLayer().apply {
+                // Softened first and bent after, so that all of the glass shows one picture. A
+                // clear one in the rim over a soft one in the middle left a seam between them.
                 renderEffect = RenderEffect.createChainEffect(
                     RenderEffect.createRuntimeShaderEffect(shader, "page"),
                     RenderEffect.createBlurEffect(blur, blur, Shader.TileMode.CLAMP),
@@ -157,79 +141,90 @@ private fun Modifier.lens(backdrop: Backdrop, shape: RoundedCornerShape, blurred
         }
 }
 
-/** How far in from the edge the glass is curved, and how far the page is pulled there. */
-private val LensDepth = 22.dp
-private val LensBend = 40.dp
-
 /** How far a panel's shade falls outside it; see [shadeRoom]. */
-internal val ShadeReach = 16.dp
-private val ShadeDrop = 3.dp
+internal val ShadeReach = 18.dp
 
 /**
- * The curved rim of a slab of glass: flat in the middle, and toward the edge the page is
- * drawn from further and further inside.
+ * A rounded shape as the shaders see it, `c` from its middle and `h` half its size: how far
+ * inside it a point is, and which way is out. The distance follows Kyant's AndroidLiquidGlass
+ * (Apache 2.0, see assets/licenses).
+ */
+internal const val SHAPE = """
+const float2 LIGHT = float2(-0.6, -0.8);
+
+float within(float2 c, float2 h, float r) {
+    float2 q = abs(c) - (h - r);
+    return r - length(max(q, 0.0)) - min(max(q.x, q.y), 0.0);
+}
+
+float2 outward(float2 c, float2 h, float r) {
+    float2 q = abs(c) - (h - r);
+    float2 corner = max(q, 0.0);
+    return sign(c) * (dot(corner, corner) > 0.0 ? normalize(corner) : (q.x > q.y ? float2(1.0, 0.0) : float2(0.0, 1.0)));
+}
+
+float4 lighten(float4 c, float a) { return c * (1.0 - a) + a; }
+float4 darken(float4 c, float a) { return c * (1.0 - a) + float4(0.0, 0.0, 0.0, a); }
+
+// The one light on the glass: a hairline at the rim, `d` dp from it, bright where it faces the
+// light and again where the light leaves. On a light page a breath of shade draws the same line.
+float4 rim(float4 c, float d, float facing, float day) {
+    float line = exp(-(d - 0.6) * (d - 0.6) / 0.5);
+    float toward = max(facing, 0.0);
+    float away = max(-facing, 0.0);
+    c = darken(c, 0.10 * day * exp(-d * d / 0.4));
+    return lighten(c, line * (0.10 + 0.50 * toward * toward + 0.32 * away * away * away));
+}
+"""
+
+/**
+ * A slab of glass: flat in the middle, curved toward the edge, where the page is drawn from
+ * further and further inside. How deep the curve is and how far it pulls go by the panel's
+ * shorter side, as measured on iOS (a quarter of it and a half, to a limit). That bend, the
+ * hairline of light and one soft shade below are all there is: shading painted on the curve
+ * as well looked like frames inside the glass.
  *
  * `through` is the material. It measures how far what is behind differs from the empty page,
  * and lets that much through: brightness squeezed, the more the further off it is, so a white
  * cover behind dark glass or a black one behind light glass cannot drown the words; colour
  * kept nearly whole. Laying a tint over the page instead would only fog it.
  *
- * The shade is drawn here too, since it depends on the page: faint over empty paper, deeper
- * where something is behind. It lies only outside the panel, or it would show through.
- *
- * The rounded-rectangle distance and the circular profile follow Kyant's
- * AndroidLiquidGlass (Apache 2.0, see assets/licenses).
+ * `day` is how light the page is: shade shows sooner on paper than on black.
  */
 private const val LENS = """
 uniform shader page;
 uniform float2 size;
 uniform float margin;
 uniform float radius;
-uniform float depth;
-uniform float bend;
-uniform float drop;
-uniform float clarity;
+uniform float dp;
 uniform float3 face;
 uniform float3 ground;
-
+$SHAPE
 float luma(float3 c) { return dot(c, float3(0.299, 0.587, 0.114)); }
 
 float3 through(float3 c) {
     float light = luma(c) - luma(ground);
     float3 colour = c - ground - light;
-    return clamp(face + clarity * (0.5 * light / (1.0 + 2.3 * abs(light)) + 0.6 * colour), 0.0, 1.0);
-}
-
-float within(float2 c) {
-    float2 q = abs(c) - (size * 0.5 - radius);
-    return radius - length(max(q, 0.0)) - min(max(q.x, q.y), 0.0);
-}
-
-float shade(float2 at, float2 c) {
-    float away = clamp(1.0 + within(c - float2(0.0, drop)) / (margin - drop), 0.0, 1.0);
-    // Looked for within the panel's own width: past the edge of the screen all is black.
-    float busy = 0.0;
-    for (int i = -2; i <= 2; i++) {
-        float x = clamp(at.x + float(i) * margin, margin, margin + size.x);
-        busy += abs(luma(page.eval(float2(x, at.y)).rgb) - luma(ground));
-    }
-    return away * away * mix(0.10, 0.20, smoothstep(0.0, 1.0, busy));
+    return clamp(face + 0.9 * light / (1.0 + 2.2 * abs(light)) + 0.9 * colour, 0.0, 1.0);
 }
 
 half4 main(float2 at) {
-    float2 c = at - margin - size * 0.5;
-    float inside = within(c);
-    if (inside <= -0.5) return half4(0.0, 0.0, 0.0, shade(at, c));
+    float2 h = size * 0.5;
+    float2 c = at - margin - h;
+    float inside = within(c, h, radius);
+    float day = luma(ground);
+    float near = clamp(1.0 + within(c - float2(0.0, 5.0 * dp), h, radius) / (13.0 * dp), 0.0, 1.0);
+    float shade = near * near * mix(0.38, 0.13, day);
+    if (inside <= -0.5) return half4(0.0, 0.0, 0.0, shade);
+
+    float side = min(size.x, size.y);
+    float depth = min(side * 0.25, 20.0 * dp);
+    float bend = min(side * 0.5, 60.0 * dp);
     float x = 1.0 - clamp(inside / depth, 0.0, 1.0);
-    float2 q = abs(c) - (size * 0.5 - radius);
-    float2 corner = max(q, 0.0);
-    float2 out_ = sign(c) * (dot(corner, corner) > 0.0 ? normalize(corner) : (q.x > q.y ? float2(1.0, 0.0) : float2(0.0, 1.0)));
-    float3 seen = through(page.eval(at - out_ * (1.0 - sqrt(1.0 - x * x)) * bend).rgb);
-    // Lit where the rim faces the light, a little darker where it turns away.
-    float facing = dot(out_, normalize(float2(-0.6, -0.8)));
-    seen = mix(seen, float3(1.0), 0.06 * x * x * max(facing, 0.0));
-    seen *= 1.0 - 0.07 * x * x * x * max(-facing, 0.0);
+    float2 n = outward(c, h, radius);
+    float3 seen = through(page.eval(at - n * (1.0 - sqrt(1.0 - x * x)) * bend).rgb);
+    float3 lit = rim(float4(seen, 1.0), inside / dp, dot(n, LIGHT), day).rgb;
     float cover = clamp(inside + 0.5, 0.0, 1.0);
-    return half4(half3(seen * cover), cover + (1.0 - cover) * shade(at, c));
+    return half4(half3(lit * cover), cover + (1.0 - cover) * shade);
 }
 """

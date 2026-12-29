@@ -99,7 +99,7 @@ fun GlassSheet(
                 .padding(horizontal = PanelInset)
                 .padding(bottom = PanelInset)
                 .fillMaxWidth()
-                .panel(style = GlassStyle.Thick),
+                .panel(),
         ) {
             Box(
                 Modifier
@@ -135,9 +135,9 @@ class SheetScope internal constructor(column: ColumnScope, private val hide: () 
 // ── Alerts ────────────────────────────────────────────────────────────────────
 
 /**
- * A decision, in iOS's alert shape: centred, narrow, the question in bold and the
- * consequence beneath it, then two buttons parted by hairlines: leave it, or go ahead.
- * Going ahead always destroys something here, so [confirm] is red.
+ * A decision, in iOS's alert shape: narrow, the question in bold and the consequence
+ * beneath it, both from the left, then two capsules side by side: leave it, or go ahead.
+ * Going ahead always destroys something here, so [confirm] is red, and nothing else is.
  */
 @Composable
 fun GlassAlert(title: String, message: String, confirm: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
@@ -145,39 +145,38 @@ fun GlassAlert(title: String, message: String, confirm: String, onConfirm: () ->
         Column(
             Modifier
                 .widthIn(min = 270.dp, max = 320.dp)
-                .panel(style = GlassStyle.Thick),
+                .panel()
+                .padding(top = PageInset, bottom = AlertInset),
         ) {
-            Column(
-                Modifier.fillMaxWidth().padding(PageInset),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Text(title, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
-                Text(
-                    message,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = Palette.Label.copy(alpha = 0.85f),
-                    textAlign = TextAlign.Center,
-                )
+            Column(Modifier.padding(horizontal = PageInset), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(title, style = MaterialTheme.typography.titleMedium)
+                Text(message, style = MaterialTheme.typography.bodyMedium, color = Palette.Label.copy(alpha = 0.85f))
             }
-            Box(Modifier.fillMaxWidth().height(0.5.dp).background(Palette.Separator))
-            Row(Modifier.fillMaxWidth().height(48.dp)) {
-                AlertButton(stringResource(R.string.cancel), Palette.Accent, FontWeight.Normal, onDismiss)
-                Box(Modifier.width(0.5.dp).fillMaxHeight().background(Palette.Separator))
-                AlertButton(confirm, Palette.Destructive, FontWeight.SemiBold) { onDismiss(); onConfirm() }
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = AlertInset).padding(top = 18.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                AlertButton(stringResource(R.string.cancel), Palette.Label, onDismiss)
+                AlertButton(confirm, Palette.Destructive) { onDismiss(); onConfirm() }
             }
         }
     }
 }
 
-/** Fills its half of the row: sized to its text, the label would sit at the top of it. */
+/** Round the buttons, less than round the words: a capsule's curve then runs along the panel's. */
+private val AlertInset = 12.dp
+
 @Composable
-private fun RowScope.AlertButton(label: String, color: Color, weight: FontWeight, onClick: () -> Unit) {
+private fun RowScope.AlertButton(label: String, color: Color, onClick: () -> Unit) {
     Box(
-        Modifier.weight(1f).fillMaxHeight().pressable(onClick = onClick),
+        Modifier
+            .weight(1f)
+            .height(48.dp)
+            .background(Palette.TertiaryFill, CircleShape)
+            .pressable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Text(label, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = weight), color = color)
+        Text(label, style = MaterialTheme.typography.labelLarge, color = color)
     }
 }
 

@@ -2,16 +2,17 @@ package app.baybook.ui.design
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -47,10 +48,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -58,11 +61,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -78,10 +82,13 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import app.baybook.R
 import app.baybook.ui.theme.Palette
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 // ── Bars ──────────────────────────────────────────────────────────────────────
 
@@ -134,7 +141,7 @@ fun GlassTopBar(
         val glass = Modifier
             .matchParentSize()
             .padding(horizontal = inset, vertical = PillShrink * (1f - presence))
-        Box(glass.panel(style = if (open) GlassStyle.Thick else GlassStyle.Regular))
+        Box(glass.panel())
         Column {
             BarContent(title, subtitle, subtitleEnd, onBack, onTitleClick, titleClickLabel, presence, quiet, open) { titleWidth = it }
             AnimatedVisibility(open, enter = drawerEnter(Alignment.Top), exit = drawerExit(Alignment.Top)) {
@@ -345,10 +352,10 @@ private fun BarContent(
     }
 }
 
-/** The title that sits in the scroll, as iOS does, rather than in the bar. */
+/** The title that sits in the scroll, as iOS does, rather than in the bar. Out by the air large letters have beside them. */
 @Composable
 fun LargeTitle(text: String, modifier: Modifier = Modifier) {
-    Text(text, style = MaterialTheme.typography.displaySmall, modifier = modifier.padding(top = 4.dp, bottom = 8.dp))
+    Text(text, style = MaterialTheme.typography.displaySmall, modifier = modifier.outset(start = 1.5.dp).padding(top = 4.dp, bottom = 8.dp))
 }
 
 /**
@@ -390,34 +397,37 @@ fun GlassIconButton(
 
 // ── Buttons ───────────────────────────────────────────────────────────────────
 
-/** The one primary action on a page: solid amber, a capsule. Everything lesser is a [TextAction]. */
+/**
+ * The one primary action on a page: a solid capsule in the ink of the play button. The accent
+ * would make a red slab of it by day, the colour of a warning. Everything lesser is a [TextAction].
+ */
 @Composable
 fun PillButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
             .heightIn(min = 44.dp)
             .clip(CircleShape)
-            .background(Palette.Accent)
+            .background(Palette.Label)
             .pressable(onClick = onClick)
             .padding(horizontal = 20.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(text, style = MaterialTheme.typography.labelLarge, color = Palette.OnAccent, textAlign = TextAlign.Center)
+        Text(text, style = MaterialTheme.typography.labelLarge, color = Palette.Background, textAlign = TextAlign.Center)
     }
 }
 
 /**
- * An action inside a list or on a panel: its word in amber and nothing behind it, the way
+ * An action inside a list or on a panel: its word in the accent and nothing behind it, the way
  * iOS sets one at the end of a row. A faint fill left a grey patch on the glass, and next
  * to the row's own words it was the loudest thing there. The word ends where the row's
- * other endings do; what a finger can hit is a full 44dp.
+ * other endings do; what a finger can hit is a full 48dp.
  */
 @Composable
 fun TextAction(text: String, onClick: () -> Unit, enabled: Boolean = true) {
     Box(
         Modifier
-            .heightIn(min = 44.dp)
-            .widthIn(min = 44.dp)
+            .heightIn(min = 48.dp)
+            .widthIn(min = 48.dp)
             .pressable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.CenterEnd,
     ) {
@@ -431,26 +441,24 @@ fun TextAction(text: String, onClick: () -> Unit, enabled: Boolean = true) {
 }
 
 /**
- * The little light on an appliance: green while the thing works, red while it does not. It
+ * A plain dot, like the one the system shows while the microphone is on: green while the
+ * thing works, red while it does not. It
  * only shows; the button at the end of the row is what is pressed, and says what it will do.
  */
 @Composable
 fun Lamp(working: Boolean) {
-    val light by animateColorAsState(if (working) Palette.Working else Palette.Destructive, tween(MOTION_MS), label = "lamp")
-    Canvas(Modifier.size(8.dp)) {
-        val halo = 9.dp.toPx()
-        drawCircle(Brush.radialGradient(listOf(light.copy(alpha = 0.45f), Color.Transparent), radius = halo), halo)
-        drawCircle(light)
-    }
+    val light by animateColorAsState(if (working) Palette.Working else Palette.Failing, tween(MOTION_MS), label = "lamp")
+    Box(Modifier.size(8.dp).background(light, CircleShape))
 }
 
 // ── Choice ────────────────────────────────────────────────────────────────────
 
 /**
- * A segmented control: the options lie straight on the surface, the chosen one bright with
- * a short amber line under it, which slides over when the choice changes. Amber marks what
- * is chosen everywhere (the voice's tick, the chapter's bar), and a line stays small under
- * a short label, where a capsule filling the whole segment looked like a button of its own.
+ * A segmented control: the options lie straight on the surface, the chosen one in a pale
+ * capsule, as the chapter being read is in its list. Held, the capsule lifts into a drop of
+ * glass ([droplet]) of its own shape, slid along by wherever it was taken hold of; a tap
+ * elsewhere sends it there. What it passes over lights up and ticks; it is chosen when the
+ * finger lets go, since some choices redraw the whole screen.
  */
 @Composable
 fun SegmentedControl(
@@ -459,56 +467,105 @@ fun SegmentedControl(
     onSelect: (Int) -> Unit,
 ) {
     val haptic = rememberHaptics()
+    val select by rememberUpdatedState(onSelect)
+    val chosen by rememberUpdatedState(selected)
+    // Counted in segments: 0.5 is the middle of the first.
+    var finger by remember { mutableStateOf<Float?>(null) }
+    val presses = remember(options.size) { List(options.size) { MutableInteractionSource() } }
+    val pressed = presses.map { it.collectIsPressedAsState().value }.indexOf(true)
+    // Only what changes with the segment, not with every pixel, is composed again.
+    val under by remember { derivedStateOf { finger?.toInt() } }
+    val shown = under ?: selected
+    val target = selected.coerceAtLeast(0) + 0.5f
+    val mark = rememberMark(target, { finger })
+    // Up until it has arrived.
+    val travelling by remember(mark, target) { derivedStateOf { abs(mark.at - target) > 0.04f } }
+    val lift = rememberLift(Drop.Choice, under != null || pressed == selected && pressed >= 0 || travelling)
+
     BoxWithConstraints(Modifier.fillMaxWidth().height(44.dp).padding(horizontal = PageInset)) {
-        val width = maxWidth / options.size
-        val offset by animateDpAsState(
-            targetValue = width * selected.coerceIn(0, options.lastIndex) + (width - MarkWidth) / 2,
-            animationSpec = tween(MOTION_MS),
-            label = "mark",
-        )
-        Row(Modifier.fillMaxSize()) {
-            options.forEachIndexed { index, label ->
-                val color by animateColorAsState(
-                    if (index == selected) Palette.Label else Palette.SecondaryLabel, tween(MOTION_MS), label = "label",
-                )
+        val segment = constraints.maxWidth.toFloat() / options.size
+        val middle = constraints.maxHeight / 2f
+        // Wider than its segment and as tall as the row, so that it stands out over both.
+        val drop = DpSize(maxWidth / options.size + 20.dp, 44.dp)
+        val give = with(LocalDensity.current) { 8.dp.toPx() } / segment
+        Box(
+            Modifier
+                .fillMaxSize()
+                .pointerInput(options.size, segment, mark) {
+                    // Where on the drop the finger is; taken hold of beside it, it comes over.
+                    var hold = 0f
+                    fun at(x: Float) = elastic(x / segment - hold, 0.5f..options.size - 0.5f, give)
+                    detectHorizontalDragGestures(
+                        onDragStart = {
+                            hold = (it.x / segment - mark.at).takeIf { off -> abs(off) <= 0.5f } ?: 0f
+                            finger = at(it.x)
+                        },
+                        onDragEnd = {
+                            finger?.toInt()?.coerceIn(options.indices)?.let { if (it != chosen) select(it) }
+                            finger = null
+                        },
+                        onDragCancel = { finger = null },
+                    ) { change, _ ->
+                        val now = at(change.position.x)
+                        if (now.toInt() != finger?.toInt()) haptic(Haptic.Tick)
+                        finger = now
+                    }
+                }
+                .droplet(
+                    Drop.Choice,
+                    drop,
+                    lift = { lift.value },
+                    centre = { Offset(mark.at * segment, middle) },
+                    speed = { mark.speed * segment },
+                ),
+        ) {
+            if (selected in options.indices) {
                 Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .pressable(role = Role.Tab) {
-                            if (index != selected) haptic(Haptic.Tick)
-                            onSelect(index)
-                        }
-                        .semantics { this.selected = index == selected },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        label,
-                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                        color = color,
-                        maxLines = 1,
-                        // Five options on a narrow phone: a label may use the air beside it.
-                        softWrap = false,
-                        overflow = TextOverflow.Visible,
+                    Modifier
+                        .align(Alignment.CenterStart)
+                        .offset { IntOffset(((mark.at - 0.5f) * segment).roundToInt(), 0) }
+                        // The capsule is what the drop is made of: one gives way to the other.
+                        .graphicsLayer { alpha = if (DropsShown) (1f - lift.value * 1.6f).coerceIn(0f, 1f) else 1f }
+                        .size(this@BoxWithConstraints.maxWidth / options.size, CapsuleHeight)
+                        .background(Palette.SecondaryFill, CircleShape),
+                )
+            }
+            Row(Modifier.fillMaxSize()) {
+                options.forEachIndexed { index, label ->
+                    val color by animateColorAsState(
+                        if (index == shown) Palette.Label else Palette.SecondaryLabel, tween(MOTION_MS), label = "label",
                     )
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .pressable(role = Role.Tab, interactions = presses[index]) {
+                                if (index != selected) haptic(Haptic.Tick)
+                                onSelect(index)
+                            }
+                            .semantics { this.selected = index == selected },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            label,
+                            style = MaterialTheme.typography.bodyMedium.copy(
+                                fontWeight = if (index == shown) FontWeight.SemiBold else FontWeight.Medium,
+                            ),
+                            color = color,
+                            maxLines = 1,
+                            // Five options on a narrow phone: a label may use the air beside it.
+                            softWrap = false,
+                            overflow = TextOverflow.Visible,
+                        )
+                    }
                 }
             }
-        }
-        if (selected in options.indices) {
-            Box(
-                Modifier
-                    .align(Alignment.BottomStart)
-                    .offset { IntOffset(offset.roundToPx(), 0) }
-                    .padding(bottom = 6.dp)
-                    .size(MarkWidth, 2.dp)
-                    .clip(CircleShape)
-                    .background(Palette.Accent),
-            )
         }
     }
 }
 
-private val MarkWidth = 16.dp
+/** The chosen one's capsule at rest; the drop it lifts into is as tall as the row. */
+private val CapsuleHeight = 36.dp
 
 /** − | + : two glyphs parted by a hairline, straight on the surface. */
 @Composable
@@ -518,7 +575,7 @@ fun Stepper(
     canDecrease: Boolean,
     canIncrease: Boolean,
 ) {
-    Row(Modifier.outset(end = 17.dp).height(44.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.outset(end = 18.dp).height(48.dp), verticalAlignment = Alignment.CenterVertically) {
         StepHalf(Icons.Rounded.Remove, stringResource(R.string.decrease), canDecrease, onDecrease)
         Box(Modifier.width(0.5.dp).height(18.dp).background(Palette.Separator))
         StepHalf(Icons.Rounded.Add, stringResource(R.string.increase), canIncrease, onIncrease)
@@ -534,7 +591,7 @@ private fun StepHalf(icon: ImageVector, label: String, enabled: Boolean, onClick
     val haptic = rememberHaptics()
     Box(
         Modifier
-            .width(46.dp)
+            .width(48.dp)
             .fillMaxHeight()
             .pressable(label = label) {
                 if (enabled) {
@@ -597,9 +654,9 @@ fun Section(
         if (header != null) {
             Text(
                 header,
-                style = MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.titleSmall,
                 color = Palette.SecondaryLabel,
-                modifier = Modifier.padding(horizontal = PageInset).padding(top = gap, bottom = 2.dp),
+                modifier = Modifier.padding(horizontal = PageInset).padding(top = gap, bottom = 4.dp),
             )
         } else {
             Spacer(Modifier.height(gap - 11.dp))

@@ -19,7 +19,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.Text
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -37,12 +37,14 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.onClick
@@ -156,6 +158,9 @@ fun ChunkWheel(
 
     val bright = Palette.Label
     val dim = Palette.SecondaryLabel
+    // Between paragraphs, one line of the text at whatever size it is read: two never read as
+    // one, and the neighbours stay close enough for the page to turn as one wheel.
+    val gap = with(LocalDensity.current) { textStyle.lineHeight.toDp() }
 
     BoxWithConstraints(modifier = modifier) {
         // Half a viewport at each end, so the first and last paragraph can still reach
@@ -223,16 +228,15 @@ fun ChunkWheel(
                 val focused = index == (spoken ?: centre)
 
                 // A change of emphasis fades rather than switches.
-                val focus by animateFloatAsState(
+                val focus = animateFloatAsState(
                     if (focused) 1f else 0f, tween(EMPHASIS_MS), label = "focus",
                 )
-                val paragraph = lerp(dim, bright, focus)
 
                 Box(
                     modifier = Modifier
                         // Sized by its text: any fixed height is wrong for most paragraphs.
                         .fillMaxWidth()
-                        .padding(vertical = GAP)
+                        .padding(vertical = gap / 2)
                         .graphicsLayer {
                             // Read layout inside the draw scope: deferred, so scrolling
                             // allocates nothing and triggers no recomposition.
@@ -245,40 +249,46 @@ fun ChunkWheel(
                             // dim unevenly as the lengths varied.
                             val viewport =
                                 (info.viewportEndOffset - info.viewportStartOffset).toFloat()
-                            val distance = if (item == null) 1f else {
+                            val below = if (item == null) viewport else {
                                 val middle =
                                     (info.viewportStartOffset + info.viewportEndOffset) / 2f
-                                abs(item.offset + item.size / 2f - middle) / (viewport / 3f)
+                                item.offset + item.size / 2f - middle
                             }
+                            val distance = abs(below) / (viewport / 3f)
                             // Squared, not linear: full emphasis holds around the
                             // centre and drops away quickly past it, which is what
                             // makes one paragraph read as *the* paragraph.
                             val fade = (distance * distance).coerceAtMost(1f)
-                            // A trace of scale, not a swell, which makes the page
-                            // breathe under the eye. Brightness does the emphasis.
-                            val scale = 1f - fade * 0.04f
+                            // Smaller as it turns away, no more than this: brightness does most
+                            // of the emphasis. It keeps the line all text starts on, and the edge
+                            // toward the middle, or shrinking would open the gap it lies across.
+                            val scale = 1f - fade * 0.09f
+                            transformOrigin = TransformOrigin(
+                                (PanelInset + PageInset).toPx() / size.width, if (below > 0f) 0f else 1f,
+                            )
                             scaleX = scale
                             scaleY = scale
                             // Floored rather than fading to nothing: this is a page,
                             // not a lyric sheet. The eye reads ahead and glances
                             // back, and a neighbour dimmed past legibility takes
                             // that away to buy an effect.
-                            alpha = (1f - fade * 0.62f).coerceIn(0.30f, 1f)
+                            alpha = 1f - fade * 0.68f
                         },
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(
+                    BasicText(
                         text = chunkText(index),
                         // One size for every paragraph. Setting the centre one
                         // larger would change how tall it measures, and shove
                         // everything below it about as it passed the middle.
-                        style = textStyle,
-                        color = paragraph,
+                        //
                         // One alignment for every line in the column. Centring
                         // reads well for a lyric, which is one line long; a
                         // paragraph centred gives the eye a different starting
                         // point on every return sweep and nothing to aim at.
-                        textAlign = TextAlign.Start,
+                        style = textStyle.copy(textAlign = TextAlign.Start),
+                        // Read while drawing: a fade recolours the words and does nothing else.
+                        color = { lerp(dim, bright, focus.value) },
                         modifier = Modifier
                             // In line with the words on the panels over it.
                             .padding(horizontal = PanelInset + PageInset)
@@ -294,15 +304,6 @@ fun ChunkWheel(
         }
     }
 }
-
-/**
- * Air between paragraphs, replacing the empty half of a fixed box.
- *
- * Enough that two paragraphs never read as one, small enough that a short paragraph is
- * not marooned. It is the only vertical spacing left, and it is the same whatever the
- * paragraph turns out to be.
- */
-private val GAP = 30.dp
 
 /**
  * One of the app's own moves: long enough, starting and ending gently, for the eye to

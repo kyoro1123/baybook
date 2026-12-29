@@ -3,15 +3,26 @@ package app.baybook.ui.voice
 import android.content.Context
 import androidx.annotation.OptIn
 import androidx.annotation.StringRes
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.SavedStateHandle
@@ -35,9 +46,10 @@ import app.baybook.ui.design.GlassIconButton
 import app.baybook.ui.design.Haptic
 import app.baybook.ui.design.ListRow
 import app.baybook.ui.design.MOTION_MS
+import app.baybook.ui.design.PANEL_MOTION_MS
 import app.baybook.ui.design.RowDivider
-import app.baybook.ui.design.Section
-import app.baybook.ui.design.TightSectionGap
+import app.baybook.ui.design.drawerEnter
+import app.baybook.ui.design.drawerExit
 import app.baybook.ui.design.outset
 import app.baybook.ui.design.rememberHaptics
 import app.baybook.ui.theme.Palette
@@ -147,25 +159,53 @@ class VoicePickerViewModel @Inject constructor(
 @Composable
 fun VoiceSection(viewModel: VoicePickerViewModel) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    // Put away, a sample goes quiet: nothing would be left to stop it with.
-    DisposableEffect(viewModel) { onDispose { viewModel.stopPreview() } }
-    VoiceSection(state, onVoice = viewModel::setVoice, onPreview = viewModel::preview)
+    VoiceSection(state, onVoice = viewModel::setVoice, onPreview = viewModel::preview, onHidden = viewModel::stopPreview)
 }
 
-/** The voices as a function of their state, so they can be rendered without a device. */
+/**
+ * The voices as a function of their state, so they can be rendered without a device. One row
+ * with the voice in use, and the rest under it when tapped: a voice is chosen once a book,
+ * and the whole list hid the very words whose size was being set.
+ */
 @Composable
-fun VoiceSection(state: VoiceUiState, onVoice: (Speaker) -> Unit, onPreview: (Speaker) -> Unit) {
-    Section(header = stringResource(R.string.voices), gap = TightSectionGap) {
-        state.options.forEachIndexed { index, speaker ->
-            if (index > 0) RowDivider()
-            VoiceRow(
-                speaker = speaker,
-                detail = voiceDetail(speaker),
-                selected = state.current == speaker,
-                previewing = state.previewing == speaker,
-                onClick = { onVoice(speaker) },
-                onPreview = { onPreview(speaker) },
-            )
+fun VoiceSection(
+    state: VoiceUiState,
+    onVoice: (Speaker) -> Unit,
+    onPreview: (Speaker) -> Unit,
+    onHidden: () -> Unit = {},
+    startOpen: Boolean = false,
+) {
+    var open by remember { mutableStateOf(startOpen) }
+    Column {
+        ListRow(
+            title = stringResource(R.string.voices),
+            value = stringResource(state.current.words.name),
+            trailing = {
+                val turn by animateFloatAsState(if (open) 180f else 0f, tween(PANEL_MOTION_MS), label = "turn")
+                Icon(
+                    Icons.Rounded.KeyboardArrowDown, null,
+                    tint = Palette.SecondaryLabel,
+                    modifier = Modifier.outset(end = 5.dp).size(20.dp).graphicsLayer { rotationZ = turn },
+                )
+            },
+            onClick = { open = !open },
+        )
+        AnimatedVisibility(open, enter = drawerEnter(Alignment.Top), exit = drawerExit(Alignment.Top)) {
+            // Put away, a sample goes quiet: nothing would be left to stop it with.
+            DisposableEffect(Unit) { onDispose(onHidden) }
+            Column {
+                state.options.forEach { speaker ->
+                    RowDivider()
+                    VoiceRow(
+                        speaker = speaker,
+                        detail = voiceDetail(speaker),
+                        selected = state.current == speaker,
+                        previewing = state.previewing == speaker,
+                        onClick = { onVoice(speaker) },
+                        onPreview = { onPreview(speaker) },
+                    )
+                }
+            }
         }
     }
 }

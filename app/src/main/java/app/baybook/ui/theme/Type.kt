@@ -20,9 +20,9 @@ import app.baybook.domain.model.Language
  *   titleMedium    17 semibold  a title in a bar, an alert, a book's own sheet
  *   bodyLarge      17           rows, fields, messages
  *   labelLarge     17 semibold  the filled button
- *   titleSmall     15 semibold  a book's name on the shelf
+ *   titleSmall     15 semibold  a book's name on the shelf, the caption over a group
  *   bodyMedium     15           what is read or chosen beside a title: options, notices, hints
- *   bodySmall      13           second lines: progress, captions over groups
+ *   bodySmall      13           second lines: progress, notes under groups
  *   labelSmall     12 medium    the word under an icon, and nothing longer
  *
  * Nothing is smaller than 12: a Chinese character packs a dozen strokes into the square a
