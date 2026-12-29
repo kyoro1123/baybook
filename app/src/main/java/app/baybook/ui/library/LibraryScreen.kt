@@ -423,8 +423,8 @@ private fun BookTile(book: Book, progress: Float, onOpen: () -> Unit, onDetails:
         // On top, so that the dots have their whole target and the line below does not take half of it.
         Row(Modifier.zIndex(1f), verticalAlignment = Alignment.CenterVertically) {
             // One line, so every card in a row ends at the same height whatever its
-            // title; a title too long for it scrolls through once in a while instead
-            // of being cut to "…".
+            // title; a title too long for it scrolls through once instead of being cut
+            // to "…". Once: every frame of it draws the whole shelf again, glass and all.
             Text(
                 bookTitle(book.title),
                 style = titleStyle,
@@ -434,7 +434,7 @@ private fun BookTile(book: Book, progress: Float, onOpen: () -> Unit, onDetails:
                     .then(opens)
                     .height(titleLine)
                     .wrapContentHeight(Alignment.CenterVertically, unbounded = true)
-                    .basicMarquee(repeatDelayMillis = 2_000, initialDelayMillis = 1_500),
+                    .basicMarquee(iterations = 1, initialDelayMillis = 1_500),
             )
             GlassIconButton(
                 Icons.Rounded.MoreHoriz, stringResource(R.string.book_details), onDetails,

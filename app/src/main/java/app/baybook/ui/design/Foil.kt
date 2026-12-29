@@ -10,6 +10,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
@@ -91,7 +92,8 @@ fun Modifier.tilt(state: FoilState, grab: Boolean): Modifier = pointerInput(stat
  */
 fun Modifier.foil(state: FoilState, star: Star?): Modifier = composed {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return@composed this
-    val shader = remember(star) { RuntimeShader(foilShader(star)) }
+    // Compiled when first touched: a shelf shows many covers, and most are never tipped.
+    val shader by remember(star) { lazy(LazyThreadSafetyMode.NONE) { RuntimeShader(foilShader(star)) } }
     graphicsLayer {
         if (state.held == 0f) return@graphicsLayer
         shader.setFloatUniform("size", size.width, size.height)
