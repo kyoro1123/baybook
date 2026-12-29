@@ -17,6 +17,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -125,7 +128,7 @@ class ScreenshotTest {
     }
 
     @Test
-    fun library_letters() = shoot("library_letters") {
+    fun library_letters() = shoot("library_letters", finger = Offset(0.98f, 0.5f)) {
         val names = listOf("白夜行", "Dracula", "斗破苍穹", "Frankenstein", "活着", "空之境界", "Moby Dick", "诡秘之主", "三体", "The Count of Monte Cristo", "围城", "1984")
         LibraryContent(
             books = names.map { book(it, it, "", 12, 0) }, importing = null, error = null, byTitle = true,
@@ -467,8 +470,11 @@ class ScreenshotTest {
         )
     }
 
-    /** [fontScale] stands in for the phone's font size setting, which Robolectric cannot set. */
-    private fun shoot(name: String, fontScale: Float = 1f, content: @Composable () -> Unit) {
+    /**
+     * [fontScale] stands in for the phone's font size setting, which Robolectric cannot set;
+     * [finger] rests there, in shares of the screen.
+     */
+    private fun shoot(name: String, fontScale: Float = 1f, finger: Offset? = null, content: @Composable () -> Unit) {
         var dark by mutableStateOf(true)
         compose.setContent {
             val density = LocalDensity.current
@@ -478,6 +484,7 @@ class ScreenshotTest {
                 BaybookTheme(dark) { Box(Modifier.fillMaxSize()) { content() } }
             }
         }
+        if (finger != null) compose.onRoot().performTouchInput { down(percentOffset(finger.x, finger.y)) }
         capture(name)
         dark = false
         capture("${name}_light")

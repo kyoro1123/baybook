@@ -18,6 +18,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
@@ -30,6 +31,7 @@ import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionOnScreen
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import app.baybook.ui.theme.Palette
@@ -96,6 +98,20 @@ fun Modifier.panel(shape: RoundedCornerShape = PanelShape): Modifier = composed 
     }
 }
 
+/** A drop of the same glass on its way out of something: a round body, still joined to its root. In pixels. */
+class Bead(val body: Offset, val bodyRadius: Float, val root: Offset, val rootRadius: Float)
+
+/** Glass in the shape of [bead], read again for every frame it changes in. Older phones see the body alone. */
+fun Modifier.bead(bead: Density.() -> Bead): Modifier = composed {
+    val backdrop = LocalBackdrop.current
+    val face = Palette.Glass
+    if (backdrop != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        Modifier.lens(backdrop, PanelShape, face, Palette.Background, bead)
+    } else {
+        Modifier.drawBehind { bead().let { drawCircle(face, it.bodyRadius, it.body) } }
+    }
+}
+
 /** The edge of a plain pane: a hairline, lit where the light falls, at the top left, and faintly where it leaves. */
 private fun rim(edge: Color): Brush = Brush.linearGradient(
     0f to Color.White.copy(alpha = 0.42f),
@@ -105,7 +121,7 @@ private fun rim(edge: Color): Brush = Brush.linearGradient(
 )
 
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
-private fun Modifier.lens(backdrop: Backdrop, shape: RoundedCornerShape, face: Color, ground: Color): Modifier = composed {
+private fun Modifier.lens(backdrop: Backdrop, shape: RoundedCornerShape, face: Color, ground: Color, bead: (Density.() -> Bead)? = null): Modifier = composed {
     var origin by remember { mutableStateOf(Offset.Zero) }
     // Compiled once: a panel changing size comes back through the cache below every frame.
     val shader = remember { RuntimeShader(LENS) }
@@ -117,6 +133,9 @@ private fun Modifier.lens(backdrop: Backdrop, shape: RoundedCornerShape, face: C
                 setFloatUniform("size", size.width, size.height)
                 setFloatUniform("margin", margin)
                 setFloatUniform("radius", shape.topStart.toPx(size, this@drawWithCache).coerceAtMost(size.minDimension / 2))
+                val drawn = bead?.invoke(this@drawWithCache)
+                setFloatUniform("body", drawn?.body?.x ?: 0f, drawn?.body?.y ?: 0f, drawn?.bodyRadius?.coerceAtLeast(0.01f) ?: 0f)
+                setFloatUniform("root", drawn?.root?.x ?: 0f, drawn?.root?.y ?: 0f, drawn?.rootRadius ?: 0f)
                 setFloatUniform("dp", density)
                 setFloatUniform("face", face.red, face.green, face.blue)
                 setFloatUniform("ground", ground.red, ground.green, ground.blue)
@@ -196,6 +215,8 @@ uniform shader page;
 uniform float2 size;
 uniform float margin;
 uniform float radius;
+uniform float3 body;  // a bead's; no radius, no bead
+uniform float3 root;
 uniform float dp;
 uniform float3 face;
 uniform float3 ground;
@@ -208,20 +229,42 @@ float3 through(float3 c) {
     return clamp(face + 0.9 * light / (1.0 + 2.2 * abs(light)) + 0.9 * colour, 0.0, 1.0);
 }
 
+// How far inside a bead: a round body and a thin neck to its root, running into each other as
+// water does (Inigo Quilez's polynomial smooth minimum).
+float bead(float2 p) {
+    float2 line = root.xy - body.xy;
+    float2 q = p - body.xy;
+    float neck = length(q - line * clamp(dot(q, line) / max(dot(line, line), 1.0), 0.0, 1.0)) - root.z;
+    float round_ = length(q) - body.z;
+    float reach = 1.1 * body.z;
+    float close = max(reach - abs(round_ - neck), 0.0) / reach;
+    return close * close * reach * 0.25 - min(round_, neck);
+}
+
+float inner(float2 c, float2 h) { return body.z > 0.0 ? bead(c + h) : within(c, h, radius); }
+
+// Which way is out. Of a bead, as measured over a step wide enough that the two sides of its
+// neck, which pull opposite ways, do not meet in a crease.
+float2 out_(float2 c, float2 h) {
+    if (body.z <= 0.0) return outward(c, h, radius);
+    float2 e = float2(3.0 * dp, 0.0);
+    return float2(inner(c - e.xy, h) - inner(c + e.xy, h), inner(c - e.yx, h) - inner(c + e.yx, h)) / (2.0 * e.x);
+}
+
 half4 main(float2 at) {
     float2 h = size * 0.5;
     float2 c = at - margin - h;
-    float inside = within(c, h, radius);
+    float inside = inner(c, h);
     float day = luma(ground);
-    float near = clamp(1.0 + within(c - float2(0.0, 5.0 * dp), h, radius) / (13.0 * dp), 0.0, 1.0);
+    float near = clamp(1.0 + inner(c - float2(0.0, 5.0 * dp), h) / (13.0 * dp), 0.0, 1.0);
     float shade = near * near * mix(0.38, 0.13, day);
     if (inside <= -0.5) return half4(0.0, 0.0, 0.0, shade);
 
-    float side = min(size.x, size.y);
+    float side = body.z > 0.0 ? 2.0 * body.z : min(size.x, size.y);
     float depth = min(side * 0.25, 20.0 * dp);
     float bend = min(side * 0.5, 60.0 * dp);
     float x = 1.0 - clamp(inside / depth, 0.0, 1.0);
-    float2 n = outward(c, h, radius);
+    float2 n = out_(c, h);
     float3 seen = through(page.eval(at - n * (1.0 - sqrt(1.0 - x * x)) * bend).rgb);
     float3 lit = rim(float4(seen, 1.0), inside / dp, dot(n, LIGHT), day).rgb;
     float cover = clamp(inside + 0.5, 0.0, 1.0);

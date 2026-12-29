@@ -137,7 +137,7 @@ class SheetScope internal constructor(column: ColumnScope, private val hide: () 
 /**
  * A decision, in iOS's alert shape: narrow, the question in bold and the consequence
  * beneath it, both from the left, then two capsules side by side: leave it, or go ahead.
- * Going ahead always destroys something here, so [confirm] is red, and nothing else is.
+ * Going ahead always destroys something here, so [confirm] stands on red, and nothing else does.
  */
 @Composable
 fun GlassAlert(title: String, message: String, confirm: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
@@ -156,8 +156,8 @@ fun GlassAlert(title: String, message: String, confirm: String, onConfirm: () ->
                 Modifier.fillMaxWidth().padding(horizontal = AlertInset).padding(top = 18.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                AlertButton(stringResource(R.string.cancel), Palette.Label, onDismiss)
-                AlertButton(confirm, Palette.Destructive) { onDismiss(); onConfirm() }
+                AlertButton(stringResource(R.string.cancel), Palette.Label, Palette.TertiaryFill, onDismiss)
+                AlertButton(confirm, Color.White, Palette.DestructiveFill) { onDismiss(); onConfirm() }
             }
         }
     }
@@ -167,12 +167,12 @@ fun GlassAlert(title: String, message: String, confirm: String, onConfirm: () ->
 private val AlertInset = 12.dp
 
 @Composable
-private fun RowScope.AlertButton(label: String, color: Color, onClick: () -> Unit) {
+private fun RowScope.AlertButton(label: String, color: Color, fill: Color, onClick: () -> Unit) {
     Box(
         Modifier
             .weight(1f)
             .height(48.dp)
-            .background(Palette.TertiaryFill, CircleShape)
+            .background(fill, CircleShape)
             .pressable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {

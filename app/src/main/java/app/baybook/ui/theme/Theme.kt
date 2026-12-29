@@ -43,6 +43,8 @@ class Colours(
     /** The one accent. Interactive things only — never decoration. */
     val Accent: Color,
     val Destructive: Color,
+    /** Behind the white words of the button that destroys something. */
+    val DestructiveFill: Color,
     /** The lamps of what works and of what does not: purer than any word's colour, or they would not seem lit. */
     val Working: Color,
     val Failing: Color,
@@ -72,6 +74,7 @@ val DarkColours = Color(0xFFECEFF4).let { label ->
         Accent = Color(0xFF88C0D0),
         // Nord's own red, lighter: as it is, it cannot be read on slate.
         Destructive = Color(0xFFF4ADB3),
+        DestructiveFill = Color(0xFFB24C57),
         Working = Color(0xFF30D158),
         Failing = Color(0xFFFF6259),
         Scrim = Color.Black.copy(alpha = 0.45f),
@@ -92,6 +95,7 @@ val LightColours = Color(0xFF3A322A).let { label ->
         TertiaryFill = label.copy(alpha = 0.06f),
         Accent = Color(0xFFAF3029),
         Destructive = Color(0xFFAF3029),
+        DestructiveFill = Color(0xFFAF3029),
         Working = Color(0xFF12983C),
         Failing = Color(0xFFE0352B),
         Scrim = Color.Black.copy(alpha = 0.28f),
