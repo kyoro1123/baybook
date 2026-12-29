@@ -29,6 +29,7 @@ import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionOnScreen
 import androidx.compose.ui.unit.Density
@@ -88,8 +89,12 @@ val PanelInset = 12.dp
 /** How far in from the edge of a page or a panel everything on it starts: words, covers, hairlines, glyphs. */
 val PageInset = 20.dp
 
-/** The one shape of anything that floats: top bar, player, translation, notice, sheet, alert. */
-fun Modifier.panel(shape: RoundedCornerShape = PanelShape): Modifier = composed {
+/**
+ * The one shape of anything that floats: top bar, player, translation, notice, sheet, alert.
+ * A touch between its controls stops here: it went through to the page, and the voice jumped
+ * to whatever paragraph lay under the player.
+ */
+fun Modifier.panel(shape: RoundedCornerShape = PanelShape): Modifier = pointerInput(Unit) {}.composed {
     val backdrop = LocalBackdrop.current
     if (backdrop != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         Modifier.lens(backdrop, shape, Palette.Glass, Palette.Background).clip(shape)

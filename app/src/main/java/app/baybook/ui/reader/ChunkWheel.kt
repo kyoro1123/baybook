@@ -59,6 +59,9 @@ import app.baybook.ui.design.PanelInset
 import app.baybook.ui.design.perform
 import app.baybook.ui.theme.Palette
 import kotlin.math.abs
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.first
 
 /**
  * The reading surface, and the only way to move around a chapter.
@@ -190,8 +193,21 @@ fun ChunkWheel(
                 val forward = chunk > listState.firstVisibleItemIndex
                 listState.scrollToItem((if (forward) chunk - 1 else chunk + 1).coerceIn(0, chunkCount - 1))
             }
-            val distance = listState.offCentre(chunk) ?: return@LaunchedEffect listState.scrollToItem(chunk)
-            listState.animateScrollBy(distance, tween(GLIDE_MS, easing = EaseInOutCubic))
+            while (true) {
+                val distance = listState.offCentre(chunk) ?: return@LaunchedEffect listState.scrollToItem(chunk)
+                try {
+                    listState.animateScrollBy(distance, tween(GLIDE_MS, easing = EaseInOutCubic))
+                    break
+                } catch (_: CancellationException) {
+                    // A finger put down on the page and lifted again without moving it. The page
+                    // goes on, or it would stay a paragraph behind the voice.
+                    ensureActive()
+                    // Not at once: until the finger has its turn every try is refused, and the
+                    // tries alone would hold up the very thread the finger is waiting for.
+                    withFrameNanos { }
+                    snapshotFlow { listState.isScrollInProgress }.first { !it }
+                }
+            }
         }
 
         // A new text size makes every paragraph another height: once they are laid out
