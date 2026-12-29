@@ -474,7 +474,7 @@ class ReaderViewModel @Inject constructor(
     private fun showTranslation() {
         val state = _uiState.value
         // Nothing can move while the card is up (rule 3), so this is the paragraph on screen.
-        val text = state.chapter?.grouping?.chunkText(state.chunk)?.trim()?.ifEmpty { null } ?: return
+        val text = state.chapter?.grouping?.chunkText(state.chunk)?.ifEmpty { null } ?: return
         _uiState.update { it.copy(translation = TranslationState(source = text)) }
         translateJob = viewModelScope.launch {
             val done = try {

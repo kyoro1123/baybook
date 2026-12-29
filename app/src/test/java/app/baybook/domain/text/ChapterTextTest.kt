@@ -162,20 +162,19 @@ class ChapterTextTest {
         for (chunk in 0 until grouping.chunkCount) {
             val range = grouping.sentenceRange(chunk)
             val expected = (range).joinToString("") { text.span(it, it + 1) }
-            assertEquals(expected, grouping.chunkText(chunk))
+            assertEquals(expected.trim(), grouping.chunkText(chunk))
         }
     }
 
     @Test
-    fun `a chunk that ends a paragraph keeps the break, one inside a paragraph does not`() {
+    fun `a chunk is shown without the break after it, and knows whether it opens a paragraph`() {
         // The voice gives a chunk that opens a paragraph a paragraph's pause (ChapterPlayback).
-        val text = text("一。二。三。四。", "五。六。")
-        val grouping = text.group(2)
-        val ends = (0 until grouping.chunkCount).map { grouping.chunkText(it).endsWith('\n') }
-        val last = grouping.chunkOf(3)
-        assertTrue(ends[last])
-        assertTrue((0 until last).none { ends[it] })
-        assertTrue(!ends[grouping.chunkCount - 1])
+        val grouping = text("一。二。三。四。", "五。六。").group(2)
+        val second = grouping.chunkOf(4)
+        for (chunk in 0 until grouping.chunkCount) {
+            assertEquals(grouping.chunkText(chunk).trim(), grouping.chunkText(chunk))
+            assertEquals(chunk == 0 || chunk == second, grouping.opensParagraph(chunk))
+        }
     }
 
     // ── Grouping ──────────────────────────────────────────────────────────────

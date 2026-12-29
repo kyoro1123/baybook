@@ -66,6 +66,7 @@ class SpeechTextTest {
         assertEquals("第一章。他来了。", cleanForTts("第一章\n他来了。"))
         assertEquals("Chapter One. He came.", cleanForTts("Chapter One\nHe came."))
         assertEquals("他走了。她来了。", cleanForTts("他走了。\n她来了。"))
+        assertEquals("第一章。", cleanForTts("第一章"))
     }
 
     @Test
@@ -95,10 +96,10 @@ class SpeechTextTest {
 
     @Test
     fun `layout spaces go next to Chinese, word spaces stay`() {
-        assertEquals("押花。——大概", cleanForTts("押花。 ——大概"))
-        assertEquals("他说……好", cleanForTts("他说 …… 好"))
+        assertEquals("押花。——大概。", cleanForTts("押花。 ——大概。"))
+        assertEquals("他说……好。", cleanForTts("他说 …… 好。"))
         assertEquals("“Yes,” she said. “No.”", cleanForTts("“Yes,” she said. “No.”"))
-        assertEquals("a — b", cleanForTts("a — b"))
+        assertEquals("a — b.", cleanForTts("a — b."))
     }
 
     @Test

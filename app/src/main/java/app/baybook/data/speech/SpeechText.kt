@@ -64,7 +64,7 @@ data class SpeechRequest(
 
 private val URL_RE = Regex("""https?://[\w\-._~:/?#\[\]@!${'$'}&'*+,;=%]+""")
 private val SPACES_RE = Regex("""\s+""")
-private val BARE_BREAK_RE = Regex("""([^\s\p{P}])[ \t]*\n""")
+private val BARE_BREAK_RE = Regex("""([^\s\p{P}])[ \t]*(?:\n|\z)""")
 
 /**
  * A layout space with Chinese on at least one side and Chinese or a dash, ellipsis or

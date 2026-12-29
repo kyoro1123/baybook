@@ -30,8 +30,8 @@ class ChapterText(
     fun sentence(index: Int): String = span(index, index + 1).trim()
 
     /**
-     * The text of sentences `[from, toExclusive)`, untrimmed: a chunk is exactly the
-     * concatenation of its sentences.
+     * The text of sentences `[from, toExclusive)`, with the breaks between them and the
+     * one after the last.
      */
     fun span(from: Int, toExclusive: Int): String =
         text.substring(sentenceStarts[from], sentenceStarts[toExclusive])
@@ -473,9 +473,14 @@ class Grouping(
         if (chunk !in 0 until chunkCount) IntRange.EMPTY
         else chunkStarts[chunk] until chunkStarts[chunk + 1]
 
+    /** As it is shown, spoken and translated: without the line break the book has after it. */
     fun chunkText(chunk: Int): String =
         if (chunk !in 0 until chunkCount) ""
-        else source.span(chunkStarts[chunk], chunkStarts[chunk + 1])
+        else source.span(chunkStarts[chunk], chunkStarts[chunk + 1]).trim()
+
+    /** Whether [chunk] starts a paragraph of the book, rather than going on with one. */
+    fun opensParagraph(chunk: Int): Boolean =
+        chunk == 0 || source.text[source.sentenceStarts[chunkStarts[chunk]] - 1] == '\n'
 
     fun chunkOf(sentence: Int): Int {
         if (isEmpty) return 0
