@@ -60,8 +60,6 @@ import app.baybook.ui.design.panel
 import app.baybook.ui.error.describe
 import app.baybook.ui.library.SavedSpeechList
 import app.baybook.ui.library.SpeechRow
-import app.baybook.ui.library.chapterActions
-import app.baybook.ui.design.ActionsPanel
 import app.baybook.ui.library.BookDetails
 import app.baybook.ui.library.ImportProgress
 import app.baybook.ui.library.LibraryContent
@@ -333,10 +331,10 @@ class ScreenshotTest {
     fun book_voices() = shoot("book_voices") { Details(voicesOpen = true) }
 
     @Composable
-    private fun Details(voicesOpen: Boolean = false) {
+    private fun Details(voicesOpen: Boolean = false, deleting: Boolean = false) {
         Box(Modifier.fillMaxSize().background(Palette.Background), contentAlignment = Alignment.BottomCenter) {
             Box(Modifier.padding(8.dp).panel()) {
-                BookDetails(Books[0], onStar = {}, onLanguage = {}, voices = { VoiceSection(VoiceUiState(), {}, {}, startOpen = voicesOpen) }, speechNow = { if (voicesOpen) null else stringResource(R.string.speech_saving_at, 2, 4) }, onSpeech = {}, onDelete = {})
+                BookDetails(Books[0], onStar = {}, onLanguage = {}, voices = { VoiceSection(VoiceUiState(), {}, {}, startOpen = voicesOpen) }, speechNow = { if (voicesOpen) null else stringResource(R.string.speech_saving_at, 2, 4) }, onSpeech = {}, onDelete = {}, startDeleting = deleting)
             }
         }
     }
@@ -355,21 +353,19 @@ class ScreenshotTest {
         Speech(saving = Saving(listOf(Asked("b", "c119")), paused = true, error = ErrorCode.DISK_FULL))
     }
 
-    /** What a tap on a chapter asks: of one that is saved, and of one on its way. */
+    /** What a tap on a chapter unfolds: of one on its way, and of one not asked for. */
     @Test
-    fun saved_speech_actions() = shoot("saved_speech_actions") { SpeechActions() }
+    fun saved_speech_actions() = shoot("saved_speech_actions") { Speech(saving = Saving(listOf("c119", "c120").map { Asked("b", it) }), open = "c119") }
+
+    @Test
+    fun saved_speech_actions_missing() = shoot("saved_speech_actions_missing") { Speech(open = "c124") }
 
     @Test
     @Config(qualifiers = "+en")
-    fun saved_speech_actions_en() = shoot("saved_speech_actions_en") { SpeechActions() }
+    fun saved_speech_actions_en() = shoot("saved_speech_actions_en") { Speech(open = "c118") }
 
-    @Composable
-    private fun SpeechActions() {
-        val rows = List(30) { SpeechRow("c$it", "第${it + 9}章 夜行", it, listOf(0f, 1f, 0.42f).getOrElse(it) { 0f }) }
-        Column(Modifier.fillMaxSize().background(Palette.Background).padding(24.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
-            for (row in listOf(rows[1], rows[2])) ActionsPanel(row.title, chapterActions(rows, row, Saving(listOf("c2").map { Asked("b", it) }), {}, {}), {})
-        }
-    }
+    @Test
+    fun book_deleting() = shoot("book_deleting") { Details(deleting = true) }
 
     /** What deletes everything stays where it is with nothing to do. */
     @Test
@@ -389,7 +385,7 @@ class ScreenshotTest {
     fun saved_speech_large_font() = shoot("saved_speech_large_font", fontScale = 1.5f) { Speech(saving = Saving(listOf("c119", "c120").map { Asked("b", it) })) }
 
     @Composable
-    private fun Speech(saving: Saving? = null, query: String = "", all: Float? = null) {
+    private fun Speech(saving: Saving? = null, query: String = "", all: Float? = null, open: String? = null) {
         val rows = List(400) {
             val saved = when { it == 122 -> null; all != null -> all; it < 119 -> 1f; it == 119 && saving != null -> 0.42f; else -> 0f }
             SpeechRow("c$it", if (it == 122) "插图" else if (it == 124) "第125章 一个名字特别长的章节，长到一行怎么也放不下，只好折到第二行" else "第${it + 1}章 夜行", it, saved)
@@ -399,7 +395,7 @@ class ScreenshotTest {
                 SavedSpeechList(
                     rows, "c119", Speaker.ZH_FEMALE_2, "b",
                     SavedSpeech(rows.associate { it.id to (it.saved ?: 0f) }, mapOf("b" to if (all == 0f) 0 else 1_290_000_000), saving),
-                    onBack = {}, onSave = {}, onRemove = {}, onPause = {}, onResume = {}, Modifier.padding(top = 19.dp, bottom = 8.dp), query,
+                    onBack = {}, onSave = {}, onRemove = {}, onPause = {}, onResume = {}, Modifier.padding(top = 19.dp, bottom = 8.dp), query, open,
                 )
             }
         }

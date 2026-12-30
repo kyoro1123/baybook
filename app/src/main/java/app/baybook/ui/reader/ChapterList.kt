@@ -89,8 +89,7 @@ fun ChapterList(
     val context = LocalContext.current
     var query by rememberSaveable { mutableStateOf(initialQuery) }
     val shown = remember(chapters, query) { chapters.finding(query) { context.chapterTitle(it.title, it.index) } }
-    // Opening onto chapter one of forty-eight when you are on twelve is not a list.
-    val here = (chapters.indexOfFirst { it.id == currentId } - 2).coerceAtLeast(0)
+    val here = opensAt(chapters.indexOfFirst { it.id == currentId })
     val listState = rememberLazyListState(if (query.isBlank()) here else 0)
 
     // What was looked for is read from the top.
@@ -115,6 +114,13 @@ fun ChapterList(
         }
     }
 }
+
+/**
+ * Where a list of chapters opens: on the one before the current. Opening onto chapter one of
+ * forty-eight when you are on twelve is not a list; the one above says there are more that
+ * way, and the rest of the room goes to what comes next.
+ */
+fun opensAt(current: Int): Int = (current - 1).coerceAtLeast(0)
 
 /** The field over a list of chapters, and what stands in the list's place when a search finds none. */
 @Composable

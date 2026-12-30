@@ -4,7 +4,6 @@ import android.app.Application
 import androidx.compose.ui.test.junit4.createComposeRule
 import app.baybook.data.speech.Asked
 import app.baybook.data.speech.Saving
-import app.baybook.ui.design.GlassAction
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -26,8 +25,8 @@ class ChapterActionsTest {
     /** Thirty chapters, the fourth a picture, the tenth saved. */
     private val chapters = List(30) { SpeechRow("${it + 1}", "", it, when (it + 1) { 4 -> null; 10 -> 1f; else -> 0f }) }
 
-    private fun actions(chapter: Int, saving: Saving? = null, chapters: List<SpeechRow> = this.chapters): List<GlassAction> {
-        lateinit var actions: List<GlassAction>
+    private fun actions(chapter: Int, saving: Saving? = null, chapters: List<SpeechRow> = this.chapters): List<ChapterAction> {
+        lateinit var actions: List<ChapterAction>
         compose.setContent { actions = chapterActions(chapters, chapters[chapter - 1], saving, { saved = it }, { removed = it }) }
         compose.waitForIdle()
         return actions

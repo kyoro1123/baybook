@@ -1,5 +1,9 @@
 package app.baybook.ui.design
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -10,7 +14,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -20,6 +23,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -44,7 +49,6 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import app.baybook.R
@@ -137,9 +141,8 @@ class SheetScope internal constructor(column: ColumnScope, private val hide: () 
 // ── Alerts ────────────────────────────────────────────────────────────────────
 
 /**
- * A decision, in iOS's alert shape: narrow, what is about to be done in bold and the consequence
- * beneath it, both from the left, then two capsules side by side: leave it, or go ahead.
- * Going ahead always destroys something here, so it stands on red, and nothing else does.
+ * A decision on a page, in iOS's alert shape. On a panel it is asked in place instead
+ * ([AskInPlace]): glass over glass shows the page behind both, like a hole cut in the panel.
  */
 @Composable
 fun GlassAlert(
@@ -149,66 +152,64 @@ fun GlassAlert(
     onDismiss: () -> Unit,
 ) {
     Dialog(onDismissRequest = onDismiss) {
-        Column(
-            Modifier
-                .widthIn(min = 270.dp, max = 320.dp)
-                .panel()
-                .padding(top = PageInset, bottom = AlertInset),
-        ) {
-            Column(Modifier.padding(horizontal = PageInset), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(title, style = MaterialTheme.typography.titleMedium)
-                if (message != null) Text(message, style = MaterialTheme.typography.bodyMedium, color = Palette.Label.copy(alpha = 0.85f))
-            }
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = AlertInset).padding(top = 18.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                AlertButton(stringResource(R.string.cancel), Palette.Label, Palette.TertiaryFill, onDismiss)
-                AlertButton(stringResource(R.string.confirm), Color.White, Palette.DestructiveFill) { onDismiss(); onConfirm() }
-            }
-        }
+        Question(title, message, onConfirm, onDismiss, Modifier.widthIn(min = 270.dp, max = 320.dp).panel().padding(top = PageInset, bottom = AlertInset))
     }
 }
 
-/** One line of a [GlassActions]. Not possible now, it is dimmed in its place. */
-class GlassAction(val label: String, val enabled: Boolean, val destroys: Boolean = false, val onClick: () -> Unit)
-
-/** What can be done with one thing, [title]: the same lines in the same places whatever its state. */
+/**
+ * [content] with what destroys something in it. [asking], the question stands in its place, on
+ * the panel they are both on, which grows by what the question needs.
+ */
 @Composable
-fun GlassActions(title: String, actions: List<GlassAction>, onDismiss: () -> Unit) {
-    Dialog(onDismissRequest = onDismiss) { ActionsPanel(title, actions, onDismiss) }
+fun AskInPlace(
+    asking: Boolean,
+    title: String,
+    message: String? = null,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    BackHandler(asking, onDismiss)
+    AnimatedContent(
+        targetState = asking,
+        transitionSpec = { crossFade() using SizeTransform(clip = false) { _, _ -> tween(PANEL_MOTION_MS) } },
+        label = "ask",
+    ) {
+        if (it) Question(title, message, onConfirm, onDismiss, Modifier.scrolledTo().fillMaxWidth().padding(top = 16.dp, bottom = 4.dp))
+        else content()
+    }
 }
 
-/** What [GlassActions] shows, apart from its window. */
+/** Unfolded where it may not fit, it is brought into sight by whatever scrolls, just so far. */
 @Composable
-fun ActionsPanel(title: String, actions: List<GlassAction>, onDismiss: () -> Unit) {
-    Column(Modifier.width(300.dp).panel().padding(top = PageInset, bottom = AlertInset)) {
-        Text(
-            title,
-            style = MaterialTheme.typography.titleMedium,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = PageInset).padding(bottom = 10.dp),
-        )
-        actions.forEach { action ->
-            RowDivider()
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 52.dp)
-                    .pressable(enabled = action.enabled) { onDismiss(); action.onClick() }
-                    .padding(horizontal = PageInset, vertical = 10.dp),
-                contentAlignment = Alignment.CenterStart,
-            ) {
-                Text(
-                    action.label,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = if (!action.enabled) Palette.TertiaryLabel else if (action.destroys) Palette.Destructive else Palette.Label,
-                )
-            }
+fun Modifier.scrolledTo(): Modifier {
+    val requester = remember { BringIntoViewRequester() }
+    LaunchedEffect(Unit) {
+        // Not before it is as tall as it will be.
+        delay(PANEL_MOTION_MS.toLong())
+        requester.bringIntoView()
+    }
+    return bringIntoViewRequester(requester)
+}
+
+/**
+ * What is about to be done in bold and the consequence beneath it, both from the left, then two
+ * capsules side by side: leave it, or go ahead. Going ahead always destroys something here, so
+ * it stands on red, and nothing else does.
+ */
+@Composable
+private fun Question(title: String, message: String?, onConfirm: () -> Unit, onDismiss: () -> Unit, modifier: Modifier) {
+    Column(modifier) {
+        Column(Modifier.padding(horizontal = PageInset), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            if (message != null) Text(message, style = MaterialTheme.typography.bodyMedium, color = Palette.Label.copy(alpha = 0.85f))
         }
-        Row(Modifier.fillMaxWidth().padding(horizontal = AlertInset).padding(top = 6.dp)) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = AlertInset).padding(top = 18.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             AlertButton(stringResource(R.string.cancel), Palette.Label, Palette.TertiaryFill, onDismiss)
+            AlertButton(stringResource(R.string.confirm), Color.White, Palette.DestructiveFill) { onDismiss(); onConfirm() }
         }
     }
 }

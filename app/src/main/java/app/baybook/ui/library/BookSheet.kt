@@ -40,8 +40,8 @@ import app.baybook.domain.model.Book
 import app.baybook.domain.model.Language
 import app.baybook.domain.model.Star
 import app.baybook.ui.bookTitle
+import app.baybook.ui.design.AskInPlace
 import app.baybook.ui.design.CoverArt
-import app.baybook.ui.design.GlassAlert
 import app.baybook.ui.design.GlassSheet
 import app.baybook.ui.design.ListRow
 import app.baybook.ui.design.PANEL_MOTION_MS
@@ -73,7 +73,6 @@ fun BookSheet(
     /** The book's chapters to be saved as speech, given the way back. */
     speech: @Composable (onBack: () -> Unit) -> Unit,
 ) {
-    var confirmDelete by remember { mutableStateOf(false) }
     var speechOpen by rememberSaveable { mutableStateOf(false) }
     GlassSheet(onDismiss = onDismiss, scrolls = false) {
         BackHandler(speechOpen) { speechOpen = false }
@@ -86,17 +85,8 @@ fun BookSheet(
         ) { chapters ->
             if (chapters) speech { speechOpen = false }
             else Box(Modifier.verticalScroll(rememberScrollState())) {
-                BookDetails(book, onStar, onLanguage, voices, speechNow, onSpeech = { speechOpen = true }, onDelete = { confirmDelete = true })
+                BookDetails(book, onStar, onLanguage, voices, speechNow, onSpeech = { speechOpen = true }, onDelete = { onDelete(); this@GlassSheet.close() })
             }
-        }
-        // Inside the sheet so deleting can slide the sheet away, not cut it off.
-        if (confirmDelete) {
-            GlassAlert(
-                title = stringResource(R.string.delete_book_title),
-                message = stringResource(R.string.delete_book_message, bookTitle(book.title)),
-                onConfirm = { onDelete(); close() },
-                onDismiss = { confirmDelete = false },
-            )
         }
     }
 }
@@ -111,7 +101,9 @@ fun BookDetails(
     speechNow: @Composable () -> String?,
     onSpeech: () -> Unit,
     onDelete: () -> Unit,
+    startDeleting: Boolean = false,
 ) {
+    var deleting by remember { mutableStateOf(startDeleting) }
     Column {
         Row(Modifier.padding(horizontal = PageInset, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             CoverArt(
@@ -174,20 +166,28 @@ fun BookDetails(
         // an action rather than one more setting. No fill: a red patch on the glass
         // was the loudest thing in the sheet, for the thing least often wanted.
         RowDivider()
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .heightIn(min = 52.dp)
-                .pressable(onClick = onDelete)
-                .padding(horizontal = PageInset),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        AskInPlace(
+            asking = deleting,
+            title = stringResource(R.string.delete_book_title),
+            message = stringResource(R.string.delete_book_message, bookTitle(book.title)),
+            onConfirm = onDelete,
+            onDismiss = { deleting = false },
         ) {
-            Icon(
-                Icons.Rounded.DeleteOutline, null, tint = Palette.Destructive,
-                modifier = Modifier.outset(start = 4.dp).size(22.dp),
-            )
-            Text(stringResource(R.string.delete_book), style = MaterialTheme.typography.bodyLarge, color = Palette.Destructive)
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 52.dp)
+                    .pressable { deleting = true }
+                    .padding(horizontal = PageInset),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(
+                    Icons.Rounded.DeleteOutline, null, tint = Palette.Destructive,
+                    modifier = Modifier.outset(start = 4.dp).size(22.dp),
+                )
+                Text(stringResource(R.string.delete_book), style = MaterialTheme.typography.bodyLarge, color = Palette.Destructive)
+            }
         }
     }
 }
