@@ -3,6 +3,12 @@ package app.baybook.data.speech
 /** Receives 16-bit mono PCM at [NativeTts.SAMPLE_RATE] as the model produces it. Return false to stop. */
 fun interface PcmSink {
     fun onPcm(pcm: ShortArray, count: Int): Boolean
+
+    /**
+     * Of several passages spoken in one go, one is over: the next begins at [end], counted in
+     * samples from the start. Known a few seconds after it was said, and not told of the last.
+     */
+    fun onPassage(end: Int) = Unit
 }
 
 /**
@@ -24,7 +30,7 @@ enum class Lead(val frames: Int) {
 
 /**
  * ZONOS3-Mini through Zyphra's own runtime (app/src/main/cpp/tts_jni.cpp). One handle is
- * one loaded model; it speaks one passage at a time.
+ * one loaded model; it speaks one passage, or one run of passages, at a time.
  */
 internal object NativeTts {
     const val SAMPLE_RATE = 44_100
@@ -45,14 +51,14 @@ internal object NativeTts {
     external fun onNpu(handle: Long): Boolean
 
     /**
-     * Blocks until the passage is spoken, cancelled or failed. [voice] is a speaker
+     * Blocks until the passages are spoken, cancelled or failed. [voice] is a speaker
      * embedding file (.npy), [language] "zh" or "en" (how digits and symbols are read
      * out), [maxFrames] the cap in the model's 15 Hz frames, [leadFrames] the silence
-     * the passage opens with ([Lead]).
+     * the first passage opens with ([Lead]).
      */
     external fun synthesize(
         handle: Long,
-        text: String,
+        texts: Array<String>,
         voice: String,
         language: String,
         seed: Long,

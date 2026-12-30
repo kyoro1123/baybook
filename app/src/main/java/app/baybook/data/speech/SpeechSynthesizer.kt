@@ -3,6 +3,7 @@ package app.baybook.data.speech
 import android.util.Log
 import app.baybook.domain.error.AppException
 import app.baybook.domain.error.ErrorCode
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileNotFoundException
 import java.io.IOException
@@ -12,8 +13,9 @@ import java.util.concurrent.locks.ReentrantLock
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.concurrent.withLock
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.runInterruptible
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
 
 /**
  * Turns chunks of text into sound, one at a time, in the order the player asks for them.
@@ -28,9 +30,9 @@ import kotlinx.coroutines.runInterruptible
  *    (a jump, a chapter change) it closes the source, and the running synthesis is
  *    cancelled within about one audio frame.
  *  - A finished chunk goes into the cache, so the next time it is a file.
- *  - Speech to be saved ([make]) is only ever made while nothing is waiting to be heard. One
- *    in hand is dropped the moment something is, and made again after: a few seconds of work
- *    against a reader who tapped and hears nothing.
+ *  - Speech to be saved ([make]) is only ever made while nothing is waiting to be heard. What
+ *    is in hand is dropped the moment something is, and made again after: a few seconds of
+ *    work against a reader who tapped and hears nothing.
  *
  * One worker thread, because the native engine is single-threaded and the CPU has
  * nothing to spare for a second one. It yields to translation between pieces
@@ -54,8 +56,9 @@ class SpeechSynthesizer @Inject constructor(
     private val queue = LinkedHashMap<String, SpeechStream>()
     private var running: SpeechStream? = null
 
-    /** To be saved, when there is nothing in [queue]. */
-    private var spare: SpeechStream? = null
+    /** To be saved, when there is nothing in [queue]; and the one being spoken. */
+    private var spare: Take? = null
+    private var taking: Take? = null
 
     /** Read a book from what was saved of it and nothing else. */
     @Volatile var savedOnly = false
@@ -83,35 +86,35 @@ class SpeechSynthesizer @Inject constructor(
         }
         cache.get(request.key)?.let { return unpacked(request, it) }
         lock.withLock {
-            val stream = queue.remove(request.key) ?: started(request) ?: SpeechStream(request)
-            // Being saved and now wanted aloud: it no longer gives way.
-            stream.spare = false
-            if (stream === spare) spare = null
+            val stream = queue.remove(request.key)
+                ?: running?.takeIf { it.request.key == request.key && it.usable }
+                ?: SpeechStream(request)
             stream.readers++
             if (stream !== running) queue[request.key] = stream
-            if (running?.spare == true) engine.cancel()
+            if (taking != null) engine.cancel()
             work.signalAll()
             return stream
         }
     }
 
     /**
-     * [request] made in time nobody else needs, and packed. Waits for as long as that takes;
-     * cancelling the caller stops the work.
+     * [passages], which follow one another, said in one go in time nobody else needs: the sound
+     * of each, packed, as it is done. It ends early when something was wanted more; what was
+     * not made by then is to be asked for again.
      */
-    suspend fun make(request: SpeechRequest): ByteArray {
-        while (true) {
-            val stream = lock.withLock {
-                val stream = queue[request.key] ?: started(request) ?: SpeechStream(request).also { it.spare = true; spare = it }
-                stream.readers++
-                work.signalAll()
-                stream
-            }
-            try {
-                val done = runInterruptible(Dispatchers.IO) { stream.awaitEnd() }
-                if (done) return stream.withBytes(packer::pack)
-            } finally {
-                close(stream)
+    fun make(passages: List<SpeechRequest>): Flow<ByteArray> = flow {
+        val take = Take(passages)
+        lock.withLock {
+            spare = take
+            work.signalAll()
+        }
+        try {
+            for (pcm in take.made) emit(packer.pack(pcm, pcm.size))
+        } finally {
+            lock.withLock {
+                take.dropped = true
+                if (take === spare) spare = null
+                if (take === taking) engine.cancel()
             }
         }
     }
@@ -119,13 +122,8 @@ class SpeechSynthesizer @Inject constructor(
     fun close(stream: SpeechStream) = lock.withLock {
         stream.readers--
         if (stream.readers > 0) return@withLock
-        if (stream === spare) spare = null
         if (stream === running) engine.cancel() else queue.remove(stream.request.key, stream)
     }
-
-    /** This passage if it is being made, or about to be for saving. */
-    private fun started(request: SpeechRequest) =
-        listOfNotNull(running, spare).firstOrNull { it.request.key == request.key && it.usable }
 
     private fun unpacked(request: SpeechRequest, file: File) = SpeechStream(request).also { stream ->
         stream.readers = 1
@@ -140,8 +138,9 @@ class SpeechSynthesizer @Inject constructor(
         }
     }
 
-    private fun isWanted(stream: SpeechStream) =
-        lock.withLock { stream.readers > 0 && !(stream.spare && queue.isNotEmpty()) }
+    private fun isWanted(stream: SpeechStream) = lock.withLock { stream.readers > 0 }
+
+    private fun isWanted(take: Take) = lock.withLock { !take.dropped && queue.isEmpty() } && !gate.wanted
 
     private fun loop() {
         while (true) {
@@ -156,15 +155,43 @@ class SpeechSynthesizer @Inject constructor(
                         idle = !work.await(IDLE_RELEASE_MINUTES, TimeUnit.MINUTES)
                     }
                 }
-                val stream = queue.keys.lastOrNull()?.let(queue::remove) ?: spare!!.also { spare = null }
-                stream.also { running = it }
+                running = queue.keys.lastOrNull()?.let(queue::remove)
+                if (running == null) taking = spare.also { spare = null }
+                running
             }
-            make(next)
-            lock.withLock { running = null }
+            if (next != null) speak(next) else speak(taking!!)
+            lock.withLock { running = null; taking = null }
         }
     }
 
-    private fun make(stream: SpeechStream) {
+    private fun speak(take: Take) {
+        val first = take.passages.first()
+        try {
+            if (units(first.text) == 0) {
+                take.onPcm(ShortArray(NativeTts.SAMPLE_RATE * SILENCE_MS / 1000), NativeTts.SAMPLE_RATE * SILENCE_MS / 1000)
+                take.finish()
+                return
+            }
+            // One it could not get through among the others is said alone, as it is when listening.
+            if (say(take, take.passages) || isWanted(take) && say(take, listOf(take.passages[take.count]))) take.finish()
+            take.made.close()
+        } catch (e: Exception) {
+            Log.w(TAG, "saving failed", e)
+            take.made.close(e as? AppException ?: AppException(ErrorCode.TTS_FAILED, e.message, e))
+        }
+    }
+
+    private fun say(take: Take, passages: List<SpeechRequest>): Boolean {
+        val first = passages.first()
+        val lead = if (first.opensParagraph) Lead.PARAGRAPH else Lead.SENTENCE
+        take.begin()
+        return gate.speaking {
+            isWanted(take) &&
+                engine.synthesize(passages.map { it.text }, first.speaker, first.language, first.seed, lead, take)
+        }
+    }
+
+    private fun speak(stream: SpeechStream) {
         val request = stream.request
         if (units(request.text) == 0) {
             // Punctuation only, or nothing at all: a beat of silence, not a model run that
@@ -184,7 +211,7 @@ class SpeechSynthesizer @Inject constructor(
                 // A cancel only reaches a piece already in the engine. One that came while
                 // this waited for a translation shows here, or at the first sound.
                 gate.speaking {
-                    isWanted(stream) && engine.synthesize(piece, request.speaker, request.language, request.seed, lead) { pcm, n ->
+                    isWanted(stream) && engine.synthesize(listOf(piece), request.speaker, request.language, request.seed, lead) { pcm, n ->
                         stream.append(pcm, n)
                         isWanted(stream)
                     }
@@ -193,8 +220,7 @@ class SpeechSynthesizer @Inject constructor(
             if (complete) {
                 stream.finish()
                 failure = null
-                // What is to be saved is not put here as well.
-                if (!stream.spare) packing.execute {
+                packing.execute {
                     // It has been spoken either way: a full disk costs the next listen, not this one.
                     runCatching { cache.put(request.key, stream.withBytes(packer::pack)) }
                         .onFailure { Log.w(TAG, "not cached", it) }
@@ -207,6 +233,48 @@ class SpeechSynthesizer @Inject constructor(
             val reason = e as? AppException ?: AppException(ErrorCode.TTS_FAILED, e.message, e)
             failure = reason
             stream.fail(reason)
+        }
+    }
+
+    /** Passages to be spoken in one go, and the sound of each as soon as it is known to be over. */
+    private inner class Take(val passages: List<SpeechRequest>) : PcmSink {
+        val made = Channel<ByteArray>(Channel.UNLIMITED)
+        /** Nobody waits for it any more. Guarded by [lock]. */
+        var dropped = false
+        /** How many are done. */
+        var count = 0
+            private set
+        private val pcm = ByteArrayOutputStream()
+        /** The bytes of this go already sent off. */
+        private var sent = 0
+
+        fun begin() {
+            pcm.reset()
+            sent = 0
+        }
+
+        override fun onPcm(pcm: ShortArray, count: Int): Boolean {
+            for (i in 0 until count) {
+                this.pcm.write(pcm[i].toInt())
+                this.pcm.write(pcm[i].toInt() shr 8)
+            }
+            return isWanted(this)
+        }
+
+        override fun onPassage(end: Int) {
+            val heard = pcm.toByteArray()
+            val length = end * 2 - sent
+            made.trySend(heard.copyOf(length))
+            count++
+            sent += length
+            pcm.reset()
+            pcm.write(heard, length, heard.size - length)
+        }
+
+        /** What is left is the last one. */
+        fun finish() {
+            made.trySend(pcm.toByteArray())
+            made.close()
         }
     }
 
@@ -234,9 +302,6 @@ class SpeechStream internal constructor(val request: SpeechRequest) {
 
     /** Guarded by the synthesizer's lock, not this one. */
     internal var readers = 0
-
-    /** Only to be saved, so it gives way to anything to be heard. Guarded like [readers]. */
-    @Volatile internal var spare = false
 
     internal fun append(pcm: ShortArray, count: Int) = lock.withLock {
         ensure(size + count * 2)
@@ -266,13 +331,6 @@ class SpeechStream internal constructor(val request: SpeechRequest) {
     internal fun <T> withBytes(block: (ByteArray, Int) -> T): T {
         val (bytes, length) = lock.withLock { data to size }
         return block(bytes, length)
-    }
-
-    /** False when it was stopped to make way; throws when it cannot be made at all. */
-    internal fun awaitEnd(): Boolean = lock.withLock {
-        while (!finished && error == null) grew.await()
-        (error?.cause as? AppException)?.let { throw it }
-        error == null
     }
 
     internal fun finish() = lock.withLock { finished = true; grew.signalAll() }

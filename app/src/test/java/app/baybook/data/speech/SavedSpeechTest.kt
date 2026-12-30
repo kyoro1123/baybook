@@ -35,6 +35,8 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.io.File
 import java.io.FileNotFoundException
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.util.concurrent.CopyOnWriteArrayList
 
 /** What stops the saving of speech, and what must not. */
@@ -45,30 +47,41 @@ class SavedSpeechTest {
     @get:Rule
     val tmp = TemporaryFolder()
 
-    /** Says a passage in a few milliseconds, or not at all while [held]. */
+    /** Says each passage in a few milliseconds, or not at all while [held]. */
     private class FakeVoice : Voice {
         val said = CopyOnWriteArrayList<String>()
         val finished = CopyOnWriteArrayList<String>()
+        /** How many passages each go was asked for. */
+        val takes = CopyOnWriteArrayList<Int>()
         @Volatile var held = false
         @Volatile var speaking = false
         @Volatile var broken: AppException? = null
+        /** The passage it only gets through alone. */
+        @Volatile var hard: String? = null
         @Volatile private var cancelled = false
 
         override fun synthesize(
-            text: String, speaker: Speaker, language: Language, seed: Long, lead: Lead, sink: PcmSink,
+            texts: List<String>, speaker: Speaker, language: Language, seed: Long, lead: Lead, sink: PcmSink,
         ): Boolean {
             cancelled = false
             broken?.let { throw it }
-            said += text
+            takes += texts.size
             speaking = true
             try {
-                var steps = 0
-                while (steps < 3 || held) {
-                    if (cancelled) return false
-                    Thread.sleep(1)
-                    if (steps++ < 3 && !sink.onPcm(ShortArray(100) { 1 }, 100)) return false
+                texts.forEachIndexed { i, text ->
+                    if (text == hard && texts.size > 1) return false
+                    said += text
+                    var steps = 0
+                    while (steps < 3 || held) {
+                        if (cancelled) return false
+                        Thread.sleep(1)
+                        // Silence while held: the real one keeps asking whether to go on.
+                        val pcm = ShortArray(if (steps++ < 3) 100 else 0) { sound(text) }
+                        if (!sink.onPcm(pcm, pcm.size)) return false
+                    }
+                    if (i < texts.lastIndex) sink.onPassage(300 * (i + 1))
+                    finished += text
                 }
-                finished += text
                 return true
             } finally {
                 speaking = false
@@ -77,6 +90,11 @@ class SavedSpeechTest {
 
         override fun cancel() { cancelled = true }
         override fun release() = Unit
+    }
+
+    private companion object {
+        /** Every passage a sound of its own. */
+        fun sound(text: String): Short = text.hashCode().toShort()
     }
 
     private object Plain : SpeechPacker {
@@ -104,7 +122,7 @@ class SavedSpeechTest {
         cache = SpeechCache(tmp.newFolder("speech"))
         files = SavedSpeechFiles(tmp.newFolder("saved"))
         synthesizer = SpeechSynthesizer(voice, cache, files, gate, Plain)
-        store = SavedSpeechStore(files, cache, synthesizer, books, scope) {}
+        store = SavedSpeechStore(files, synthesizer, books, scope) {}
         book = import("甲")
         assertEquals(3, book.chapters.size)
     }
@@ -163,6 +181,29 @@ class SavedSpeechTest {
     }
 
     @Test
+    fun `passages said in one go are told apart`() = runBlocking {
+        store.save(book, setOf(ids[0]))
+        until("done") { saving == null }
+        assertTrue(voice.takes.first() > 1)
+        for (passage in passages(0)) {
+            val pcm = files.get(passage)!!.readBytes()
+            assertEquals(600, pcm.size)
+            assertEquals(List(300) { sound(passage.text) }, List(300) { ByteBuffer.wrap(pcm).order(ByteOrder.LITTLE_ENDIAN).getShort(it * 2) })
+        }
+    }
+
+    @Test
+    fun `a passage it loses its way in is said alone, and none is left out`() = runBlocking {
+        val hard = passages(0)[1]
+        voice.hard = hard.text
+        store.save(book, setOf(ids[0]))
+        until("done") { saving == null }
+        assertEquals(passages(0).map { it.text }, voice.finished)
+        for (passage in passages(0)) assertEquals(600, files.get(passage)!!.length().toInt())
+        assertEquals(1, voice.takes[1])
+    }
+
+    @Test
     fun `listening goes first and the saving goes on after`() = runBlocking {
         midway()
         val wanted = passages(2).last()
@@ -178,13 +219,13 @@ class SavedSpeechTest {
     }
 
     @Test
-    fun `listening to the very passage being saved does not start it again`() = runBlocking {
+    fun `the very passage being saved can be listened to`() = runBlocking {
         midway()
         val current = passages(0).first { it.text == voice.said.last() }
-        val before = voice.said.size
         val stream = synthesizer.open(current)
-        delay(50)
-        assertEquals(before, voice.said.size)
+        voice.held = false
+        val buffer = ByteArray(100)
+        assertTrue(stream.read(0, buffer, 0, 100) > 0)
         synthesizer.close(stream)
         goesOn()
     }
@@ -192,14 +233,18 @@ class SavedSpeechTest {
     @Test
     fun `a translation is waited for`() = runBlocking {
         midway()
-        voice.held = false
+        // It does not wait for the rest of the take.
         gate.translating {
+            voice.held = false
             val before = voice.said.size
             delay(50)
             assertEquals(before, voice.said.size)
             assertEquals(false, saving?.paused)
         }
+        val takes = voice.takes.size
         goesOn()
+        // And goes on with several at a time.
+        assertTrue(voice.takes[takes] > 1)
     }
 
     @Test
@@ -312,14 +357,6 @@ class SavedSpeechTest {
         store.save(book, ids.toSet())
         assertNull(saving?.error)
         goesOn()
-    }
-
-    @Test
-    fun `what was heard already is not made again`() = runBlocking {
-        for (passage in passages(0)) cache.put(passage.key, ByteArray(10))
-        store.save(book, setOf(ids[0]))
-        until("done") { saving == null }
-        assertTrue(voice.said.isEmpty())
     }
 
     @Test

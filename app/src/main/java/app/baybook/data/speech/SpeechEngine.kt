@@ -18,8 +18,12 @@ import javax.inject.Singleton
 
 /** What the [SpeechSynthesizer] speaks with. */
 interface Voice {
-    /** True when finished, false when cancelled. Throws when the reader has to be told something. */
-    fun synthesize(text: String, speaker: Speaker, language: Language, seed: Long, lead: Lead, sink: PcmSink): Boolean
+    /**
+     * Says [texts], which follow one another, in one go. True when finished, false when
+     * cancelled, or when it lost its way among several. Throws when the reader has to be told
+     * something.
+     */
+    fun synthesize(texts: List<String>, speaker: Speaker, language: Language, seed: Long, lead: Lead, sink: PcmSink): Boolean
 
     /** The only call that may come from another thread. */
     fun cancel()
@@ -44,10 +48,11 @@ class SpeechEngine @Inject constructor(
     @Volatile private var handle = 0L
     private var askedNpu = false
 
-    override fun synthesize(text: String, speaker: Speaker, language: Language, seed: Long, lead: Lead, sink: PcmSink): Boolean {
+    override fun synthesize(texts: List<String>, speaker: Speaker, language: Language, seed: Long, lead: Lead, sink: PcmSink): Boolean {
         val h = open()
         val status = NativeTts.synthesize(
-            h, text, voiceFile(speaker).path, language.code, seed, maxFrames(text), lead.frames, sink,
+            h, texts.toTypedArray(), voiceFile(speaker).path, language.code, seed, maxFrames(texts.joinToString("\n")),
+            lead.frames, sink,
         )
         return when (status) {
             NativeTts.STATUS_OK -> true

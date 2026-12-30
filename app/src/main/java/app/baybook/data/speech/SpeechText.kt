@@ -84,6 +84,31 @@ fun Chapter.speech(voice: VoiceSpec): List<SpeechRequest> = List(grouping.chunkC
     )
 }
 
+/**
+ * The passages from [first] on that are said in one go when they are saved.
+ *
+ * Every time the model starts speaking it settles anew on how it sounds, and that is the
+ * small jump heard between passages. Said in one go they join as a reader would join them,
+ * but the longer the model goes on the further it drifts from the voice, and the bigger the
+ * jump back when it starts again; [takeUnits] is where the two were best balanced. It stops
+ * at a paragraph of the book if there is one in the second half, where a pause belongs anyway.
+ */
+fun List<SpeechRequest>.takeFrom(first: Int): List<SpeechRequest> {
+    val limit = takeUnits(this[first].language)
+    var end = first + 1
+    var length = units(this[first].text)
+    var paragraph = 0
+    while (length > 0 && end < size) {
+        val next = units(this[end].text)
+        if (length >= limit / 2 && this[end].opensParagraph) paragraph = end
+        // One with nothing in it to say is a silence of its own.
+        if (next == 0 || length + next > limit) return subList(first, if (paragraph > 0) paragraph else end)
+        length += next
+        end++
+    }
+    return subList(first, end)
+}
+
 /** A chapter's folder. Its id may hold a path from inside the book, so it goes in as a hash. */
 fun shelfOf(bookId: String, chapterId: String): String = "$bookId/${sha1(chapterId)}"
 
@@ -180,9 +205,16 @@ internal fun units(text: String): Int {
  * The longest a piece may sound, in the model's 15 Hz frames. Ordinary speech uses about
  * three and a half frames per Chinese character; twice that and a margin is still well
  * short of what a runaway produces, and a runaway is cut to a few seconds instead of a
- * minute. Never above the model's own default of 2000, which its context is sized for.
+ * minute. Never above what a whole take needs: the model sets memory aside for every frame.
  */
-internal fun maxFrames(text: String): Int = minOf(30 + 7 * units(text), 2000)
+internal fun maxFrames(text: String): Int = minOf(30 + 7 * units(text), 2400)
+
+/**
+ * A minute or two of speech. Measured 2026-12 on Chinese passages of 60 units, one, three,
+ * five and ten to a take, and on English in two lengths: see docs/design.md. English says
+ * its units three times as fast.
+ */
+private fun takeUnits(language: Language) = if (language == Language.ZH) 330 else 1000
 
 /** As long as a chunk is, but for one holding a single longer sentence: see `ChapterText.STRETCH`. */
 private const val MAX_PIECE_UNITS = 160

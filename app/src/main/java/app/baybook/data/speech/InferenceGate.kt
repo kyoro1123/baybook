@@ -10,13 +10,17 @@ import javax.inject.Singleton
  * their worker threads spinning, and side by side each slowed the other several times over.
  *
  * A translation is someone waiting to read, so it goes first: speech finishes the piece in
- * hand, then starts no new one until every translation in flight is done.
+ * hand, then starts no new one until every translation in flight is done. Speech that is only
+ * being saved comes in longer pieces and does not finish them: see [wanted].
  */
 @Singleton
 class InferenceGate @Inject constructor() {
     private val lock = Object()
     private var translating = 0
     private var speaking = false
+
+    /** A translation is waiting, or running. */
+    val wanted: Boolean get() = synchronized(lock) { translating > 0 }
 
     suspend fun <T> translating(block: suspend () -> T): T {
         synchronized(lock) { translating++ }

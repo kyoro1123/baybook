@@ -172,6 +172,9 @@ struct Output {
     jmethodID on_pcm;
     int64_t   skip;
     float     gain;
+    int       frame;            // samples in one of the model's frames
+    std::vector<float> levels{};  // how loud each frame is, for finding the quiet between passages
+    int64_t   samples = 0;
     bool      stopped = false;  // the reader no longer wants it, or the call failed
 
     void emit(std::vector<float> & pcm) {
@@ -184,6 +187,8 @@ struct Output {
         if (pcm.empty()) return;
         for (float & v : pcm) v *= gain;
         zonos3_soft_limit(pcm.data(), pcm.size());
+        levels.resize(static_cast<size_t>((samples + static_cast<int64_t>(pcm.size()) + frame - 1) / frame), 0.0f);
+        for (const float v : pcm) levels[static_cast<size_t>(samples++ / frame)] += v * v;
 
         const auto n = static_cast<jsize>(pcm.size());
         jshortArray array = env->NewShortArray(n);
@@ -252,6 +257,55 @@ struct Speech {
         return true;
     }
 };
+
+// Several passages spoken in one go, and where each one after the first begins in the sound.
+// LACI already watches which word is being read at every frame. A passage begins where its
+// text starts being read, or rather in the quietest frame next to that: attention moves on
+// a little before or after the breath between them.
+struct Cuts {
+    static constexpr int SETTLED = 30;  // frames, 2 s: attention may glance ahead, but not for this long
+
+    std::vector<int> starts;  // the text row each passage after the first starts at
+    std::vector<int> read;    // the text row read at each audio row
+    size_t           next = 0;
+    int              from = 0;  // the frame the passage being spoken began at
+
+    // The frame the next passage begins at, once it can be told from the first `rows` rows; -1 before.
+    int find(int rows, const std::vector<float> & levels, bool all) const {
+        const int start = starts[next];
+        const int n = std::min(rows, static_cast<int>(read.size()));
+        if (!all) {
+            if (n - from < SETTLED) return -1;
+            for (int r = n - SETTLED; r < n; ++r) if (read[r] < start) return -1;
+        }
+        // The split that puts the fewest frames on the wrong side.
+        int cut = from, wrong = 0, least = 0;
+        for (int r = from; r < n; ++r) {
+            wrong += read[r] < start ? -1 : 1;
+            if (wrong < least) { least = wrong; cut = r + 1; }
+        }
+        const int size = static_cast<int>(levels.size());
+        if (!all && size <= cut + 4) return -1;
+        const int lo = std::max(from + 1, cut - 8), hi = std::min(size - 1, cut + 4);
+        if (lo > hi) return size;
+        return static_cast<int>(std::min_element(levels.begin() + lo, levels.begin() + hi + 1) - levels.begin());
+    }
+};
+
+// The text row (within the prompt's text) that what comes after `before` starts at.
+int text_row_after(const zonos3_model & model, const std::string & before, const zonos3_prompt_options & options,
+                   const zonos3_prompt & whole) {
+    zonos3_prompt head;
+    int at = 0, n = 0, whole_at = 0, whole_n = 0;
+    if (!zonos3_build_prompt(model, before, options, head, nullptr) ||
+        !zonos3_locate_text_span(model, head.ids.data(), head.n_rows, at, n) ||
+        !zonos3_locate_text_span(model, whole.ids.data(), whole.n_rows, whole_at, whole_n)) return -1;
+    const int ncb = static_cast<int>(model.hp.n_codebooks), W = ncb + 1;
+    int i = 0;
+    // The head's last row closes the text, which the whole does not do there.
+    while (i < std::min(n - 1, whole_n) && head.ids[(at + i) * W + ncb] == whole.ids[(whole_at + i) * W + ncb]) ++i;
+    return i;
+}
 
 // One passage through one decode slot, as the server's scheduler runs a request with a
 // batch of one: sample a row, show LACI the reading position, step. On a failure, LACI
@@ -381,7 +435,7 @@ Java_app_baybook_data_speech_NativeTts_init(JNIEnv * env, jobject, jstring backb
 
 extern "C" JNIEXPORT jint JNICALL
 Java_app_baybook_data_speech_NativeTts_synthesize(
-    JNIEnv * env, jobject, jlong handle, jstring text, jstring voice, jstring language, jlong seed, jint max_frames,
+    JNIEnv * env, jobject, jlong handle, jobjectArray texts, jstring voice, jstring language, jlong seed, jint max_frames,
     jint lead_frames, jobject sink) {
     auto * engine = reinterpret_cast<Engine *>(handle);
     if (engine == nullptr) return STATUS_FAILED;
@@ -404,11 +458,23 @@ Java_app_baybook_data_speech_NativeTts_synthesize(
     const bool lead = lead_frames > 0;
     if (lead) options.silence_prefill_frames = std::min<int>(lead_frames, zonos3_generation().silence_prefill_max_frames);
     zonos3_prompt prompt;
-    std::string err;
-    if (!zonos3_build_prompt(model, spoken(*engine, utf8(env, text), utf8(env, language)), options, prompt, &err)) {
+    std::string err, text;
+    std::vector<std::string> before;  // what is read ahead of each passage after the first
+    for (jsize i = 0; i < env->GetArrayLength(texts); ++i) {
+        if (i > 0) {
+            text += "\n";
+            before.push_back(text);
+        }
+        auto passage = static_cast<jstring>(env->GetObjectArrayElement(texts, i));
+        text += spoken(*engine, utf8(env, passage), utf8(env, language));
+        env->DeleteLocalRef(passage);
+    }
+    if (!zonos3_build_prompt(model, text, options, prompt, &err)) {
         LOGW("prompt: %s", err.c_str());
         return STATUS_FAILED;
     }
+    Cuts cuts;
+    for (const auto & b : before) cuts.starts.push_back(text_row_after(model, b, options, prompt));
     // The prompt and every generated frame must fit the trained context.
     const int frames = std::min<int>(std::max(max_frames, 1), static_cast<int>(model.hp.n_ctx_train) - prompt.n_rows);
     if (frames <= 0) return STATUS_FAILED;
@@ -422,7 +488,9 @@ Java_app_baybook_data_speech_NativeTts_synthesize(
     const int prefill = prompt.prefill_frames;
     jclass cls = env->GetObjectClass(sink);
     Output out{env, sink, env->GetMethodID(cls, "onPcm", "([SI)Z"),
-               lead ? 0 : static_cast<int64_t>(prefill) * zac_samples_per_frame(zac), zac_output_gain(zac, -1.0)};
+               lead ? 0 : static_cast<int64_t>(prefill) * zac_samples_per_frame(zac), zac_output_gain(zac, -1.0),
+               zac_samples_per_frame(zac)};
+    const jmethodID on_passage = env->GetMethodID(cls, "onPassage", "(I)V");
     env->DeleteLocalRef(cls);
 
     Speech speech{model, zac, out, ncb};
@@ -438,6 +506,22 @@ Java_app_baybook_data_speech_NativeTts_synthesize(
         return STATUS_FAILED;
     }
     zonos3_laci::LaciSession * laci = take.laci.get();
+    if (!laci && !cuts.starts.empty()) {
+        LOGW("several passages cannot be told apart without LACI");
+        return STATUS_FAILED;
+    }
+    cuts.read.assign(static_cast<size_t>(prefill), 0);
+    // Tells Kotlin of every passage that is known to be over.
+    const auto cut = [&](bool all) {
+        while (cuts.next < cuts.starts.size() && !out.stopped) {
+            const int frame = cuts.find(static_cast<int>(speech.rows.size()) / ncb, out.levels, all);
+            if (frame < 0) return;
+            env->CallVoidMethod(sink, on_passage, static_cast<jint>(std::min<int64_t>(static_cast<int64_t>(frame) * out.frame, out.samples)));
+            if (env->ExceptionCheck()) out.stopped = true;
+            cuts.from = frame;
+            ++cuts.next;
+        }
+    };
     // Rows LACI has made final go to the codec; with LACI off, every row is final.
     const auto add_final = [&](zonos3_laci::RowRange range) {
         for (int r = range.begin; r < range.end; ++r) speech.add(laci->stream()[r].data());
@@ -463,6 +547,7 @@ Java_app_baybook_data_speech_NativeTts_synthesize(
                 return STATUS_FAILED;
             }
             take.set_windows(take.probe.mask);
+            cuts.read.push_back(slot.readout.argmax);
         }
         sampled.clear();
         if (laci) take.sampler->stop_bias = static_cast<float>(laci->stop_boost());
@@ -478,6 +563,7 @@ Java_app_baybook_data_speech_NativeTts_synthesize(
         }
         speech.decode(stop_row());
         if (speech.failed) break;
+        cut(false);
 
         if (slot.done) {
             if (!laci) break;
@@ -495,10 +581,15 @@ Java_app_baybook_data_speech_NativeTts_synthesize(
             const auto & f = laci->failures().back();
             LOGW("LACI: %s at row %d, again from row %d", f.kind.c_str(), f.detect_row, f.rollback_row);
             ++retries;
+            // Out of retries LACI lets the model go on as it will, which with several passages
+            // can mean leaving a whole one out (2026-12: 0.07 s of sound for a hundred
+            // characters). Those that are done are good; the rest is asked for again.
+            if (!cuts.starts.empty() && retries >= zonos3_laci::Config().max_retries) return STATUS_CANCELLED;
             if (!take.resume(*again)) {
                 LOGW("LACI: re-prefill failed");
                 return STATUS_FAILED;
             }
+            cuts.read.resize(std::min(cuts.read.size(), static_cast<size_t>(again->n_rows)));
             add_final(laci->drain());
             continue;  // the re-filled slot samples from its prefill logits first
         }
@@ -531,6 +622,7 @@ Java_app_baybook_data_speech_NativeTts_synthesize(
         LOGW("codec failed at the end");
         return STATUS_FAILED;
     }
+    cut(true);
     if (env->ExceptionCheck()) return STATUS_FAILED;
     return out.stopped ? STATUS_CANCELLED : STATUS_OK;
 }

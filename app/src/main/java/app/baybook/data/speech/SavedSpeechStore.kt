@@ -21,7 +21,9 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -51,8 +53,8 @@ data class SavedSpeech(
 )
 
 /**
- * Chapters spoken ahead of time and kept: one book at a time, a passage at a time, in the
- * order of the book, until done.
+ * Chapters spoken ahead of time and kept: one book at a time, a few passages at a time
+ * ([takeFrom]), in the order of the book, until done.
  *
  * Whether it runs is decided here and nowhere else, and only three things end it: being
  * paused, the voice or the book itself changing under it, and not being able to go on.
@@ -62,7 +64,6 @@ data class SavedSpeech(
 @Singleton
 class SavedSpeechStore(
     private val files: SavedSpeechFiles,
-    private val cache: SpeechCache,
     private val synthesizer: SpeechSynthesizer,
     private val books: BookRepository,
     private val scope: CoroutineScope,
@@ -70,10 +71,10 @@ class SavedSpeechStore(
     private val stayAlive: () -> Unit,
 ) {
     @Inject constructor(
-        files: SavedSpeechFiles, cache: SpeechCache, synthesizer: SpeechSynthesizer, books: BookRepository,
+        files: SavedSpeechFiles, synthesizer: SpeechSynthesizer, books: BookRepository,
         @ApplicationContext context: Context,
     ) : this(
-        files, cache, synthesizer, books, CoroutineScope(SupervisorJob() + Dispatchers.IO), { SavingService.start(context) },
+        files, synthesizer, books, CoroutineScope(SupervisorJob() + Dispatchers.IO), { SavingService.start(context) },
     )
 
     private val _state = MutableStateFlow(SavedSpeech())
@@ -129,25 +130,28 @@ class SavedSpeechStore(
     private suspend fun save(book: Book, chapterId: String) {
         val passages = books.loadChapter(book.id, chapterId).speech(book.voice)
         val there = files.names(book.id, chapterId).toMutableSet()
-        for (passage in passages) {
-            if (!isAsked(chapterId)) return
-            if (passage.keptAs in there) continue
-            // Heard lately, it need not be made again.
-            val packed = cache.get(passage.key)?.readBytes() ?: synthesizer.make(passage)
-            counting.withLock {
-                // Deleted while its next passage was being made: it must not come back.
-                if (!isAsked(chapterId)) return
-                files.put(passage, packed)
-                there += passage.keptAs
-                val part = passages.count { it.keptAs in there }.toFloat() / passages.size
-                _state.update {
-                    it.copy(
-                        parts = it.parts + (chapterId to part),
-                        others = it.others - chapterId,
-                        bytes = it.bytes + (book.id to (it.bytes[book.id] ?: 0) + packed.size),
-                    )
-                }
+
+        /** False when the chapter was deleted while this was being made: it must not come back. */
+        suspend fun keep(passage: SpeechRequest, packed: ByteArray): Boolean = counting.withLock {
+            if (!isAsked(chapterId)) return false
+            files.put(passage, packed)
+            there += passage.keptAs
+            val part = passages.count { it.keptAs in there }.toFloat() / passages.size
+            _state.update {
+                it.copy(
+                    parts = it.parts + (chapterId to part),
+                    others = it.others - chapterId,
+                    bytes = it.bytes + (book.id to (it.bytes[book.id] ?: 0) + packed.size),
+                )
             }
+            true
+        }
+
+        var next = 0
+        while (next < passages.size && isAsked(chapterId)) {
+            if (passages[next].keptAs in there) next++
+            // Interrupted, a take leaves off early, and the next one starts from there.
+            else synthesizer.make(passages.takeFrom(next)).takeWhile { keep(passages[next++], it) }.collect()
         }
     }
 

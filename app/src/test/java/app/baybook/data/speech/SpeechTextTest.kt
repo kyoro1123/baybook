@@ -110,4 +110,36 @@ class SpeechTextTest {
     fun `a link is not words`() {
         assertEquals("见网站。", cleanForTts("见 https://example.com/x?y=1 网站。"))
     }
+
+    /** Passages of these lengths; a minus marks one that goes on with a paragraph. */
+    private fun chapter(vararg lengths: Int) = lengths.map {
+        SpeechRequest("字".repeat(kotlin.math.abs(it)), Speaker.ZH_FEMALE_1, Language.ZH, opensParagraph = it >= 0)
+    }
+
+    @Test
+    fun `passages are said together up to two minutes or so`() {
+        assertEquals(3, chapter(100, 100, 100, 100, 100).takeFrom(0).size)
+        assertEquals(5, chapter(60, 60, 60, 60, 60, 60, 60).takeFrom(1).size)
+        // To the end of the chapter, and one that is too long already by itself.
+        assertEquals(2, chapter(100, 100, 100).takeFrom(1).size)
+        assertEquals(1, chapter(400, 100).takeFrom(0).size)
+        // English words take less time than what they count for.
+        val english = List(12) { SpeechRequest("word ".repeat(25), Speaker.RUPERT, Language.EN, opensParagraph = true) }
+        assertEquals(10, english.takeFrom(0).size)
+    }
+
+    @Test
+    fun `they part at a paragraph if one is not far back`() {
+        assertEquals(2, chapter(100, -100, 100, -100, -100).takeFrom(0).size)
+        // One this early would leave too little; one long paragraph is parted where it must be.
+        assertEquals(3, chapter(100, 100, -100, -100, -100).takeFrom(0).size)
+        assertEquals(3, chapter(100, -100, -100, -100).takeFrom(0).size)
+    }
+
+    @Test
+    fun `a passage with nothing to say stands alone`() {
+        val passages = chapter(60, 60, 0, 60)
+        assertEquals(2, passages.takeFrom(0).size)
+        assertEquals(1, passages.takeFrom(2).size)
+    }
 }

@@ -107,7 +107,7 @@ adb exec-out screencap -p > shot.png      # 看手机当前屏幕
 
 - 一章 = 一张播放列表，每段一个 `speech://` URI（`SpeechRequest`）；`PlaybackService` 的 ExoPlayer 通过 `SpeechDataSource` 向 `SpeechSynthesizer` 要声音（缓存命中读文件，否则一条边生成边读的流）。不写预取：ExoPlayer 自己的缓冲往后读就是抢跑。合成器单线程、最新请求优先。声音 44.1 kHz 单声道。
 - 声音存盘都用系统自带的 AAC 压缩（`SpeechCodec`，64 kbps，约 29 MB 一小时），取出来还原成原长度的 PCM，播放器不知道有压缩这回事。两个池分开：听过的自动存（`SpeechCache`，按内容寻址，500 MB LRU，设置里「清除」清的是它），用户要存的（`SavedSpeechFiles`，`files/saved-speech/<书>/<章>/`）只有用户自己删或删书才没。改模型文件或合成参数要提升 `SpeechRequest.ENGINE_VERSION`；用户存的不看版本，升级模型后照样能听。
-- **缓存朗读**：「正在缓存 / 已暂停」只有 `SavedSpeechStore.state` 一份，进度从文件数出来，不另记。只有三件事让它停：用户按暂停；音色、语言变了或书删了；存不下去（空间满、出错）。朗读插队、翻译、切页面、锁屏、清除缓存、换朗读方式都只是让一让或不相干，每一种在 `SavedSpeechTest` 里都有一条。`SavingService` 只负责保活和通知，不做决定。一章切成哪些段只有 `Chapter.speech()` 一处，存的和读的必须是同一份。
+- **缓存朗读**：「正在缓存 / 已暂停」只有 `SavedSpeechStore.state` 一份，进度从文件数出来，不另记。只有三件事让它停：用户按暂停；音色、语言变了或书删了；存不下去（空间满、出错）。朗读插队、翻译、切页面、锁屏、清除缓存、换朗读方式都只是让一让或不相干，每一种在 `SavedSpeechTest` 里都有一条。`SavingService` 只负责保活和通知，不做决定。一章切成哪些段只有 `Chapter.speech()` 一处，存的和读的必须是同一份。存的时候几段一起念再切开（`takeFrom`，段与段接得更顺，长度的依据在 design.md「调参记录」），念完一段存一段；要听书或看译文时立刻让路，只丢正在念的那段。
 - 合成与界面怎么分 CPU/GPU 交给系统调度，应用里不写让路、暂停合成之类的调度。
 - 送进模型的文字只做最少的清理（`cleanForTts`）：删网址、给没有结尾标点的段补句号、去掉中文字间的空格；标点原样保留，停顿交给模型自己判断。每段给模型同一档响度和清亮度（`tts_jni.cpp` 的 `condition_buckets`），不对生成的声音做增益处理。
 - 要在几种方案里挑一个的调参先在电脑上用 `tools/tts-ab` 对真书 A/B，结论记在 design.md「调参记录」；明显的修正（比如文字被删错了）直接改，装机听。
