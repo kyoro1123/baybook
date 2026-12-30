@@ -25,6 +25,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asComposeRenderEffect
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
@@ -43,16 +44,26 @@ import kotlin.math.ceil
  * together so that words on top can be read, and bends it at the rim. Both themes are the
  * same glass; only the page behind differs.
  *
- * Only for what floats over the page, and never glass on glass: what sits on a panel is
- * flat, a thin overlay that belongs to it (Apple's own rule for Liquid Glass), but for the
+ * Only for what floats over the page, and never glass on glass but for an alert, which dims
+ * everything under it: what sits on a panel is flat, a thin overlay that belongs to it (Apple's own rule for Liquid Glass), but for the
  * drop a mark turns into while it is held, see Droplet.kt. The light is fixed and nothing
  * moves by itself: this is a page people read for an hour.
  */
 
-/** The page as drawn, for the glass above it to bend. One per screen; see [BackdropHost]. */
-class Backdrop internal constructor(internal val layer: GraphicsLayer) {
+/**
+ * What is behind a pane as drawn, for its glass to bend: the page (one per screen, see
+ * [BackdropHost]), and for an alert the sheet it was called from too, which lies on the page
+ * [under] it. An alert that showed the page alone looked like a hole cut in the sheet.
+ */
+class Backdrop internal constructor(internal val layer: GraphicsLayer, private val under: Backdrop? = null) {
     /** On the screen rather than in the window: sheets and alerts are windows of their own. */
     internal var origin by mutableStateOf(Offset.Zero)
+
+    /** All of it, for a pane whose own corner is at [pane] on the screen. */
+    internal fun DrawScope.drawFor(pane: Offset) {
+        under?.run { drawFor(pane) }
+        translate(origin.x - pane.x, origin.y - pane.y) { drawLayer(layer) }
+    }
 }
 
 /** Null where there is nothing to bend, as in the JVM screenshots: glass is then a plain pane. */
@@ -63,6 +74,14 @@ val LocalBackdrop = staticCompositionLocalOf<Backdrop?> { null }
 fun BackdropHost(content: @Composable () -> Unit) {
     val layer = rememberGraphicsLayer()
     CompositionLocalProvider(LocalBackdrop provides remember(layer) { Backdrop(layer) }, content = content)
+}
+
+/** The page with a sheet over it, for what comes up over the sheet. */
+@Composable
+internal fun rememberSheetBackdrop(): Backdrop? {
+    val page = LocalBackdrop.current ?: return null
+    val layer = rememberGraphicsLayer()
+    return remember(page, layer) { Backdrop(layer, page) }
 }
 
 /** Marks the page: what this draws is what [panel]s show through. */
@@ -156,9 +175,8 @@ private fun Modifier.lens(backdrop: Backdrop, shape: RoundedCornerShape, face: C
             }
             val area = IntSize(ceil(size.width + 2 * margin).toInt(), ceil(size.height + 2 * margin).toInt())
             onDrawBehind {
-                val offset = backdrop.origin - origin
                 page.record(size = area) {
-                    translate(offset.x + margin, offset.y + margin) { drawLayer(backdrop.layer) }
+                    translate(margin, margin) { with(backdrop) { drawFor(origin) } }
                 }
                 translate(-margin, -margin) { drawLayer(page) }
             }

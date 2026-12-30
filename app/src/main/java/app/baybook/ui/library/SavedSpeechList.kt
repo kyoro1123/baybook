@@ -48,8 +48,8 @@ import app.baybook.domain.book.finding
 import app.baybook.domain.model.Speaker
 import app.baybook.domain.model.megabytes
 import app.baybook.ui.chapterTitle
-import app.baybook.ui.design.AskInPlace
 import app.baybook.ui.design.BackButton
+import app.baybook.ui.design.GlassAlert
 import app.baybook.ui.design.MOTION_MS
 import app.baybook.ui.design.PageInset
 import app.baybook.ui.design.ProgressRing
@@ -87,8 +87,8 @@ private const val SOME = 10
 /**
  * A book's chapters to be spoken ahead of time and kept. A row says how its chapter stands;
  * a tap on any of them unfolds the same three things under it ([chapterActions]), one chapter
- * at a time, so nothing starts and nothing goes by a tap alone. What is below the list is for the whole of it, and stays where
- * it is, dimmed, with nothing to do.
+ * at a time, so nothing starts and nothing goes by a tap alone. What is below the list is for
+ * the whole of it, and stays where it is, dimmed, with nothing to do.
  */
 @Composable
 fun SavedSpeechList(
@@ -173,44 +173,43 @@ fun SavedSpeechList(
             }
         }
         RowDivider()
-        AskInPlace(
-            asking = deletingAll,
-            title = stringResource(R.string.delete_speech_all_title),
-            message = if (saving != null) stringResource(R.string.delete_speech_all_message) else null,
-            onConfirm = { onRemove(chapters.mapTo(mutableSetOf()) { it.id }) },
-            onDismiss = { deletingAll = false },
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = PageInset).padding(top = 10.dp, bottom = 8.dp).heightIn(min = 48.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = PageInset).padding(top = 10.dp, bottom = 8.dp).heightIn(min = 48.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+            TextAction(
+                stringResource(R.string.delete_speech_all),
+                onClick = { deletingAll = true },
+                enabled = bytes > 0 || saving != null,
+                color = Palette.Destructive,
+                leading = true,
+                // By day the accent is a red too.
+                icon = Icons.Rounded.DeleteOutline,
+            )
+            Spacer(Modifier.weight(1f))
+            AnimatedContent(
+                targetState = saving?.paused == true,
+                transitionSpec = { crossFade() },
+                contentAlignment = Alignment.CenterEnd,
+                label = "pause",
+            ) { paused ->
                 TextAction(
-                    stringResource(R.string.delete_speech_all),
-                    onClick = { deletingAll = true },
-                    enabled = bytes > 0 || saving != null,
-                    color = Palette.Destructive,
-                    leading = true,
-                    // By day the accent is a red too.
-                    icon = Icons.Rounded.DeleteOutline,
+                    stringResource(if (paused) R.string.resume else R.string.pause),
+                    onClick = if (paused) onResume else onPause,
+                    enabled = saving != null,
+                    color = Palette.Label,
+                    icon = if (paused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
                 )
-                Spacer(Modifier.weight(1f))
-                AnimatedContent(
-                    targetState = saving?.paused == true,
-                    transitionSpec = { crossFade() },
-                    contentAlignment = Alignment.CenterEnd,
-                    label = "pause",
-                ) { paused ->
-                    TextAction(
-                        stringResource(if (paused) R.string.resume else R.string.pause),
-                        onClick = if (paused) onResume else onPause,
-                        enabled = saving != null,
-                        color = Palette.Label,
-                        icon = if (paused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
-                    )
-                }
             }
         }
     }
+
+    if (deletingAll) GlassAlert(
+        title = stringResource(R.string.delete_speech_all_title),
+        message = if (saving != null) stringResource(R.string.delete_speech_all_message) else null,
+        onConfirm = { onRemove(chapters.mapTo(mutableSetOf()) { it.id }) },
+        onDismiss = { deletingAll = false },
+    )
 }
 
 /** One thing that can be done with a chapter. Not possible now, it is dimmed in its place. */

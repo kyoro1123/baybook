@@ -1,9 +1,5 @@
 package app.baybook.ui.design
 
-import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -35,6 +31,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -72,6 +69,7 @@ fun GlassSheet(
     content: @Composable SheetScope.() -> Unit,
 ) {
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val backdrop = rememberSheetBackdrop()
     val scope = rememberCoroutineScope()
     val dismiss by rememberUpdatedState(onDismiss)
     val close = remember(state, scope) {
@@ -105,6 +103,7 @@ fun GlassSheet(
                 .padding(horizontal = PanelInset)
                 .padding(bottom = PanelInset)
                 .fillMaxWidth()
+                .backdropSource(backdrop)
                 .panel(),
         ) {
             Box(
@@ -123,7 +122,9 @@ fun GlassSheet(
                     modifier = Modifier.padding(horizontal = PageInset).padding(top = 4.dp),
                 )
             }
-            Column((if (scrolls) Modifier.verticalScroll(rememberScrollState()) else Modifier).padding(bottom = 8.dp)) { SheetScope(this, close).content() }
+            Column((if (scrolls) Modifier.verticalScroll(rememberScrollState()) else Modifier).padding(bottom = 8.dp)) {
+                CompositionLocalProvider(LocalBackdrop provides backdrop) { SheetScope(this, close).content() }
+            }
         }
     }
 }
@@ -138,48 +139,6 @@ class SheetScope internal constructor(column: ColumnScope, private val hide: () 
     fun close() = hide()
 }
 
-// ── Alerts ────────────────────────────────────────────────────────────────────
-
-/**
- * A decision on a page, in iOS's alert shape. On a panel it is asked in place instead
- * ([AskInPlace]): glass over glass shows the page behind both, like a hole cut in the panel.
- */
-@Composable
-fun GlassAlert(
-    title: String,
-    message: String? = null,
-    onConfirm: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    Dialog(onDismissRequest = onDismiss) {
-        Question(title, message, onConfirm, onDismiss, Modifier.widthIn(min = 270.dp, max = 320.dp).panel().padding(top = PageInset, bottom = AlertInset))
-    }
-}
-
-/**
- * [content] with what destroys something in it. [asking], the question stands in its place, on
- * the panel they are both on, which grows by what the question needs.
- */
-@Composable
-fun AskInPlace(
-    asking: Boolean,
-    title: String,
-    message: String? = null,
-    onConfirm: () -> Unit,
-    onDismiss: () -> Unit,
-    content: @Composable () -> Unit,
-) {
-    BackHandler(asking, onDismiss)
-    AnimatedContent(
-        targetState = asking,
-        transitionSpec = { crossFade() using SizeTransform(clip = false) { _, _ -> tween(PANEL_MOTION_MS) } },
-        label = "ask",
-    ) {
-        if (it) Question(title, message, onConfirm, onDismiss, Modifier.scrolledTo().fillMaxWidth().padding(top = 16.dp, bottom = 4.dp))
-        else content()
-    }
-}
-
 /** Unfolded where it may not fit, it is brought into sight by whatever scrolls, just so far. */
 @Composable
 fun Modifier.scrolledTo(): Modifier {
@@ -192,14 +151,30 @@ fun Modifier.scrolledTo(): Modifier {
     return bringIntoViewRequester(requester)
 }
 
+// ── Alerts ────────────────────────────────────────────────────────────────────
+
 /**
- * What is about to be done in bold and the consequence beneath it, both from the left, then two
- * capsules side by side: leave it, or go ahead. Going ahead always destroys something here, so
- * it stands on red, and nothing else does.
+ * A decision, in iOS's alert shape, in the middle of the screen with everything behind it dimmed:
+ * where every phone asks before something is gone for good. Over a sheet its glass shows the sheet.
  */
 @Composable
-private fun Question(title: String, message: String?, onConfirm: () -> Unit, onDismiss: () -> Unit, modifier: Modifier) {
-    Column(modifier) {
+fun GlassAlert(
+    title: String,
+    message: String? = null,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    Dialog(onDismissRequest = onDismiss) { AlertPanel(title, message, onConfirm, onDismiss) }
+}
+
+/**
+ * What [GlassAlert] shows, apart from its window: what is about to be done in bold and the
+ * consequence beneath it, both from the left, then two capsules side by side: leave it, or go
+ * ahead. Going ahead always destroys something here, so it stands on red, and nothing else does.
+ */
+@Composable
+fun AlertPanel(title: String, message: String?, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    Column(Modifier.widthIn(min = 270.dp, max = 320.dp).panel().padding(top = PageInset, bottom = AlertInset)) {
         Column(Modifier.padding(horizontal = PageInset), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(title, style = MaterialTheme.typography.titleMedium)
             if (message != null) Text(message, style = MaterialTheme.typography.bodyMedium, color = Palette.Label.copy(alpha = 0.85f))

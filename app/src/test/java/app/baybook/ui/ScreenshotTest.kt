@@ -46,6 +46,7 @@ import app.baybook.domain.model.Star
 import app.baybook.domain.reader.Drawer
 import app.baybook.domain.reader.ReaderState
 import app.baybook.domain.text.ChapterText
+import app.baybook.ui.design.AlertPanel
 import app.baybook.ui.design.GlassScaffold
 import app.baybook.ui.design.GlassTopBar
 import app.baybook.ui.design.ListRow
@@ -331,10 +332,10 @@ class ScreenshotTest {
     fun book_voices() = shoot("book_voices") { Details(voicesOpen = true) }
 
     @Composable
-    private fun Details(voicesOpen: Boolean = false, deleting: Boolean = false) {
+    private fun Details(voicesOpen: Boolean = false) {
         Box(Modifier.fillMaxSize().background(Palette.Background), contentAlignment = Alignment.BottomCenter) {
             Box(Modifier.padding(8.dp).panel()) {
-                BookDetails(Books[0], onStar = {}, onLanguage = {}, voices = { VoiceSection(VoiceUiState(), {}, {}, startOpen = voicesOpen) }, speechNow = { if (voicesOpen) null else stringResource(R.string.speech_saving_at, 2, 4) }, onSpeech = {}, onDelete = {}, startDeleting = deleting)
+                BookDetails(Books[0], onStar = {}, onLanguage = {}, voices = { VoiceSection(VoiceUiState(), {}, {}, startOpen = voicesOpen) }, speechNow = { if (voicesOpen) null else stringResource(R.string.speech_saving_at, 2, 4) }, onSpeech = {}, onDelete = {})
             }
         }
     }
@@ -365,7 +366,12 @@ class ScreenshotTest {
     fun saved_speech_actions_en() = shoot("saved_speech_actions_en") { Speech(open = "c118") }
 
     @Test
-    fun book_deleting() = shoot("book_deleting") { Details(deleting = true) }
+    fun book_deleting() = shoot("book_deleting") {
+        Details()
+        Box(Modifier.fillMaxSize().background(Palette.Scrim), contentAlignment = Alignment.Center) {
+            AlertPanel(stringResource(R.string.delete_book_title), stringResource(R.string.delete_book_message, Books[0].title), {}, {})
+        }
+    }
 
     /** What deletes everything stays where it is with nothing to do. */
     @Test
