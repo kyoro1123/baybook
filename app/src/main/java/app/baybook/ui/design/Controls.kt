@@ -39,12 +39,10 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowBackIosNew
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -79,7 +77,6 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -404,8 +401,8 @@ fun GlassIconButton(
 // ── Buttons ───────────────────────────────────────────────────────────────────
 
 /**
- * The one primary action on a page: a solid capsule in the ink of the play button. The accent
- * would make a red slab of it by day, the colour of a warning. Everything lesser is a [TextAction].
+ * The one primary action on a page: a solid capsule in the ink of the play button. Everything
+ * lesser is a [TextAction].
  */
 @Composable
 fun PillButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
@@ -547,8 +544,8 @@ private val KnobInset = 2.dp
 private val KnobTravel = ToggleWidth - KnobWidth - KnobInset * 2
 
 /**
- * A segmented control: the options lie straight on the surface, the chosen one in a pale
- * capsule, as the chapter being read is in its list. Held, the capsule lifts into a drop of
+ * A segmented control: the options lie straight on the surface, the chosen one in the
+ * accent on a capsule of it, as the chapter being read is in its list. Held, the capsule lifts into a drop of
  * glass ([droplet]) of its own shape, slid along by wherever it was taken hold of; a tap
  * elsewhere sends it there. What it passes over lights up and ticks; it is chosen when the
  * finger lets go, since some choices redraw the whole screen.
@@ -620,13 +617,13 @@ fun SegmentedControl(
                         // The capsule is what the drop is made of: one gives way to the other.
                         .graphicsLayer { alpha = if (DropsShown) (1f - lift.value * 1.6f).coerceIn(0f, 1f) else 1f }
                         .size(this@BoxWithConstraints.maxWidth / options.size, CapsuleHeight)
-                        .background(Palette.SecondaryFill, CircleShape),
+                        .background(Palette.ChosenFill, CircleShape),
                 )
             }
             Row(Modifier.fillMaxSize()) {
                 options.forEachIndexed { index, label ->
                     val color by animateColorAsState(
-                        if (index == shown) Palette.Label else Palette.SecondaryLabel, tween(MOTION_MS), label = "label",
+                        if (index == shown) Palette.Chosen else Palette.SecondaryLabel, tween(MOTION_MS), label = "label",
                     )
                     Box(
                         modifier = Modifier
@@ -659,54 +656,6 @@ fun SegmentedControl(
 
 /** The chosen one's capsule at rest; the drop it lifts into is as tall as the row. */
 private val CapsuleHeight = 36.dp
-
-/** − | + : two glyphs parted by a hairline, straight on the surface. */
-@Composable
-fun Stepper(
-    onDecrease: () -> Unit,
-    onIncrease: () -> Unit,
-    canDecrease: Boolean,
-    canIncrease: Boolean,
-) {
-    Row(Modifier.outset(end = 18.dp).height(48.dp), verticalAlignment = Alignment.CenterVertically) {
-        StepHalf(Icons.Rounded.Remove, stringResource(R.string.decrease), canDecrease, onDecrease)
-        Box(Modifier.width(0.5.dp).height(18.dp).background(Palette.Separator))
-        StepHalf(Icons.Rounded.Add, stringResource(R.string.increase), canIncrease, onIncrease)
-    }
-}
-
-/**
- * One half of the stepper. At the end of the range it still answers a press, with the
- * "cannot" feedback, so the limit is felt without looking; it only reads as disabled.
- */
-@Composable
-private fun StepHalf(icon: ImageVector, label: String, enabled: Boolean, onClick: () -> Unit) {
-    val haptic = rememberHaptics()
-    Box(
-        Modifier
-            .width(48.dp)
-            .fillMaxHeight()
-            .pressable(label = label) {
-                if (enabled) {
-                    haptic(Haptic.Tick)
-                    onClick()
-                } else {
-                    haptic(Haptic.Reject)
-                }
-            }
-            .semantics {
-                contentDescription = label
-                if (!enabled) disabled()
-            },
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            icon, null,
-            tint = if (enabled) Palette.Label else Palette.TertiaryLabel,
-            modifier = Modifier.size(18.dp),
-        )
-    }
-}
 
 /**
  * "This one": the tick at the end of a row in a single-choice list, and nothing else. It
@@ -751,6 +700,8 @@ fun Tick(description: String, tint: Color) {
 fun Section(
     modifier: Modifier = Modifier,
     header: String? = null,
+    /** What is chosen, at the end of the caption, where the rows do not say it. */
+    value: String? = null,
     footer: String? = null,
     /** The space that parts it from the group above; less where a panel has to fit the screen. */
     gap: Dp = SectionGap,
@@ -758,12 +709,10 @@ fun Section(
 ) {
     Column(modifier.fillMaxWidth()) {
         if (header != null) {
-            Text(
-                header,
-                style = MaterialTheme.typography.titleSmall,
-                color = Palette.SecondaryLabel,
-                modifier = Modifier.padding(horizontal = PageInset).padding(top = gap, bottom = 4.dp),
-            )
+            Row(Modifier.padding(horizontal = PageInset).padding(top = gap, bottom = 4.dp)) {
+                Text(header, style = MaterialTheme.typography.titleSmall, color = Palette.SecondaryLabel, modifier = Modifier.weight(1f).alignByBaseline())
+                if (value != null) Text(value, style = MaterialTheme.typography.bodyMedium, color = Palette.SecondaryLabel, modifier = Modifier.alignByBaseline())
+            }
         } else {
             Spacer(Modifier.height(gap - 11.dp))
         }

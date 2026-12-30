@@ -6,30 +6,25 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -60,14 +55,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -75,9 +67,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -88,30 +78,29 @@ import app.baybook.domain.reader.Drawer
 import app.baybook.ui.bookTitle
 import app.baybook.ui.chapterTitle
 import app.baybook.ui.design.Drop
-import app.baybook.ui.design.DropsShown
 import app.baybook.ui.design.FeedbackOverlay
 import app.baybook.ui.design.GlassScaffold
 import app.baybook.ui.design.GlassTopBar
 import app.baybook.ui.design.Haptic
-import app.baybook.ui.design.ListRow
 import app.baybook.ui.design.MOTION_MS
 import app.baybook.ui.design.PANEL_MOTION_MS
 import app.baybook.ui.design.PageInset
 import app.baybook.ui.design.PanelInset
 import app.baybook.ui.design.PanelShape
-import app.baybook.ui.design.RowDivider
 import app.baybook.ui.design.Section
 import app.baybook.ui.design.SegmentedControl
-import app.baybook.ui.design.Stepper
+import app.baybook.ui.design.SizeSlider
+import app.baybook.ui.design.SliderTrack
 import app.baybook.ui.design.TightSectionGap
+import app.baybook.ui.design.TrackGive
+import app.baybook.ui.design.TrackInset
 import app.baybook.ui.design.crossFade
 import app.baybook.ui.design.drawerEnter
 import app.baybook.ui.design.drawerExit
-import app.baybook.ui.design.droplet
 import app.baybook.ui.design.elastic
+import app.baybook.ui.design.outset
 import app.baybook.ui.design.panel
 import app.baybook.ui.design.perform
-import app.baybook.ui.design.outset
 import app.baybook.ui.design.pressable
 import app.baybook.ui.design.rememberHaptics
 import app.baybook.ui.design.rememberLastNonNull
@@ -581,12 +570,10 @@ private fun ScrubBar(
     // From its place at once when a chapter opens, gliding after that.
     val mark = rememberMark(progress.coerceIn(0f, 1f), { finger }, key = enabled)
     val lift = rememberLift(Drop.Handle, held)
-    // The line's round end, 1.5dp past where it is drawn from, is in line with the words above.
-    val inset = 9.5.dp
     val description = stringResource(R.string.chapter_progress)
-    val (trackColor, doneColor, knobColor) = Triple(Palette.SecondaryFill, Palette.SecondaryLabel, Palette.Label)
 
-    BoxWithConstraints(
+    SliderTrack(
+        mark, lift, middle = 20.dp,
         Modifier
             .fillMaxWidth()
             // Taller than the line in it, and reaching down round play, which comes first where
@@ -596,7 +583,7 @@ private fun ScrubBar(
             .semantics { contentDescription = description }
             .pointerInput(enabled) {
                 if (!enabled) return@pointerInput
-                val track = size.width - 2 * inset.toPx()
+                val track = size.width - 2 * TrackInset.toPx()
                 awaitEachGesture {
                     val down = awaitFirstDown()
                     val from = current
@@ -610,7 +597,7 @@ private fun ScrubBar(
                             val moved = change.position.x - down.position.x
                             val at = from + moved / track
                             change.consume()
-                            finger = elastic(at, 0f..1f, ScrubGive.toPx() / track)
+                            finger = elastic(at, 0f..1f, TrackGive.toPx() / track)
                             if (!moving && abs(moved) > viewConfiguration.touchSlop) {
                                 moving = true
                                 start()
@@ -623,48 +610,8 @@ private fun ScrubBar(
                     }
                 }
             },
-    ) {
-        val edge = with(LocalDensity.current) { inset.toPx() }
-        val track = constraints.maxWidth - 2 * edge
-        val middle = with(LocalDensity.current) { 20.dp.toPx() }
-        // The knob stops where its own edge meets the line's end. Held, it keeps in by as much
-        // as the ends can be pulled: the drop is wide, and the panel would cut it off.
-        val (resting, room) = with(LocalDensity.current) { 3.5.dp.toPx() to ScrubGive.toPx() }
-        fun knobAt(): Offset {
-            val within = resting + (room - resting) * lift.value.coerceIn(0f, 1f)
-            return Offset(edge + within + (track - 2 * within) * mark.at, middle)
-        }
-        Canvas(
-            Modifier
-                .fillMaxSize()
-                .droplet(
-                    Drop.Handle,
-                    DropSize,
-                    lift = { lift.value },
-                    centre = ::knobAt,
-                    speed = { mark.speed * track },
-                ),
-        ) {
-            val up = lift.value.coerceIn(0f, 1f)
-            val thick = (3.dp + 3.dp * up).toPx()
-            val knob = knobAt()
-            // Pulled past an end, the line is drawn out with the knob.
-            val first = Offset(edge + track * minOf(mark.at, 0f), middle)
-            val last = Offset(edge + track * maxOf(mark.at, 1f), middle)
-            drawLine(trackColor, first, last, thick, StrokeCap.Round)
-            if (mark.at > 0f) drawLine(doneColor, first, knob, thick, StrokeCap.Round)
-            // The knob becomes the drop; where there are none, it only grows.
-            if (DropsShown) drawCircle(knobColor, 5.dp.toPx(), knob, alpha = (1f - up * 1.5f).coerceAtLeast(0f))
-            else drawCircle(knobColor, (5.dp + 3.dp * up).toPx(), knob)
-        }
-    }
+    )
 }
-
-/** The knob's drop: at either end of the bar it just reaches the panel's edge. */
-private val DropSize = DpSize(40.dp, 29.dp)
-
-/** How far the bar can be pulled past either end. */
-private val ScrubGive = 8.dp
 
 /** A sleep option in words. */
 @Composable
@@ -757,19 +704,8 @@ fun ReadingSettings(
             .verticalScroll(rememberScrollState())
             .padding(bottom = 4.dp),
     ) {
-        Section(gap = TightSectionGap) {
-            ListRow(
-                title = stringResource(R.string.font_size),
-                value = "$fontSize",
-                trailing = {
-                    Stepper(
-                        onDecrease = { onFontSize(fontSize - 1) },
-                        onIncrease = { onFontSize(fontSize + 1) },
-                        canDecrease = fontSize > MIN_FONT,
-                        canIncrease = fontSize < MAX_FONT,
-                    )
-                },
-            )
+        Section(header = stringResource(R.string.font_size), value = "$fontSize", gap = TightSectionGap) {
+            SizeSlider(fontSize, FONT_SIZES, onFontSize, label = stringResource(R.string.font_size))
         }
         Section(header = stringResource(R.string.speed), gap = TightSectionGap) {
             SegmentedControl(
@@ -813,5 +749,4 @@ private const val BAR_IDLE_MS = 4_000L
 /** The rule beside a translation. */
 private val RuleWidth = 3.dp
 
-private const val MIN_FONT = 13
-private const val MAX_FONT = 28
+private val FONT_SIZES = 13..28

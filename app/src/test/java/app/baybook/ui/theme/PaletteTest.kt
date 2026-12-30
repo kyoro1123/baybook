@@ -26,7 +26,7 @@ class PaletteTest {
     @Test
     fun `words in a capsule can be read on every surface`() = everySurface { colours, surface, where ->
         // What is chosen, and the alert's red button.
-        for ((word, fill) in listOf(colours.Label to colours.SecondaryFill, Color.White to colours.DestructiveFill)) {
+        for ((word, fill) in listOf(colours.Chosen to colours.ChosenFill, Color.White to colours.DestructiveFill)) {
             val ratio = contrast(word, fill.compositeOver(surface))
             assertTrue("$where: $ratio", ratio >= 4.5)
         }

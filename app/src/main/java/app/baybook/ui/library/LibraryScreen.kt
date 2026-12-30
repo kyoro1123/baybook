@@ -44,7 +44,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -269,7 +269,7 @@ fun LibraryContent(
                                 GlassIconButton(Icons.Rounded.Search, stringResource(R.string.search_books), { onQuery("") })
                                 // From the top, where the newest book goes, however far down the shelf is.
                                 ImportButton(importing, onClick = { grid.requestScrollToItem(0); onImport() })
-                                GlassIconButton(Icons.Rounded.Settings, stringResource(R.string.settings), onSettingsOpen)
+                                GlassIconButton(Icons.Outlined.Settings, stringResource(R.string.settings), onSettingsOpen)
                             },
                         )
                     }

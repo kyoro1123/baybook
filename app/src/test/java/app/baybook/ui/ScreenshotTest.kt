@@ -55,7 +55,7 @@ import app.baybook.ui.design.PillButton
 import app.baybook.ui.design.RowDivider
 import app.baybook.ui.design.Section
 import app.baybook.ui.design.SegmentedControl
-import app.baybook.ui.design.Stepper
+import app.baybook.ui.design.SizeSlider
 import app.baybook.ui.design.TextAction
 import app.baybook.ui.design.panel
 import app.baybook.ui.error.describe
@@ -532,8 +532,9 @@ class ScreenshotTest {
                 Section(header = "行", footer = "注释文字落在卡片下方。") {
                     ListRow("朗读模型", subtitle = "已就绪 · 1063 MB")
                     RowDivider()
-                    ListRow("字号", value = "17", trailing = { Stepper({}, {}, true, true) })
+                    ListRow("书库")
                 }
+                Section(header = "字号", value = "17") { SizeSlider(17, 13..28, {}, "字号") }
                 Box(Modifier.padding(16.dp)) { PillButton("下载", {}) }
                 Box(Modifier.padding(horizontal = 16.dp)) { TextAction("清除", {}) }
             }

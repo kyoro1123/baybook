@@ -184,6 +184,7 @@ private fun ChapterRowItem(
                     // A cover or a divider: nothing here to open, and saying so is kinder
                     // than letting the tap do nothing.
                     row.isEmpty -> Palette.TertiaryLabel
+                    current -> Palette.Chosen
                     else -> Palette.Label
                 },
                 // One line: rows of one height are what the eye runs down in a list of hundreds.
@@ -191,14 +192,14 @@ private fun ChapterRowItem(
                 overflow = TextOverflow.Ellipsis,
             )
             row.subtitle()?.let {
-                Text(it, style = MaterialTheme.typography.bodySmall, color = Palette.SecondaryLabel)
+                Text(it, style = MaterialTheme.typography.bodySmall, color = if (current) Palette.Chosen else Palette.SecondaryLabel)
             }
         }
     }
 }
 
 /**
- * The chapter being read lies in a pale capsule, as whatever is chosen does: in a list of
+ * The chapter being read is in the accent on a capsule of it, as whatever is chosen is: in a list of
  * fifty, bold alone does not carry.
  */
 @Composable
@@ -206,7 +207,7 @@ fun Modifier.chapterRow(current: Boolean): Modifier {
     val listening = stringResource(R.string.now_listening)
     return semantics { if (current) stateDescription = listening }
         .padding(horizontal = ChosenInset)
-        .background(if (current) Palette.SecondaryFill else Color.Transparent, RoundedCornerShape(20.dp))
+        .background(if (current) Palette.ChosenFill else Color.Transparent, RoundedCornerShape(20.dp))
         .padding(horizontal = PageInset - ChosenInset, vertical = 8.dp)
 }
 

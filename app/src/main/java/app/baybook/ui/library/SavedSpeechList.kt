@@ -183,7 +183,6 @@ fun SavedSpeechList(
                 enabled = bytes > 0 || saving != null,
                 color = Palette.Destructive,
                 leading = true,
-                // By day the accent is a red too.
                 icon = Icons.Rounded.DeleteOutline,
             )
             Spacer(Modifier.weight(1f))
@@ -284,7 +283,7 @@ private fun SpeechRowItem(row: SpeechRow, sign: Sign, going: Boolean, current: B
         Text(
             chapterTitle(row.title, row.index),
             style = MaterialTheme.typography.bodyLarge.copy(fontWeight = if (current) FontWeight.SemiBold else FontWeight.Normal),
-            color = if (sign == Sign.None) Palette.TertiaryLabel else Palette.Label,
+            color = if (sign == Sign.None) Palette.TertiaryLabel else if (current) Palette.Chosen else Palette.Label,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),

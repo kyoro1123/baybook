@@ -18,15 +18,16 @@ import app.baybook.domain.model.Star
  * The app's colours, in the dark and in the light: one set of roles, two sets of values.
  *
  * Both are made the same way, for reading for an hour:
- *  - Dark is Nord, slate blue and snow; light is parchment and brown ink, with the red
- *    of Flexoki. One is as soft as the other: words stand at 11:1 on both pages.
+ *  - Dark is Nord, slate blue and snow; light is parchment and brown ink. One is as soft as
+ *    the other: words stand at 11:1 on both pages.
  *  - A ground that is neither black nor white, and one text colour on it. Pure white on
  *    pure black is 21:1, where strokes bloom into the black; black on pure white glares.
  *    7:1 is what comfortable reading needs.
  *  - Hierarchy by opacity of that one text colour, never by hue.
  *  - What floats is lighter than the page, in the light as in the dark: nearer is lighter.
- *  - One accent, for things that can be pressed and nothing else: ice by night, a deep red
- *    by day. What is chosen is marked by a pale capsule, not by a colour.
+ *  - One accent, for things that can be pressed and nothing else: ice by night, a deep
+ *    teal by day. What is chosen has its word in it, on a capsule of the same. Red is only for
+ *    what destroys something: by day the accent was red as well, and "clear" read as a warning.
  *
  * Every pairing is held to its contrast by `PaletteTest`; change a value there and see.
  */
@@ -43,10 +44,13 @@ class Colours(
     val TertiaryFill: Color,
     /** The one accent. Interactive things only — never decoration. */
     val Accent: Color,
+    /** The word that is chosen among several, on [ChosenFill]: the accent, where that can be read on it. */
+    val Chosen: Color,
+    val ChosenFill: Color,
     val Destructive: Color,
     /** Behind the white words of the button that destroys something. */
     val DestructiveFill: Color,
-    /** A switch that is on: green, as everywhere. The accent would be a warning by day. */
+    /** A switch that is on: green, as everywhere. */
     val Working: Color,
     /** The knob on a switch, over either of its colours. */
     val Knob: Color,
@@ -74,6 +78,8 @@ val DarkColours = Color(0xFFECEFF4).let { label ->
         SecondaryFill = label.copy(alpha = 0.14f),
         TertiaryFill = label.copy(alpha = 0.08f),
         Accent = Color(0xFF88C0D0),
+        Chosen = Color(0xFFABD0DD),
+        ChosenFill = Color(0xFF88C0D0).copy(alpha = 0.16f),
         // Nord's own red, lighter: as it is, it cannot be read on slate.
         Destructive = Color(0xFFF4ADB3),
         DestructiveFill = Color(0xFFB24C57),
@@ -95,7 +101,9 @@ val LightColours = Color(0xFF3A322A).let { label ->
         Separator = label.copy(alpha = 0.13f),
         SecondaryFill = label.copy(alpha = 0.10f),
         TertiaryFill = label.copy(alpha = 0.06f),
-        Accent = Color(0xFFAF3029),
+        Accent = Color(0xFF1F6470),
+        Chosen = Color(0xFF1F6470),
+        ChosenFill = Color(0xFF1F6470).copy(alpha = 0.15f),
         Destructive = Color(0xFFAF3029),
         DestructiveFill = Color(0xFFAF3029),
         Working = Color(0xFF12983C),
