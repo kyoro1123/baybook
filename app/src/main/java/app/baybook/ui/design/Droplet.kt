@@ -67,7 +67,7 @@ class Mark(at: Float) {
  * afresh, at the target.
  */
 @Composable
-fun rememberMark(target: Float, finger: () -> Float?, key: Any? = null): Mark {
+fun rememberMark(target: Float, finger: () -> Float?, key: Any? = null, home: SpringSpec<Float> = spring(stiffness = 600f)): Mark {
     val mark = remember(key) { Mark(target) }
     val at by rememberUpdatedState(finger)
     val held by remember { derivedStateOf { at() != null } }
@@ -85,7 +85,7 @@ fun rememberMark(target: Float, finger: () -> Float?, key: Any? = null): Mark {
                 mark.at = next
             }
         } else {
-            animate(mark.at, target, mark.speed, spring(stiffness = 600f)) { value, speed ->
+            animate(mark.at, target, mark.speed, home) { value, speed ->
                 mark.at = value
                 mark.speed = speed
             }
@@ -114,7 +114,7 @@ enum class Drop(
      * A switch's: a slider's handle, from a knob that is large already. The track looks smaller
      * through it, with clear glass all round; larger, it filled the drop with its one colour.
      */
-    Knob(spring(0.625f, 541f), spring(0.7f, 158f), depth = 0.18f, bend = 0.30f, rest = 0.67f, zoom = 0.75f),
+    Knob(spring(0.625f, 541f), spring(0.7f, 158f), depth = 0.18f, bend = 0.30f, rest = 0.64f, zoom = 0.75f),
     Choice(spring(1f, 632f), spring(1f, 632f), depth = 0.10f, bend = 0.15f, rest = 0.82f),
 }
 

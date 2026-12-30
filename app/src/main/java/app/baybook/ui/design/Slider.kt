@@ -156,7 +156,7 @@ fun SizeSlider(size: Int, sizes: IntRange, onSize: (Int) -> Unit, label: String)
                         // Not against [now], which comes back by way of the disk.
                         if (to != sent) {
                             sent = to
-                            haptic(Haptic.Tick)
+                            haptic(Haptic.Pass)
                             change(to)
                         }
                     }

@@ -42,6 +42,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.io.File
+import java.io.IOException
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
@@ -102,8 +103,16 @@ class SavedSpeechTest {
         fun sound(text: String) = ByteArray(200) { text.hashCode().toByte() }
     }
 
-    private object Plain : SpeechPacker {
-        override fun pack(pcm: ByteArray) = pcm
+    /** Keeps the sound as it is, on a phone that may have run out of room: [full]. */
+    private class Plain : SpeechPacker {
+        @Volatile var full = false
+
+        override fun pack(pcm: ByteArray): ByteArray {
+            // Android's own words for it.
+            if (full) throw IOException("write failed: ENOSPC (No space left on device)")
+            return pcm
+        }
+
         override fun unpack(packed: ByteArray, sink: (ByteArray) -> Unit) = sink(packed)
     }
 
@@ -112,6 +121,7 @@ class SavedSpeechTest {
     private val books = BookRepository(db.bookDao(), context)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val voice = FakeVoice()
+    private val packer = Plain()
     private val gate = InferenceGate()
     private val settings = SettingsStore(PreferenceDataStoreFactory.create(scope = scope) { File(tmp.root, "settings.preferences_pb") })
     private lateinit var cache: SpeechCache
@@ -128,8 +138,8 @@ class SavedSpeechTest {
     fun setUp() = runBlocking {
         cache = SpeechCache(tmp.newFolder("speech"))
         files = SavedSpeechFiles(tmp.newFolder("saved"))
-        synthesizer = SpeechSynthesizer(voice, gate, files, cache, Plain, settings)
-        store = SavedSpeechStore(files, SpeechRecorder(voice, gate), Plain, books, scope) {}
+        synthesizer = SpeechSynthesizer(voice, gate, files, cache, packer, settings)
+        store = SavedSpeechStore(files, SpeechRecorder(voice, gate), packer, books, scope) {}
         book = import("甲")
         assertEquals(3, book.chapters.size)
     }
@@ -374,7 +384,7 @@ class SavedSpeechTest {
         midway()
         store.pause()
         until("silent") { !voice.speaking }
-        store = SavedSpeechStore(files, SpeechRecorder(voice, gate), Plain, books, scope) {}
+        store = SavedSpeechStore(files, SpeechRecorder(voice, gate), packer, books, scope) {}
         store.look(book)
         assertEquals(Saving(listOf(Asked(book.id, ids[0])), paused = true), saving)
         voice.held = false
@@ -442,6 +452,20 @@ class SavedSpeechTest {
         voice.broken = null
         store.resume()
         assertNull(saving?.error)
+        goesOn()
+    }
+
+    @Test
+    fun `with the phone full it pauses, keeps what it has and goes on when there is room`() = runBlocking {
+        midway()
+        packer.full = true
+        voice.held = false
+        until("paused") { saving?.paused == true }
+        assertEquals(ErrorCode.DISK_FULL, saving?.error)
+        assertEquals(ids, asked)
+        assertEquals(1200L, store.state.value.bytes[book.id])
+        packer.full = false
+        store.resume()
         goesOn()
     }
 

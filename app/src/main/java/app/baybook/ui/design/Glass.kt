@@ -101,7 +101,7 @@ const val MOTION_MS = 200
 const val PANEL_MOTION_MS = 300
 
 /** Leaving is a little quicker than arriving: there is nothing left to look at. */
-private const val PANEL_EXIT_MS = 250
+internal const val PANEL_EXIT_MS = 250
 
 /** How far a floating panel travels as it fades in: a direction, not a journey. */
 private val PanelTravel = 24.dp

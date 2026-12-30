@@ -85,6 +85,9 @@
         <item quantity="other">从本章起缓存 %d 章</item>
     </plurals>
     <string name="delete_chapter_speech">删除本章缓存</string>
+    <string name="save_chapter_key">缓存本章</string>
+    <string name="save_chapters_key">缓存 %d 章</string>
+    <string name="delete_chapter_speech_key">删除本章</string>
     <string name="speech_waiting">排队中</string>
     <string name="speech_saved">已缓存</string>
     <string name="delete_speech_all">全部删除</string>

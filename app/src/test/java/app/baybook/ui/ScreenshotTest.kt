@@ -360,16 +360,22 @@ class ScreenshotTest {
         Speech(saving = Saving(listOf(Asked("b", "c119")), paused = true, error = ErrorCode.DISK_FULL))
     }
 
-    /** What a tap on a chapter unfolds: of one on its way, and of one not asked for. */
     @Test
-    fun saved_speech_actions() = shoot("saved_speech_actions") { Speech(saving = Saving(listOf("c119", "c120").map { Asked("b", it) }), open = "c119") }
+    @Config(qualifiers = "+en")
+    fun saved_speech_error_en() = shoot("saved_speech_error_en") {
+        Speech(saving = Saving(listOf(Asked("b", "c119")), paused = true, error = ErrorCode.MODEL_MISSING))
+    }
+
+    /** Another chapter picked out than the one being read: one on its way, and one not asked for. */
+    @Test
+    fun saved_speech_picked() = shoot("saved_speech_picked") { Speech(saving = Saving(listOf("c119", "c120").map { Asked("b", it) }), picked = "c120") }
 
     @Test
-    fun saved_speech_actions_missing() = shoot("saved_speech_actions_missing") { Speech(open = "c124") }
+    fun saved_speech_picked_missing() = shoot("saved_speech_picked_missing") { Speech(picked = "c124") }
 
     @Test
     @Config(qualifiers = "+en")
-    fun saved_speech_actions_en() = shoot("saved_speech_actions_en") { Speech(open = "c118") }
+    fun saved_speech_picked_en() = shoot("saved_speech_picked_en") { Speech(picked = "c118") }
 
     @Test
     fun book_deleting() = shoot("book_deleting") {
@@ -397,7 +403,7 @@ class ScreenshotTest {
     fun saved_speech_large_font() = shoot("saved_speech_large_font", fontScale = 1.5f) { Speech(saving = Saving(listOf("c119", "c120").map { Asked("b", it) })) }
 
     @Composable
-    private fun Speech(saving: Saving? = null, query: String = "", all: Float? = null, open: String? = null) {
+    private fun Speech(saving: Saving? = null, query: String = "", all: Float? = null, picked: String? = null) {
         val rows = List(400) {
             val saved = when { it == 122 -> null; all != null -> all; it < 119 -> 1f; it == 119 && saving != null -> 0.42f; else -> 0f }
             SpeechRow("c$it", if (it == 122) "插图" else if (it == 124) "第125章 一个名字特别长的章节，长到一行怎么也放不下，只好折到第二行" else "第${it + 1}章 夜行", it, saved)
@@ -407,7 +413,7 @@ class ScreenshotTest {
                 SavedSpeechList(
                     rows, "c119", Speaker.ZH_FEMALE_2, "b",
                     SavedSpeech(rows.associate { it.id to (it.saved ?: 0f) }, mapOf("b" to if (all == 0f) 0 else 1_290_000_000), saving),
-                    onBack = {}, onSave = {}, onRemove = {}, onPause = {}, onResume = {}, Modifier.padding(top = 19.dp, bottom = 8.dp), query, open,
+                    onBack = {}, onSave = {}, onRemove = {}, onPause = {}, onResume = {}, Modifier.padding(top = 19.dp, bottom = 8.dp), query, picked,
                 )
             }
         }

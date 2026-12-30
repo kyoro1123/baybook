@@ -12,7 +12,7 @@
     <string name="increase">Increase</string>
 
     <!-- Errors -->
-    <string name="error_model_missing">Model not downloaded. Get it in Settings.</string>
+    <string name="error_model_missing">No model yet. Get it in Settings.</string>
     <string name="error_engine_unsupported">This phone can\'t read aloud or translate.</string>
     <string name="error_tts_failed">Reading aloud failed. Tap play again.</string>
     <string name="error_translation_failed">Translation failed. Try again.</string>
@@ -20,7 +20,7 @@
     <string name="error_book_malformed">The file is damaged and can\'t be imported.</string>
     <string name="error_book_unsupported">Only EPUB, MOBI, AZW3 and TXT are supported.</string>
     <string name="error_book_duplicate">Already in your library.</string>
-    <string name="error_disk_full">Storage is full. Clear temporary files in Settings.</string>
+    <string name="error_disk_full">Storage is full. Clear some in Settings.</string>
     <string name="error_unknown">Something went wrong. Try again.</string>
     <string name="error_playback_unavailable">Can\'t play. Open the book again.</string>
     <string name="error_no_readable_chapters">This book has no readable text.</string>
@@ -85,6 +85,9 @@
         <item quantity="other">Save %d chapters from here</item>
     </plurals>
     <string name="delete_chapter_speech">Delete this chapter\'s saved speech</string>
+    <string name="save_chapter_key">Save chapter</string>
+    <string name="save_chapters_key">Save %d</string>
+    <string name="delete_chapter_speech_key">Delete chapter</string>
     <string name="speech_waiting">Waiting</string>
     <string name="speech_saved">Saved</string>
     <string name="delete_speech_all">Delete all</string>

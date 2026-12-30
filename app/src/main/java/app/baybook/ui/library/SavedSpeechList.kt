@@ -1,14 +1,11 @@
 package app.baybook.ui.library
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
@@ -21,6 +18,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.HourglassEmpty
+import androidx.compose.material.icons.rounded.KeyboardDoubleArrowDown
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Icon
@@ -38,6 +36,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -50,19 +51,17 @@ import app.baybook.domain.model.megabytes
 import app.baybook.ui.chapterTitle
 import app.baybook.ui.design.BackButton
 import app.baybook.ui.design.GlassAlert
+import app.baybook.ui.design.GlassIconButton
+import app.baybook.ui.design.Haptic
+import app.baybook.ui.design.KeyButton
 import app.baybook.ui.design.MOTION_MS
 import app.baybook.ui.design.PageInset
 import app.baybook.ui.design.ProgressRing
 import app.baybook.ui.design.RowDivider
-import app.baybook.ui.design.TextAction
 import app.baybook.ui.design.Tick
-import app.baybook.ui.design.WordInset
-import app.baybook.ui.design.crossFade
-import app.baybook.ui.design.drawerEnter
-import app.baybook.ui.design.drawerExit
 import app.baybook.ui.design.outset
 import app.baybook.ui.design.pressable
-import app.baybook.ui.design.scrolledTo
+import app.baybook.ui.design.rememberHaptics
 import app.baybook.ui.error.describe
 import app.baybook.ui.reader.ChapterSearch
 import app.baybook.ui.reader.chapterRow
@@ -86,10 +85,10 @@ data class SpeechRow(
 private const val SOME = 10
 
 /**
- * A book's chapters to be spoken ahead of time and kept. A row says how its chapter stands;
- * a tap on any of them unfolds the same three things under it ([chapterActions]), one chapter
- * at a time, so nothing starts and nothing goes by a tap alone. What is below the list is for
- * the whole of it, and stays where it is, dimmed, with nothing to do.
+ * A book's chapters to be spoken ahead of time and kept. A tap on a row only picks it out; what
+ * can be done with it is always in the same place, under the list ([Offer]), so nothing starts
+ * and nothing goes by touching the list. What is for the whole queue is in the corner. All of it
+ * stays where it is, dimmed, with nothing to do.
  */
 @Composable
 fun SavedSpeechList(
@@ -106,16 +105,20 @@ fun SavedSpeechList(
     onResume: () -> Unit,
     modifier: Modifier = Modifier,
     initialQuery: String = "",
-    initiallyOpen: String? = null,
+    initiallyPicked: String? = null,
 ) {
     val context = LocalContext.current
+    val haptic = rememberHaptics()
     var query by rememberSaveable { mutableStateOf(initialQuery) }
-    var opened by rememberSaveable { mutableStateOf(initiallyOpen) }
+    // Until something is tapped, the chapter being read.
+    var picked by rememberSaveable { mutableStateOf(initiallyPicked) }
     var deletingAll by remember { mutableStateOf(false) }
     val saving = speech.saving(bookId)
     val bytes = speech.bytes[bookId] ?: 0
     val asked = saving?.chapters.orEmpty().mapTo(mutableSetOf()) { it.id }
     val shown = remember(chapters, query) { chapters.finding(query) { context.chapterTitle(it.title, it.index) } }
+    // Only one that a search has left in sight: a key is not to act on what cannot be seen.
+    val row = shown.firstOrNull { it.id == (picked ?: currentId) && it.saved != null }
     val here = opensAt(chapters.indexOfFirst { it.id == currentId })
     val listState = rememberLazyListState(if (query.isBlank()) here else 0)
     LaunchedEffect(chapters.isNotEmpty(), query) { listState.scrollToItem(if (query.isBlank()) here else 0) }
@@ -149,59 +152,49 @@ fun SavedSpeechList(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+            Crossfade(saving?.paused == true, animationSpec = tween(MOTION_MS), label = "pause") { paused ->
+                GlassIconButton(
+                    if (paused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
+                    stringResource(if (paused) R.string.resume else R.string.pause),
+                    onClick = {
+                        haptic(if (paused) Haptic.ToggleOn else Haptic.ToggleOff)
+                        if (paused) onResume() else onPause()
+                    },
+                    enabled = saving != null,
+                )
+            }
+            // The bin, as it is seen, ends where the rows end.
+            Box(Modifier.outset(end = 15.dp)) {
+                GlassIconButton(
+                    Icons.Rounded.DeleteOutline,
+                    stringResource(R.string.delete_speech_all),
+                    onClick = { deletingAll = true },
+                    tint = Palette.Destructive,
+                    enabled = bytes > 0 || saving != null,
+                )
+            }
         }
         ChapterSearch(query, { query = it }, foundNone = shown.isEmpty())
         LazyColumn(state = listState, modifier = Modifier.weight(1f).fillMaxWidth()) {
-            itemsIndexed(shown, key = { _, row -> row.id }) { index, row ->
+            itemsIndexed(shown, key = { _, it -> it.id }) { index, it ->
                 val sign = when {
-                    row.saved == null -> Sign.None
-                    row.saved >= 1f -> Sign.Saved
-                    row.id == speech.current?.id -> Sign.Doing
-                    row.id in asked -> Sign.Waiting
+                    it.saved == null -> Sign.None
+                    it.saved >= 1f -> Sign.Saved
+                    it.id == speech.current?.id -> Sign.Doing
+                    it.id in asked -> Sign.Waiting
                     else -> Sign.Missing
                 }
-                Column {
-                    SpeechRowItem(row, sign, going = saving?.paused == false, current = row.id == currentId) {
-                        opened = if (opened == row.id) null else row.id
-                    }
-                    AnimatedVisibility(row.id == opened, enter = drawerEnter(Alignment.Top), exit = drawerExit(Alignment.Top)) {
-                        Actions(chapterActions(chapters, row, saving, onSave, onRemove)) { opened = null }
-                    }
+                SpeechRowItem(it, sign, going = saving?.paused == false, current = it.id == currentId, picked = it.id == row?.id) {
+                    if (it.id != row?.id) haptic(Haptic.Tick)
+                    picked = it.id
                 }
                 // None along the capsule, as in the reader's list.
-                val beside = row.id == currentId || shown.getOrNull(index + 1)?.id == currentId
+                val beside = row != null && (it.id == row.id || shown.getOrNull(index + 1)?.id == row.id)
                 if (index < shown.lastIndex && !beside) RowDivider()
             }
         }
         RowDivider()
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = PageInset).padding(top = 10.dp, bottom = 8.dp).heightIn(min = 48.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            TextAction(
-                stringResource(R.string.delete_speech_all),
-                onClick = { deletingAll = true },
-                enabled = bytes > 0 || saving != null,
-                color = Palette.Destructive,
-                leading = true,
-                icon = Icons.Rounded.DeleteOutline,
-            )
-            Spacer(Modifier.weight(1f))
-            AnimatedContent(
-                targetState = saving?.paused == true,
-                transitionSpec = { crossFade() },
-                contentAlignment = Alignment.CenterEnd,
-                label = "pause",
-            ) { paused ->
-                TextAction(
-                    stringResource(if (paused) R.string.resume else R.string.pause),
-                    onClick = if (paused) onResume else onPause,
-                    enabled = saving != null,
-                    color = Palette.Label,
-                    icon = if (paused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
-                )
-            }
-        }
+        Keys(row?.let { offer(chapters, it, saving) }, onSave, onRemove)
     }
 
     if (deletingAll) GlassAlert(
@@ -212,31 +205,8 @@ fun SavedSpeechList(
     )
 }
 
-/** One thing that can be done with a chapter. Not possible now, it is dimmed in its place. */
-class ChapterAction(val label: String, val enabled: Boolean, val destroys: Boolean = false, val onClick: () -> Unit)
-
-/** Set in from the chapter they belong to, and nothing drawn between them, or they would be three more chapters. */
-@Composable
-private fun Actions(actions: List<ChapterAction>, onDone: () -> Unit) {
-    Column(Modifier.scrolledTo().padding(bottom = 8.dp)) {
-        actions.forEach { action ->
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .pressable(enabled = action.enabled) { onDone(); action.onClick() }
-                    .padding(start = WordInset, end = PageInset),
-                contentAlignment = Alignment.CenterStart,
-            ) {
-                Text(
-                    action.label,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = if (!action.enabled) Palette.TertiaryLabel else if (action.destroys) Palette.Destructive else Palette.Label,
-                )
-            }
-        }
-    }
-}
+/** What can be done with a chapter: what saving it, or it and those after it, would add, and whether there is any of it to delete. */
+data class Offer(val id: String, val one: List<String>, val some: List<String>, val span: Int, val removable: Boolean)
 
 /**
  * This one, this one and those after it, or none of it, which also calls off one that is
@@ -244,47 +214,67 @@ private fun Actions(actions: List<ChapterAction>, onDone: () -> Unit) {
  * again: from the ninth on, it is the eighteenth that is last.
  * With everything paused, asking for any chapter sets the rest going too.
  */
-@Composable
-fun chapterActions(
-    chapters: List<SpeechRow>,
-    row: SpeechRow,
-    saving: Saving?,
-    onSave: (List<String>) -> Unit,
-    onRemove: (Set<String>) -> Unit,
-): List<ChapterAction> {
-    val asked = saving?.chapters.orEmpty().map { it.id }
-    fun canSave(it: SpeechRow) = it.saved != null && it.saved < 1f && (saving?.paused != false || it.id !in asked)
+fun offer(chapters: List<SpeechRow>, row: SpeechRow, saving: Saving?): Offer {
+    val asked = saving?.chapters.orEmpty().mapTo(mutableSetOf()) { it.id }
+    fun List<SpeechRow>.toSave() =
+        filter { it.saved != null && it.saved < 1f && (saving?.paused != false || it.id !in asked) }.map { it.id }
     val some = chapters.dropWhile { it.id != row.id }.filter { it.saved != null }.take(SOME)
-    return listOf(
-        ChapterAction(stringResource(R.string.save_chapter), canSave(row)) { onSave(listOf(row.id)) },
-        ChapterAction(pluralStringResource(R.plurals.save_chapters_from, some.size, some.size), some.any(::canSave)) {
-            onSave(some.filter(::canSave).map { it.id })
-        },
-        ChapterAction(
+    return Offer(row.id, listOf(row).toSave(), some.toSave(), some.size, removable = row.started || row.id in asked)
+}
+
+/** The three keys under the list, for the chapter picked out in it; none picked, all are dimmed. */
+@Composable
+private fun Keys(offer: Offer?, onSave: (List<String>) -> Unit, onRemove: (Set<String>) -> Unit) {
+    val haptic = rememberHaptics()
+    val span = offer?.span ?: SOME
+    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(top = 10.dp, bottom = 4.dp)) {
+        KeyButton(
+            Icons.Rounded.ArrowDownward,
+            stringResource(R.string.save_chapter_key),
+            stringResource(R.string.save_chapter),
+            onClick = { haptic(Haptic.Confirm); offer?.let { onSave(it.one) } },
+            Modifier.weight(1f),
+            enabled = !offer?.one.isNullOrEmpty(),
+        )
+        KeyButton(
+            Icons.Rounded.KeyboardDoubleArrowDown,
+            stringResource(R.string.save_chapters_key, span),
+            pluralStringResource(R.plurals.save_chapters_from, span, span),
+            onClick = { haptic(Haptic.Confirm); offer?.let { onSave(it.some) } },
+            Modifier.weight(1f),
+            enabled = !offer?.some.isNullOrEmpty(),
+        )
+        KeyButton(
+            Icons.Rounded.DeleteOutline,
+            stringResource(R.string.delete_chapter_speech_key),
             stringResource(R.string.delete_chapter_speech),
-            enabled = row.started || row.id in asked, destroys = true,
-        ) { onRemove(setOf(row.id)) },
-    )
+            onClick = { haptic(Haptic.Confirm); offer?.let { onRemove(setOf(it.id)) } },
+            Modifier.weight(1f),
+            enabled = offer?.removable == true,
+            destroys = true,
+        )
+    }
 }
 
 /** How a chapter stands, at the end of its row, drawn as the downloads in the settings are. */
 private enum class Sign { None, Missing, Waiting, Doing, Saved }
 
 @Composable
-private fun SpeechRowItem(row: SpeechRow, sign: Sign, going: Boolean, current: Boolean, onClick: () -> Unit) {
+private fun SpeechRowItem(row: SpeechRow, sign: Sign, going: Boolean, current: Boolean, picked: Boolean, onClick: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
             .heightIn(min = 56.dp)
-            .then(if (sign == Sign.None) Modifier else Modifier.pressable(onClick = onClick))
-            .chapterRow(current),
+            .then(if (sign == Sign.None) Modifier else Modifier.pressable(role = Role.RadioButton, onClick = onClick))
+            .semantics { selected = picked }
+            .chapterRow(current, picked),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text(
             chapterTitle(row.title, row.index),
             style = MaterialTheme.typography.bodyLarge.copy(fontWeight = if (current) FontWeight.SemiBold else FontWeight.Normal),
-            color = if (sign == Sign.None) Palette.TertiaryLabel else if (current) Palette.Chosen else Palette.Label,
+            color = if (sign == Sign.None) Palette.TertiaryLabel else if (current) Palette.Accent else Palette.Label,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),

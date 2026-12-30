@@ -25,14 +25,20 @@ import androidx.compose.ui.platform.LocalView
 @SuppressLint("InlinedApi") // Each newer constant is only used where the check above it allows.
 enum class Haptic(private val current: Int, private val before34: Int) {
     /**
-     * Another choice or another place, picked by hand: a paragraph on the wheel or bar or
-     * tapped to be read, a voice, a segment, a font size, a letter of the shelf.
+     * Another choice or another place, picked by hand: a paragraph tapped to be read, a voice,
+     * a segment, a chapter to be saved.
      */
     Tick(HapticFeedbackConstants.SEGMENT_TICK, HapticFeedbackConstants.CLOCK_TICK),
 
-    /** Something switched on and off by hand: playing, a voice's sample, the translation. */
+    /** The same, passed one after another in one drag, where a full tick each would be a rattle. */
+    Pass(HapticFeedbackConstants.SEGMENT_FREQUENT_TICK, HapticFeedbackConstants.CLOCK_TICK),
+
+    /** Something switched on and off by hand: playing, a voice's sample, what a key of the player opens, saving. */
     ToggleOn(HapticFeedbackConstants.TOGGLE_ON, HapticFeedbackConstants.CONTEXT_CLICK),
     ToggleOff(HapticFeedbackConstants.TOGGLE_OFF, HapticFeedbackConstants.CONTEXT_CLICK),
+
+    /** Taken down, for what shows its result only later or elsewhere: a chapter to be saved, or deleted. */
+    Confirm(HapticFeedbackConstants.CONFIRM, HapticFeedbackConstants.CONFIRM),
 
     /** What was asked cannot be done: a step past the end, a notice that something failed. */
     Reject(HapticFeedbackConstants.REJECT, HapticFeedbackConstants.REJECT),

@@ -5,7 +5,6 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -27,7 +26,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -58,7 +56,6 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.pluralStringResource
@@ -82,6 +79,7 @@ import app.baybook.ui.design.FeedbackOverlay
 import app.baybook.ui.design.GlassScaffold
 import app.baybook.ui.design.GlassTopBar
 import app.baybook.ui.design.Haptic
+import app.baybook.ui.design.KeyButton
 import app.baybook.ui.design.MOTION_MS
 import app.baybook.ui.design.PANEL_MOTION_MS
 import app.baybook.ui.design.PageInset
@@ -342,7 +340,7 @@ private fun PlayerBar(
     val view = LocalView.current
     // A detent for each paragraph a finger passes, whichever of the two handles it is on.
     LaunchedEffect(state.chunk) {
-        if (state.reader.scrubbing) view.perform(Haptic.Tick)
+        if (state.reader.scrubbing) view.perform(Haptic.Pass)
     }
     Box(
         Modifier
@@ -402,14 +400,17 @@ private fun PlayerBar(
                         onClick = onPlayPause,
                     )
                     Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                        PlayerButton(
+                        KeyButton(
                             // The word, or what is left of a sleep timer: set and out of sight, it
                             // had to be looked up to be trusted. Not the speed: "1×" here made the
                             // button look like a speed control, one of several things inside.
                             icon = Icons.Rounded.Tune,
                             caption = sleepLeft ?: stringResource(R.string.settings),
                             description = listOfNotNull(stringResource(R.string.reading_settings_description), sleepLeft).joinToString(" · "),
-                            onClick = { onToggle(Drawer.Settings) },
+                            onClick = {
+                                view.perform(if (settingsOpen) Haptic.ToggleOff else Haptic.ToggleOn)
+                                onToggle(Drawer.Settings)
+                            },
                             on = settingsOpen,
                         )
                     }
@@ -435,45 +436,12 @@ private fun ModelLink(text: String, action: String?, onClick: () -> Unit, modifi
     }
 }
 
-/**
- * A button beside play: a glyph and the word for it, since a bare glyph has to be learnt.
- * Both are in the accent while what it opens is open.
- */
-@Composable
-private fun PlayerButton(
-    icon: ImageVector,
-    caption: String,
-    description: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    label: String = description,
-    on: Boolean = false,
-) {
-    val tint by animateColorAsState(if (on) Palette.Accent else Palette.Label, tween(MOTION_MS), label = "tint")
-    val captionTint by animateColorAsState(if (on) Palette.Accent else Palette.SecondaryLabel, tween(MOTION_MS), label = "captionTint")
-    Column(
-        modifier
-            .widthIn(min = 72.dp)
-            .pressable(label = label, onClick = onClick)
-            .semantics { contentDescription = description }
-            .padding(horizontal = 8.dp, vertical = 4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Box(Modifier.height(26.dp), contentAlignment = Alignment.Center) {
-            Icon(icon, null, tint = tint, modifier = Modifier.size(22.dp))
-        }
-        Crossfade(caption, animationSpec = tween(MOTION_MS), label = "caption") {
-            Text(it, style = MaterialTheme.typography.labelSmall, color = captionTint, maxLines = 1)
-        }
-    }
-}
-
 /** The translation shown or put away. */
 @Composable
 private fun TranslateToggle(on: Boolean, onClick: () -> Unit) {
     val haptic = rememberHaptics()
     val status = stringResource(if (on) R.string.translation_shown else R.string.translation_hidden)
-    PlayerButton(
+    KeyButton(
         icon = Icons.Rounded.Translate,
         caption = stringResource(R.string.translation),
         description = stringResource(R.string.translation),

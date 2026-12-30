@@ -1,5 +1,7 @@
 package app.baybook.ui.reader
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,7 +35,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -48,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import app.baybook.R
 import app.baybook.domain.book.finding
 import app.baybook.ui.chapterTitle
+import app.baybook.ui.design.MOTION_MS
 import app.baybook.ui.design.PageInset
 import app.baybook.ui.design.PanelInset
 import app.baybook.ui.design.RowDivider
@@ -200,14 +202,15 @@ private fun ChapterRowItem(
 
 /**
  * The chapter being read is in the accent on a capsule of it, as whatever is chosen is: in a list of
- * fifty, bold alone does not carry.
+ * fifty, bold alone does not carry. Where another can be picked out, the capsule is on that one.
  */
 @Composable
-fun Modifier.chapterRow(current: Boolean): Modifier {
+fun Modifier.chapterRow(current: Boolean, picked: Boolean = current): Modifier {
     val listening = stringResource(R.string.now_listening)
+    val fill by animateColorAsState(if (picked) Palette.ChosenFill else Palette.ChosenFill.copy(alpha = 0f), tween(MOTION_MS), label = "row")
     return semantics { if (current) stateDescription = listening }
         .padding(horizontal = ChosenInset)
-        .background(if (current) Palette.ChosenFill else Color.Transparent, RoundedCornerShape(20.dp))
+        .background(fill, RoundedCornerShape(20.dp))
         .padding(horizontal = PageInset - ChosenInset, vertical = 8.dp)
 }
 

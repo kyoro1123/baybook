@@ -1,8 +1,10 @@
 package app.baybook.ui.design
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -381,20 +383,62 @@ fun GlassIconButton(
     size: Dp = 44.dp,
     tint: Color = Palette.Label,
     iconSize: Dp = 24.dp,
+    enabled: Boolean = true,
 ) {
     Box(
         modifier = modifier
             .size(size)
-            .pressable(label = contentDescription, onClick = onClick)
+            .pressable(enabled = enabled, label = contentDescription, onClick = onClick)
             .semantics { this.contentDescription = contentDescription },
         contentAlignment = Alignment.Center,
     ) {
         Icon(
             icon,
             contentDescription = null,
-            tint = tint,
+            tint = if (enabled) tint else Palette.TertiaryLabel,
             modifier = Modifier.size(iconSize),
         )
+    }
+}
+
+/**
+ * One of a few keys side by side at the foot of a panel: a glyph and the word for it, since a
+ * bare glyph has to be learnt. Both are in the accent while what it opens is open.
+ */
+@Composable
+fun KeyButton(
+    icon: ImageVector,
+    caption: String,
+    description: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    label: String = description,
+    on: Boolean = false,
+    enabled: Boolean = true,
+    destroys: Boolean = false,
+) {
+    @Composable fun ink(plain: Color) = when {
+        !enabled -> Palette.TertiaryLabel
+        destroys -> Palette.Destructive
+        on -> Palette.Accent
+        else -> plain
+    }
+    val tint by animateColorAsState(ink(Palette.Label), tween(MOTION_MS), label = "tint")
+    val captionTint by animateColorAsState(ink(Palette.SecondaryLabel), tween(MOTION_MS), label = "captionTint")
+    Column(
+        modifier
+            .widthIn(min = 72.dp)
+            .pressable(enabled = enabled, label = label, onClick = onClick)
+            .semantics { contentDescription = description }
+            .padding(horizontal = 8.dp, vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(Modifier.height(26.dp), contentAlignment = Alignment.Center) {
+            Icon(icon, null, tint = tint, modifier = Modifier.size(22.dp))
+        }
+        Crossfade(caption, animationSpec = tween(MOTION_MS), label = "caption") {
+            Text(it, style = MaterialTheme.typography.labelSmall, color = captionTint, maxLines = 1)
+        }
     }
 }
 
@@ -430,26 +474,18 @@ fun TextAction(
     text: String,
     onClick: () -> Unit,
     enabled: Boolean = true,
-    color: Color = Palette.Accent,
-    /** At the start of its row, where the word begins on the line everything else begins on. */
-    leading: Boolean = false,
-    /** Before the word, where its colour alone does not tell it from other actions. */
-    icon: ImageVector? = null,
 ) {
-    val ink = if (enabled) color else Palette.TertiaryLabel
-    Row(
+    Box(
         Modifier
             .heightIn(min = 48.dp)
             .widthIn(min = 48.dp)
             .pressable(enabled = enabled, onClick = onClick),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp, if (leading) Alignment.Start else Alignment.End),
+        contentAlignment = Alignment.CenterEnd,
     ) {
-        if (icon != null) Icon(icon, null, tint = ink, modifier = Modifier.outset(start = 4.dp).size(22.dp))
         Text(
             text,
             style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
-            color = ink,
+            color = if (enabled) Palette.Accent else Palette.TertiaryLabel,
             maxLines = 1,
         )
     }
@@ -460,7 +496,7 @@ fun TextAction(
 /**
  * On or off, at the end of a row. Flat at rest; held, its knob lifts into the same drop of
  * glass as the other controls' marks and goes with the finger, and what it is over when let go
- * is what it becomes. A tap sends it across. Sizes after the switch in AndroidLiquidGlass.
+ * is what it becomes. A tap sends it across. Sizes and springs are iOS 27's, as measured by Glasmio.
  */
 @Composable
 fun Toggle(on: Boolean, onChange: (Boolean) -> Unit, label: String, enabled: Boolean = true) {
@@ -480,7 +516,7 @@ fun Toggle(on: Boolean, onChange: (Boolean) -> Unit, label: String, enabled: Boo
     val press = remember { MutableInteractionSource() }
     val pressed by press.collectIsPressedAsState()
     val target = if (wanted) 1f else 0f
-    val mark = rememberMark(target, { finger })
+    val mark = rememberMark(target, { finger }, home = KnobSpring)
     val travelling by remember(mark, target) { derivedStateOf { abs(mark.at - target) > 0.04f } }
     val lift = rememberLift(Drop.Knob, finger != null || pressed || travelling)
     val density = LocalDensity.current
@@ -512,7 +548,7 @@ fun Toggle(on: Boolean, onChange: (Boolean) -> Unit, label: String, enabled: Boo
             .semantics { contentDescription = label }
             .droplet(
                 Drop.Knob,
-                DpSize(60.dp, 36.dp),
+                DpSize(58.dp, 38.dp),
                 lift = { lift.value },
                 centre = { with(density) { Offset((KnobInset + KnobWidth / 2 + KnobTravel * mark.at).toPx(), 24.dp.toPx()) } },
                 speed = { with(density) { mark.speed * KnobTravel.toPx() } },
@@ -537,11 +573,14 @@ fun Toggle(on: Boolean, onChange: (Boolean) -> Unit, label: String, enabled: Boo
     }
 }
 
-private val ToggleWidth = 64.dp
+private val ToggleWidth = 63.dp
 private val ToggleHeight = 28.dp
-private val KnobWidth = 40.dp
+private val KnobWidth = 37.dp
 private val KnobInset = 2.dp
 private val KnobTravel = ToggleWidth - KnobWidth - KnobInset * 2
+
+/** Goes a hair past the end and back, as something with a weight does. */
+private val KnobSpring = spring<Float>(0.75f, 438.6f)
 
 /**
  * A segmented control: the options lie straight on the surface, the chosen one in the

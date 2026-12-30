@@ -80,7 +80,7 @@ fun LetterBar(onLetter: (Int) -> Unit) {
                                 touched = at
                                 last = at
                                 from = size.height * (at + 0.5f) / LETTERS.length
-                                haptic(Haptic.Tick)
+                                haptic(Haptic.Pass)
                                 go(at)
                             }
                             change = awaitPointerEvent().changes.firstOrNull { it.id == change.id } ?: break

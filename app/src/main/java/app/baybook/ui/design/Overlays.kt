@@ -1,6 +1,10 @@
 package app.baybook.ui.design
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -10,6 +14,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -19,8 +24,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -33,7 +36,9 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -43,11 +48,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
 import app.baybook.R
 import app.baybook.ui.theme.Palette
 import kotlinx.coroutines.delay
@@ -139,18 +149,6 @@ class SheetScope internal constructor(column: ColumnScope, private val hide: () 
     fun close() = hide()
 }
 
-/** Unfolded where it may not fit, it is brought into sight by whatever scrolls, just so far. */
-@Composable
-fun Modifier.scrolledTo(): Modifier {
-    val requester = remember { BringIntoViewRequester() }
-    LaunchedEffect(Unit) {
-        // Not before it is as tall as it will be.
-        delay(PANEL_MOTION_MS.toLong())
-        requester.bringIntoView()
-    }
-    return bringIntoViewRequester(requester)
-}
-
 // ── Alerts ────────────────────────────────────────────────────────────────────
 
 /**
@@ -164,8 +162,43 @@ fun GlassAlert(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    Dialog(onDismissRequest = onDismiss) { AlertPanel(title, message, onConfirm, onDismiss) }
+    // Gone from the caller's state only once it has faded: the window closes with it.
+    var leaving by remember { mutableStateOf(false) }
+    Dialog(onDismissRequest = { leaving = true }, DialogProperties(usePlatformDefaultWidth = false)) {
+        val window = (LocalView.current.parent as DialogWindowProvider).window
+        // The panel comes and goes by itself, the same on every phone. The dimming is the
+        // window's: Android fades it in, but would take it away in one frame.
+        SideEffect { window.setWindowAnimations(0) }
+        val shown = remember { Animatable(0f) }
+        LaunchedEffect(leaving) {
+            if (leaving) {
+                val dim = window.attributes.dimAmount
+                shown.animateTo(0f, tween(PANEL_EXIT_MS)) { window.setDimAmount(dim * value) }
+                onDismiss()
+            } else shown.animateTo(1f, tween(ALERT_MS, easing = LinearOutSlowInEasing))
+        }
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            // Beside the panel, not round it, or a touch on its words would count as one outside.
+            Box(Modifier.matchParentSize().pointerInput(Unit) { detectTapGestures { leaving = true } })
+            Box(
+                Modifier
+                    // Settles down onto the page from a little nearer; leaving, it only fades.
+                    .graphicsLayer {
+                        alpha = shown.value
+                        val size = if (leaving) 1f else 1.2f - 0.2f * shown.value
+                        scaleX = size
+                        scaleY = size
+                    }
+                    .padding(ShadeReach),
+            ) {
+                AlertPanel(title, message, { if (!leaving) onConfirm() }) { leaving = true }
+            }
+        }
+    }
 }
+
+/** As long as iOS takes over its own: long enough to be seen to arrive, where a decision is asked for. */
+private const val ALERT_MS = 400
 
 /**
  * What [GlassAlert] shows, apart from its window: what is about to be done in bold and the
@@ -184,7 +217,7 @@ fun AlertPanel(title: String, message: String?, onConfirm: () -> Unit, onDismiss
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             AlertButton(stringResource(R.string.cancel), Palette.Label, Palette.TertiaryFill, onDismiss)
-            AlertButton(stringResource(R.string.confirm), Color.White, Palette.DestructiveFill) { onDismiss(); onConfirm() }
+            AlertButton(stringResource(R.string.confirm), Color.White, Palette.DestructiveFill) { onConfirm(); onDismiss() }
         }
     }
 }
