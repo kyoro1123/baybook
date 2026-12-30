@@ -255,6 +255,12 @@ class ScreenshotTest {
         Reader(ReaderFixture.copy(needsVoice = true, voiceDownload = 42, reader = ReaderState(sentence = 0)))
     }
 
+    /** A phone the models cannot run on: a page to read, and no download it could not use. */
+    @Test
+    fun reader_cannot_speak() = shoot("reader_cannot_speak") {
+        Reader(ReaderFixture.copy(needsVoice = true, canSpeak = false, reader = ReaderState(sentence = 0)))
+    }
+
     @Test
     fun reader_sleep_timer() = shoot("reader_sleep_timer") { Reader(ReaderFixture, sleepLeft = "23 分") }
 

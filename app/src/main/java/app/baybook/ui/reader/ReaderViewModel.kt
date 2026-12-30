@@ -82,6 +82,8 @@ data class ReaderUiState(
     @param:StringRes val error: Int? = null,
     /** The voice's model is not on the phone yet: nothing can be heard until it is. */
     val needsVoice: Boolean = false,
+    /** False on a phone the models cannot run on: there is nothing to send its reader to download. */
+    val canSpeak: Boolean = true,
     /** Percent of the voice downloaded, while it is on its way. */
     val voiceDownload: Int? = null,
     /** Listening to silence: the chunk wanted is still being spoken into existence. */
@@ -121,7 +123,7 @@ class ReaderViewModel @Inject constructor(
 
     val bookId: String = checkNotNull(savedStateHandle["bookId"])
 
-    private val _uiState = MutableStateFlow(ReaderUiState())
+    private val _uiState = MutableStateFlow(ReaderUiState(canSpeak = DeviceProfile.supportsLocalModels))
     val uiState = _uiState.asStateFlow()
 
     private val _chapters = MutableStateFlow<List<ChapterRow>>(emptyList())
@@ -232,7 +234,9 @@ class ReaderViewModel @Inject constructor(
     fun onTouchDown() = send(ReaderEvent.TouchDown)
     fun onTouchUp() = send(ReaderEvent.TouchUp)
     fun onPlayPause() {
-        if (_uiState.value.needsVoice) _uiState.update { it.copy(error = R.string.error_model_missing) }
+        if (_uiState.value.needsVoice) _uiState.update {
+            it.copy(error = if (it.canSpeak) R.string.error_model_missing else R.string.error_engine_unsupported)
+        }
         else send(ReaderEvent.PlayPause)
     }
 

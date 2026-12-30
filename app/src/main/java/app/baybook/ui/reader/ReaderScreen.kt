@@ -388,7 +388,7 @@ private fun PlayerBar(
                     onEnd = onScrubEnd,
                 )
                 AnimatedVisibility(
-                    visible = state.needsVoice,
+                    visible = state.needsVoice && state.canSpeak,
                     enter = fadeIn(tween(PANEL_MOTION_MS)) + expandVertically(tween(PANEL_MOTION_MS)),
                     exit = fadeOut(tween(PANEL_MOTION_MS)) + shrinkVertically(tween(PANEL_MOTION_MS)),
                     modifier = Modifier.align(Alignment.CenterHorizontally),

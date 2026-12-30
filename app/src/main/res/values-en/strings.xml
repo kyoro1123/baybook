@@ -51,7 +51,7 @@
 
     <!-- Book -->
     <string name="delete_book_title">Delete book</string>
-    <string name="delete_book_message">“%s” and its reading progress will be deleted.</string>
+    <string name="delete_book_message">“%s”, its reading progress and its saved speech will be deleted.</string>
     <plurals name="chapter_count">
         <item quantity="one">%d chapter</item>
         <item quantity="other">%d chapters</item>
@@ -106,7 +106,7 @@
     <string name="voice_model_downloading">Downloading voice model · %1$d%%</string>
     <string name="translation_model_missing">Translation model not downloaded</string>
     <string name="go_download">Download</string>
-    <string name="reading_settings_description">Reading settings: text size, speed, voice, timer</string>
+    <string name="reading_settings_description">Reading settings: text size, speed, timer, speech</string>
     <string name="translation">Translation</string>
     <string name="show_translation">Show translation</string>
     <string name="hide_translation">Hide translation</string>
