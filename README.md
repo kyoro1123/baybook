@@ -6,7 +6,7 @@
 
 **An e-book reader that also reads to you, entirely on your phone.**
 
-<a href="https://github.com/kyoro1123/baybook/releases/latest"><img src="https://img.shields.io/badge/Download_for_Android-A86420?style=for-the-badge" alt="Download for Android" /></a>
+<a href="https://github.com/kyoro1123/baybook/releases/latest"><img src="https://img.shields.io/badge/Download_for_Android-A86420?style=for-the-badge" alt="Download for Android" width="286" /></a>
 
 Free and open source · Android 12 or newer · [简体中文](README.zh-CN.md)
 
@@ -14,16 +14,16 @@ Free and open source · Android 12 or newer · [简体中文](README.zh-CN.md)
 
 <img src="docs/images/hero_en.png" alt="Library, listening and translation in Baybook" />
 
-</div>
-
+<br />
 <br />
 
-Open a book, press play, and Baybook reads it aloud. Your phone makes the voice as you listen, so there is no converting the book first and no connection needed. When you'd rather read for yourself, press pause. It's a quiet e-book again, open at the paragraph you had just heard.
+Open a book, press play, and Baybook reads it aloud. Your phone makes the voice as you listen, so there is no converting the book first and no connection needed. Press pause and it's a quiet e-book again, open at the paragraph you just heard.
 
 <br />
 
 <a href="https://www.youtube.com/watch?v=e9fzf8B63b8"><img src="docs/images/film_en.jpg" alt="Watch the Baybook film on YouTube" /></a>
 
+<br />
 <br />
 
 <img src="docs/images/listen_en.png" alt="The page follows the voice: the paragraph being read is lit" />
@@ -32,37 +32,45 @@ Tap any paragraph to hear it from there. The voice keeps going with the screen o
 
 <br />
 
-<img src="docs/images/translate_en.png" alt="Stuck on a paragraph? The translation opens from the player" />
+<img src="docs/images/saved_en.png" alt="Save a few chapters before you go: some are saved, one is being made" />
 
-It works both ways, English to Chinese and Chinese to English. Tap again to put it away, and if you were listening, the voice picks up where you were.
+Saved chapters stay until you delete them.<br />An hour of speech takes about 29 MB.
 
 <br />
 
-<img src="docs/images/voices_en.png" alt="A narrator for every book: text size, speed, voices and the sleep timer" />
+<img src="docs/images/translate_en.png" alt="Stuck on a paragraph? The translation opens from the player" />
 
-Each book remembers its narrator. The pacing is a person's, with about a second between paragraphs and half a second between sentences. Set the sleep timer and it finishes the paragraph before it stops.
+The voice waits while you read the translation.<br />Put it away, and the paragraph is read again from the start.
+
+<br />
+
+<img src="docs/images/voices_en.png" alt="A narrator for every book: four English voices, each with a preview" />
+
+Listen at 0.75× to 2× without the pitch changing.<br />Set the sleep timer, and it finishes the paragraph before it stops.
 
 <br />
 
 <img src="docs/images/cards_en.png" alt="Every cover is a foil card: tilting under a finger, rainbow foil catching the light" />
 
-Leave a cover alone and it's just the cover. Give the book a star and its foil gets bolder. There are seven colours, and what they mean is up to you.
+Leave a cover alone and it's just the cover.<br />What the seven colours mean is up to you.
 
 <br />
+
+</div>
 
 ## Made for long reads
 
 Snow white on slate blue at night, brown ink on parchment by day, switching along with your phone. English books are set in Literata, a typeface designed for reading on screens, and paragraphs follow the book's own.
 
-Tables of contents, footnotes, copyright pages and the ads stamped into web novels are cleared out when you import a book, so what you see and hear is the story. Baybook opens EPUB, MOBI, AZW3 and TXT.
+Tables of contents, footnotes, copyright pages and the ads stamped into web novels are cleared out when you import a book, so what you see and hear is the text itself. Baybook opens EPUB, MOBI, AZW3 and TXT.
 
 A big library stays easy to get around. Sort it by title and run a finger down the A–Z at the edge; Chinese titles are filed there too, by their pinyin.
 
 ## Privacy
 
-The voice and the translation run on your phone, and your books and progress stay there; the only copy is Android's own backup, if you have it switched on. No account, no analytics, no ads.
+No account, no analytics, no ads. Your books and progress stay on your phone; the only copy is Android's own backup, if you have it switched on.
 
-Baybook goes online for two things: downloading its models the first time, and checking GitHub for a new version when you open it, at most once a day.
+Baybook goes online for two things: downloading its models and new versions, and checking GitHub for an update when you open it, at most once a day.
 
 ## Getting started
 
@@ -70,15 +78,21 @@ Baybook goes online for two things: downloading its models the first time, and c
 2. In the app, tap **Download the voice model** and pick whichever source is fastest. It's a little over 1 GB, so Wi-Fi is a good idea. You can read while it downloads.
 3. Tap **＋** to add your books, as many at once as you like, then open one and press play.
 
-The voice and the translator need a flagship phone from the last few years (Snapdragon 8 Gen 1 or Dimensity 9000 and up). The two models take about 2.5 GB, and the audio you've listened to is kept in up to 500 MB more. On a phone that can't run them, Baybook is still a perfectly good reader. With a Snapdragon 8 Gen 2 or newer, it can hand much of the work to the NPU, which is quicker and easier on the battery.
+To update, install the new version over the old one without uninstalling first, and your books and progress stay. When a major version comes out, the library tells you.
 
-When a major version comes out, the library tells you. Install it over the old one without uninstalling first, and your books and progress stay.
+## What you need
 
-## Where it's going
+The voice and the translator need a flagship phone from the last few years: Snapdragon 8 Gen 1, Dimensity 9000, or newer. On a phone that can't run them, Baybook is still a perfectly good reader.
+
+With a Snapdragon 8 Gen 2 or newer, Baybook can also use the NPU, which is quicker and easier on the battery. In our test on a Snapdragon 8 Elite Gen 5, half an hour of listening at 1.25× took about half the power with it on.
+
+The two models take about 2.5 GB. Audio you've listened to is kept in up to 500 MB more, and chapters you save yourself come on top of that.
+
+## Feature complete
 
 Baybook does what it set out to do, and no new features are planned. From here on it gets bug fixes, and new voice and translation models as their makers release them.
 
-Found a bug? [Open an issue](https://github.com/kyoro1123/baybook/issues), or send a fix. Want something it doesn't do? Take the code and make it yours; the notes for developers below show where to start.
+Found a bug? [Open an issue](https://github.com/kyoro1123/baybook/issues), or send a fix. Want something it doesn't do? Take the code and make it yours; the notes below show where to start.
 
 <br />
 
@@ -133,5 +147,3 @@ Baybook is built on the work of others:
 Models and fonts belong to their respective authors.
 
 Baybook is free software under the [GPL-3.0](LICENSE). Use it, change it and share it; if you pass on a version of your own, its source has to be open under the same licence.
-
-If you make a version of your own, change whatever you like. One small wish, not a condition: leave a little border collie somewhere in the icon.
