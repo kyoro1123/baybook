@@ -223,12 +223,11 @@ fun SettingsContent(
             // Always the version running, whatever the downloads above have to offer.
             item {
                 Section(header = stringResource(R.string.about)) {
-                    ListRow(title = stringResource(R.string.version), value = version)
-                    RowDivider()
                     ListRow(
-                        title = "GitHub",
-                        subtitle = UpdateStore.HOME,
-                        trailing = { TextAction(stringResource(R.string.open), { browser.openUri("https://${UpdateStore.HOME}") }) },
+                        title = stringResource(R.string.version),
+                        subtitle = linked(UpdateStore.HOME, UpdateStore.HOME),
+                        value = version,
+                        onClick = { browser.openUri("https://${UpdateStore.HOME}") },
                     )
                 }
             }
@@ -295,14 +294,19 @@ private fun AppRow(update: AppUpdate?, onDownload: () -> Unit, onOpenFolder: () 
 @Composable
 private fun folderLink(release: String): AnnotatedString {
     val folder = stringResource(R.string.update_folder)
-    val text = stringResource(R.string.update_ready, release, folder)
+    return linked(stringResource(R.string.update_ready, release, folder), folder)
+}
+
+/** [text] with [link] in it drawn as one; the row it stands in is what is tapped. */
+@Composable
+private fun linked(text: String, link: String): AnnotatedString {
     // The last one: the sentence may say "downloaded" before it names the folder.
-    val at = text.lastIndexOf(folder)
+    val at = text.lastIndexOf(link)
     return AnnotatedString(
         text,
         listOf(
             AnnotatedString.Range(
-                SpanStyle(color = Palette.Accent, textDecoration = TextDecoration.Underline), at, at + folder.length,
+                SpanStyle(color = Palette.Accent, textDecoration = TextDecoration.Underline), at, at + link.length,
             )
         ),
     )
