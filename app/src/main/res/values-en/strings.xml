@@ -182,6 +182,8 @@
     <string name="news_title">What’s new</string>
     <string name="news_free">Free and open source</string>
     <string name="news_free_points">Get it from GitHub\n%1$s</string>
+    <string name="news_saved">Saved speech</string>
+    <string name="news_saved_points">Save chapters ahead to use less power\nOpen it from ⋯ on a book</string>
     <string name="news_books">New book parsing engine</string>
     <string name="news_books_points">Your saved place may have moved a little</string>
     <string name="news_npu">NPU acceleration</string>

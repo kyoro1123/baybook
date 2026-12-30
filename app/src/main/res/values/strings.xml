@@ -186,6 +186,8 @@
     <string name="news_title">更新内容</string>
     <string name="news_free">免费开源软件</string>
     <string name="news_free_points">请从 GitHub 下载\n%1$s</string>
+    <string name="news_saved">新增缓存朗读</string>
+    <string name="news_saved_points">提前把章节存成声音，听的时候更省电\n在书的「⋯」里打开</string>
     <string name="news_books">书本解析引擎更新</string>
     <string name="news_books_points">保存的阅读进度可能会有偏移</string>
     <string name="news_npu">新增 NPU 加速</string>
