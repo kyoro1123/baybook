@@ -18,6 +18,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -30,6 +31,7 @@ import app.baybook.data.device.NpuState
 import app.baybook.data.model.DownloadState
 import app.baybook.data.model.ModelPack
 import app.baybook.data.update.AppUpdate
+import app.baybook.data.update.UpdateStore
 import app.baybook.domain.model.Language
 import app.baybook.domain.model.megabytes
 import app.baybook.ui.design.ProgressRing
@@ -117,6 +119,7 @@ fun SettingsContent(
     onUpdate: () -> Unit = {},
     onOpenFolder: () -> Unit = {},
 ) {
+    val browser = LocalUriHandler.current
     var confirmClear by remember { mutableStateOf(false) }
 
     if (confirmClear) {
@@ -221,6 +224,12 @@ fun SettingsContent(
             item {
                 Section(header = stringResource(R.string.about)) {
                     ListRow(title = stringResource(R.string.version), value = version)
+                    RowDivider()
+                    ListRow(
+                        title = "GitHub",
+                        subtitle = UpdateStore.HOME,
+                        trailing = { TextAction(stringResource(R.string.open), { browser.openUri("https://${UpdateStore.HOME}") }) },
+                    )
                 }
             }
         }

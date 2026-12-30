@@ -184,6 +184,8 @@
 
     <!-- The app itself -->
     <string name="news_title">更新内容</string>
+    <string name="news_free">免费开源软件</string>
+    <string name="news_free_points">请从 GitHub 下载\n%1$s</string>
     <string name="news_books">书本解析引擎更新</string>
     <string name="news_books_points">保存的阅读进度可能会有偏移</string>
     <string name="news_npu">新增 NPU 加速</string>
@@ -194,6 +196,7 @@
     <string name="update_dismiss">忽略这个版本</string>
     <string name="update_installed">已安装</string>
     <string name="about">关于</string>
+    <string name="open">打开</string>
     <string name="version">版本</string>
     <string name="update_missing">新版本 %1$s · 需要能访问 GitHub</string>
     <string name="update_ready">%1$s 已下载，去「%2$s」文件夹覆盖安装</string>

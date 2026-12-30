@@ -180,6 +180,8 @@
 
     <!-- The app itself -->
     <string name="news_title">What’s new</string>
+    <string name="news_free">Free and open source</string>
+    <string name="news_free_points">Get it from GitHub\n%1$s</string>
     <string name="news_books">New book parsing engine</string>
     <string name="news_books_points">Your saved place may have moved a little</string>
     <string name="news_npu">NPU acceleration</string>
@@ -190,6 +192,7 @@
     <string name="update_dismiss">Ignore this version</string>
     <string name="update_installed">Installed</string>
     <string name="about">About</string>
+    <string name="open">Open</string>
     <string name="version">Version</string>
     <string name="update_missing">Version %1$s · Needs access to GitHub</string>
     <string name="update_ready">%1$s is here. Install it from your %2$s folder, over this version.</string>

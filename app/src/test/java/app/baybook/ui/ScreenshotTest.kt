@@ -484,10 +484,11 @@ class ScreenshotTest {
     fun settings_update_failed() = shoot("settings_update_failed") { Settings(Language.ZH, DownloadState.Failed) }
 
     @Test
+    @Config(qualifiers = "+h1100dp") // The whole page, down to the last row.
     fun settings() = shoot("settings") { Settings(Language.ZH) }
 
     @Test
-    @Config(qualifiers = "+en")
+    @Config(qualifiers = "+en-h1100dp")
     fun settings_en() = shoot("settings_en") { Settings(Language.EN) }
 
     @Test

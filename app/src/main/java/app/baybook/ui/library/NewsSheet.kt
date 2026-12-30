@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.baybook.R
+import app.baybook.data.update.UpdateStore
 import app.baybook.ui.design.GlassSheet
 import app.baybook.ui.design.PageInset
 import app.baybook.ui.design.PillButton
@@ -28,6 +29,7 @@ fun NewsSheet(onDismiss: () -> Unit) {
 fun NewsList(onDone: () -> Unit) {
     Column(Modifier.padding(horizontal = PageInset).padding(top = 20.dp, bottom = 12.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(24.dp)) {
+            Change(stringResource(R.string.news_free), stringResource(R.string.news_free_points, UpdateStore.HOME))
             Change(stringResource(R.string.news_books), stringResource(R.string.news_books_points))
             Change(stringResource(R.string.news_npu), stringResource(R.string.news_npu_points))
         }

@@ -174,14 +174,16 @@ class UpdateStore @Inject constructor(
         null
     }
 
-    private companion object {
-        const val RELEASES = "https://github.com/kyoro1123/baybook/releases"
+    companion object {
+        /** Where the app comes from, shown to the reader without the "https://". */
+        const val HOME = "github.com/kyoro1123/baybook"
+        private const val RELEASES = "https://$HOME/releases"
 
         /** What the release workflow uploads; renaming it there strands every older version. */
-        const val ASSET = "app-release.apk"
-        const val APK_TYPE = "application/vnd.android.package-archive"
-        const val DAY_MS = 24 * 60 * 60 * 1000L
-        const val TIMEOUT_MS = 10_000
+        private const val ASSET = "app-release.apk"
+        private const val APK_TYPE = "application/vnd.android.package-archive"
+        private const val DAY_MS = 24 * 60 * 60 * 1000L
+        private const val TIMEOUT_MS = 10_000
 
         const val TAG = "tag"
         const val CHECKED_AT = "checked_at"

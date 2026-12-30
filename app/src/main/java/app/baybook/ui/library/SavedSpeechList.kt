@@ -15,10 +15,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ArrowDownward
-import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.HourglassEmpty
-import androidx.compose.material.icons.rounded.KeyboardDoubleArrowDown
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Icon
@@ -33,6 +29,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -52,13 +50,13 @@ import app.baybook.ui.chapterTitle
 import app.baybook.ui.design.BackButton
 import app.baybook.ui.design.GlassAlert
 import app.baybook.ui.design.GlassIconButton
+import app.baybook.ui.design.Glyphs
 import app.baybook.ui.design.Haptic
 import app.baybook.ui.design.KeyButton
 import app.baybook.ui.design.MOTION_MS
 import app.baybook.ui.design.PageInset
 import app.baybook.ui.design.ProgressRing
 import app.baybook.ui.design.RowDivider
-import app.baybook.ui.design.Tick
 import app.baybook.ui.design.outset
 import app.baybook.ui.design.pressable
 import app.baybook.ui.design.rememberHaptics
@@ -166,7 +164,7 @@ fun SavedSpeechList(
             // The bin, as it is seen, ends where the rows end.
             Box(Modifier.outset(end = 15.dp)) {
                 GlassIconButton(
-                    Icons.Rounded.DeleteOutline,
+                    Glyphs.Bin,
                     stringResource(R.string.delete_speech_all),
                     onClick = { deletingAll = true },
                     tint = Palette.Destructive,
@@ -229,7 +227,7 @@ private fun Keys(offer: Offer?, onSave: (List<String>) -> Unit, onRemove: (Set<S
     val span = offer?.span ?: SOME
     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(top = 10.dp, bottom = 4.dp)) {
         KeyButton(
-            Icons.Rounded.ArrowDownward,
+            Glyphs.Save,
             stringResource(R.string.save_chapter_key),
             stringResource(R.string.save_chapter),
             onClick = { haptic(Haptic.Confirm); offer?.let { onSave(it.one) } },
@@ -237,7 +235,7 @@ private fun Keys(offer: Offer?, onSave: (List<String>) -> Unit, onRemove: (Set<S
             enabled = !offer?.one.isNullOrEmpty(),
         )
         KeyButton(
-            Icons.Rounded.KeyboardDoubleArrowDown,
+            Glyphs.SaveSeveral,
             stringResource(R.string.save_chapters_key, span),
             pluralStringResource(R.plurals.save_chapters_from, span, span),
             onClick = { haptic(Haptic.Confirm); offer?.let { onSave(it.some) } },
@@ -245,7 +243,7 @@ private fun Keys(offer: Offer?, onSave: (List<String>) -> Unit, onRemove: (Set<S
             enabled = !offer?.some.isNullOrEmpty(),
         )
         KeyButton(
-            Icons.Rounded.DeleteOutline,
+            Glyphs.Bin,
             stringResource(R.string.delete_chapter_speech_key),
             stringResource(R.string.delete_chapter_speech),
             onClick = { haptic(Haptic.Confirm); offer?.let { onRemove(setOf(it.id)) } },
@@ -256,7 +254,7 @@ private fun Keys(offer: Offer?, onSave: (List<String>) -> Unit, onRemove: (Set<S
     }
 }
 
-/** How a chapter stands, at the end of its row, drawn as the downloads in the settings are. */
+/** How a chapter stands, at the end of its row, always one circle ([Glyphs]). */
 private enum class Sign { None, Missing, Waiting, Doing, Saved }
 
 @Composable
@@ -287,18 +285,18 @@ private fun SpeechRowItem(row: SpeechRow, sign: Sign, going: Boolean, current: B
                     color = Palette.SecondaryLabel,
                 )
                 // Fainter than the rest, or a long book would be a column of arrows with the
-                // ticks lost among them. As seen, both end on the line.
-                Sign.Missing -> Icon(
-                    Icons.Rounded.ArrowDownward, null, tint = Palette.TertiaryLabel,
-                    modifier = Modifier.offset(x = 3.dp).size(20.dp),
-                )
-                Sign.Waiting -> Icon(
-                    Icons.Rounded.HourglassEmpty, stringResource(R.string.speech_waiting), tint = Palette.SecondaryLabel,
-                    modifier = Modifier.offset(x = 5.dp).size(20.dp),
-                )
+                // chapters saved lost among them.
+                Sign.Missing -> Mark(Glyphs.Missing, null, Palette.TertiaryLabel)
+                Sign.Waiting -> Mark(Glyphs.Waiting, stringResource(R.string.speech_waiting))
                 Sign.Doing -> ProgressRing(row.saved ?: 0f, going)
-                Sign.Saved -> Tick(stringResource(R.string.speech_saved), Palette.SecondaryLabel)
+                Sign.Saved -> Mark(Glyphs.Done, stringResource(R.string.speech_saved))
             }
         }
     }
+}
+
+/** A circle as large as the ring, ending, as it is seen, where the row does. */
+@Composable
+private fun Mark(glyph: ImageVector, description: String?, tint: Color = Palette.SecondaryLabel) {
+    Icon(glyph, description, tint = tint, modifier = Modifier.offset(x = 2.dp).size(24.dp))
 }

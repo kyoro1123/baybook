@@ -716,7 +716,8 @@ fun ProgressRing(fraction: Float, going: Boolean = true) {
     CircularProgressIndicator(
         progress = { shown },
         modifier = Modifier.size(20.dp),
-        strokeWidth = 2.dp,
+        strokeWidth = 1.7.dp,
+        gapSize = 0.dp,
         color = if (going) Palette.Accent else Palette.SecondaryLabel,
         trackColor = Palette.SecondaryFill,
     )
