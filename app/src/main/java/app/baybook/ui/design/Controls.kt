@@ -45,6 +45,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -407,17 +408,17 @@ fun GlassIconButton(
  * would make a red slab of it by day, the colour of a warning. Everything lesser is a [TextAction].
  */
 @Composable
-fun PillButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+fun PillButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
             .heightIn(min = 44.dp)
             .clip(CircleShape)
-            .background(if (enabled) Palette.Label else Palette.TertiaryFill)
-            .pressable(enabled = enabled, onClick = onClick)
+            .background(Palette.Label)
+            .pressable(onClick = onClick)
             .padding(horizontal = 20.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(text, style = MaterialTheme.typography.labelLarge, color = if (enabled) Palette.Background else Palette.TertiaryLabel, textAlign = TextAlign.Center)
+        Text(text, style = MaterialTheme.typography.labelLarge, color = Palette.Background, textAlign = TextAlign.Center)
     }
 }
 
@@ -718,6 +719,19 @@ fun ChosenTick(chosen: Boolean) {
             Tick(stringResource(R.string.chosen), Palette.Accent)
         }
     }
+}
+
+/** So much of something done, at the end of its row. Grey while it stands still. */
+@Composable
+fun ProgressRing(fraction: Float, going: Boolean = true) {
+    val shown by animateFloatAsState(fraction, tween(MOTION_MS * 2), label = "progress")
+    CircularProgressIndicator(
+        progress = { shown },
+        modifier = Modifier.size(20.dp),
+        strokeWidth = 2.dp,
+        color = if (going) Palette.Accent else Palette.SecondaryLabel,
+        trackColor = Palette.SecondaryFill,
+    )
 }
 
 /** A tick at the end of a row, ending where the row's words do. */

@@ -155,6 +155,12 @@ fun LibraryScreen(
             onDelete = { viewModel.delete(book.id) },
             onDismiss = { detailsId = null },
             voices = { VoiceSection(voices) },
+            speechNow = {
+                val speech by viewModel.savedSpeech.collectAsStateWithLifecycle()
+                speech.saving(book.id)?.let {
+                    stringResource(if (it.paused) R.string.speech_paused_at else R.string.speech_saving_at, speech.place, speech.total)
+                }
+            },
         ) { onBack ->
             // Collected here, not above: it changes with every passage saved.
             val speech by viewModel.savedSpeech.collectAsStateWithLifecycle()
@@ -169,17 +175,16 @@ fun LibraryScreen(
                 },
                 currentId = book.lastChapterId,
                 voice = book.voice.speaker,
-                bytes = speech.bytes[book.id] ?: 0,
-                saving = speech.saving?.takeIf { it.bookId == book.id },
-                doing = speech.current,
+                bookId = book.id,
+                speech = speech,
                 onBack = onBack,
                 onSave = {
                     if (Build.VERSION.SDK_INT >= 33) notify.launch(Manifest.permission.POST_NOTIFICATIONS)
                     viewModel.saveSpeech(book, it)
                 },
-                onPause = viewModel::pauseSpeech,
-                onResume = { viewModel.resumeSpeech(book) },
                 onRemove = { viewModel.removeSpeech(book, it) },
+                onPause = viewModel::pauseSpeech,
+                onResume = viewModel::resumeSpeech,
             )
         }
     }

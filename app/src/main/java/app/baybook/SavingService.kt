@@ -65,9 +65,10 @@ class SavingService : Service() {
                 stopSelf()
                 return@collect
             }
-            if (saving.bookId != bookId) {
-                bookId = saving.bookId
-                title = books.observeBook(saving.bookId).first()?.title?.let(::bookTitle)
+            val current = state.current?.bookId
+            if (current != null && current != bookId) {
+                bookId = current
+                title = books.observeBook(current).first()?.title?.let(::bookTitle)
             }
             getSystemService(NotificationManager::class.java).notify(NOTIFICATION, notification(state, title))
         }
@@ -80,14 +81,11 @@ class SavingService : Service() {
         val pause = PendingIntent.getService(
             this, 0, Intent(this, SavingService::class.java).setAction(PAUSE), PendingIntent.FLAG_IMMUTABLE,
         )
-        val chapters = state.saving?.chapters.orEmpty()
-        val done = chapters.count { (state.parts[it] ?: 0f) >= 1f }
-        val percent = ((state.parts[state.current] ?: 0f) * 100).toInt()
         return NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(android.R.drawable.stat_sys_download)
             .setContentTitle(title)
-            .setContentText(getString(R.string.saving_speech_short, minOf(done + 1, chapters.size), chapters.size, percent))
-            .setProgress(chapters.size * 100, done * 100 + percent, false)
+            .setContentText(getString(R.string.saving_speech_short, state.place, state.total, state.percent))
+            .setProgress(state.total * 100, (state.place - 1) * 100 + state.percent, false)
             .setContentIntent(open)
             .addAction(0, getString(R.string.pause), pause)
             .setOngoing(true)

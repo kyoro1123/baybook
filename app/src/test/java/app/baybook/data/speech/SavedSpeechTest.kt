@@ -121,6 +121,7 @@ class SavedSpeechTest {
     private lateinit var book: Book
 
     private val saving get() = store.state.value.saving
+    private val asked get() = saving?.chapters?.map { it.id }
     private val ids get() = book.chapters.map { it.id }
 
     @Before
@@ -271,9 +272,9 @@ class SavedSpeechTest {
         val done = voice.finished.toList()
         delay(50)
         assertEquals(done, voice.finished)
-        assertEquals(ids, saving?.chapters)
+        assertEquals(ids, asked)
 
-        store.resume(book)
+        store.resume()
         goesOn()
         assertEquals(voice.finished.distinct(), voice.finished)
     }
@@ -313,7 +314,7 @@ class SavedSpeechTest {
         midway()
         store.remove(book, setOf(ids[0]))
         until("deleted") { files.names(book.id, ids[0]).isEmpty() }
-        assertEquals(listOf(ids[1], ids[2]), saving?.chapters)
+        assertEquals(listOf(ids[1], ids[2]), asked)
         voice.held = false
         until("done") { saving == null }
         assertTrue(files.names(book.id, ids[0]).isEmpty())
@@ -326,7 +327,7 @@ class SavedSpeechTest {
         store.add(book, listOf(ids[2]))
         until("in a passage") { voice.speaking }
         store.add(book, listOf(ids[0]))
-        assertEquals(listOf(ids[2], ids[0]), saving?.chapters)
+        assertEquals(listOf(ids[2], ids[0]), asked)
         assertEquals(1, voice.asked.get())
         voice.held = false
         until("done") { saving == null }
@@ -340,7 +341,7 @@ class SavedSpeechTest {
         val half = store.state.value.parts.getValue(ids[0])
         assertTrue(half > 0f && half < 1f)
         store.add(book, listOf(ids[2]))
-        assertEquals(listOf(ids[2], ids[0], ids[1]), saving?.chapters)
+        assertEquals(listOf(ids[2], ids[0], ids[1]), asked)
         goesOn()
         assertEquals(voice.finished.distinct(), voice.finished)
         assertTrue(voice.finished.indexOf(passages(2).last().text) < voice.finished.indexOf(passages(0).last().text))
@@ -375,9 +376,9 @@ class SavedSpeechTest {
         until("silent") { !voice.speaking }
         store = SavedSpeechStore(files, SpeechRecorder(voice, gate), Plain, books, scope) {}
         store.look(book)
-        assertEquals(Saving(book.id, listOf(ids[0]), paused = true), saving)
+        assertEquals(Saving(listOf(Asked(book.id, ids[0])), paused = true), saving)
         voice.held = false
-        store.resume(book)
+        store.add(book, listOf(ids[0]))
         until("done") { saving == null }
         assertEquals(voice.finished.distinct(), voice.finished)
     }
@@ -401,15 +402,35 @@ class SavedSpeechTest {
     }
 
     @Test
-    fun `another book takes over, and what was done stays`() = runBlocking {
+    fun `another book waits its turn, and is read in the voice it has by then`() = runBlocking {
         midway()
         val other = import("乙")
-        store.add(other, listOf(other.chapters[0].id))
+        val chapter = other.chapters[0].id
+        store.add(other, listOf(chapter))
+        assertEquals(ids + chapter, asked)
+        assertNotNull(store.state.value.saving(other.id))
+        books.setVoice(other.id, Speaker.ZH_FEMALE_2.id)
+        goesOn()
+        val now = books.observeBook(other.id).first()!!
+        for (passage in books.loadChapter(other.id, chapter).speech(now.voice)) assertNotNull(files.get(passage))
+        assertEquals(1f, store.state.value.parts[chapter])
+    }
+
+    @Test
+    fun `a book that goes, or is not wanted, leaves the others waiting`() = runBlocking {
+        val other = import("乙")
+        val chapter = other.chapters[0].id
+        midway()
+        store.add(other, listOf(chapter))
+        store.remove(book, ids.toSet())
+        assertEquals(listOf(chapter), asked)
+        store.add(book, ids)
+        store.forget(book.id)
+        assertEquals(listOf(chapter), asked)
         voice.held = false
         until("done") { saving == null }
-        assertEquals(1f, store.state.value.parts[other.chapters[0].id])
-        assertTrue(files.bytes(book.id) > 0)
-        assertFalse((store.state.value.parts[ids[2]] ?: 0f) > 0f)
+        assertEquals(1f, store.state.value.parts[chapter])
+        assertEquals(0L, files.bytes(book.id))
     }
 
     @Test
@@ -419,7 +440,7 @@ class SavedSpeechTest {
         until("paused") { saving?.paused == true }
         assertEquals(ErrorCode.MODEL_MISSING, saving?.error)
         voice.broken = null
-        store.add(book, ids)
+        store.resume()
         assertNull(saving?.error)
         goesOn()
     }

@@ -122,8 +122,6 @@ import app.baybook.ui.error.describe
 import app.baybook.ui.theme.Palette
 import app.baybook.ui.theme.proseStyle
 import app.baybook.ui.theme.translationSize
-import app.baybook.ui.voice.VoicePickerViewModel
-import app.baybook.ui.voice.VoiceSection
 import kotlin.math.abs
 import kotlinx.coroutines.delay
 
@@ -132,7 +130,6 @@ fun ReaderScreen(
     onBack: () -> Unit,
     onModels: () -> Unit,
     viewModel: ReaderViewModel = hiltViewModel(),
-    voices: VoicePickerViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val fontSize by viewModel.fontSize.collectAsStateWithLifecycle()
@@ -168,7 +165,7 @@ fun ReaderScreen(
                 onSavedOnly = viewModel::setSavedSpeechOnly,
                 sleep = sleep,
                 onSleep = viewModel::setSleepTimer,
-            ) { VoiceSection(voices) }
+            )
         },
         onModels = onModels,
         onPlayPause = viewModel::onPlayPause,
@@ -735,10 +732,10 @@ private fun Translation(state: TranslationState, prose: TextStyle, onModels: () 
 // ── Settings ──────────────────────────────────────────────────────────────────
 
 /**
- * Everything about reading this book, in one place: how large the words are, how fast they
- * are read, by whom, and for how long. In the player, so that play stays under the thumb: a
- * voice is changed and tried while listening. Changing the size moves nothing: the position
- * is a sentence, and a sentence does not care how it is laid out.
+ * What is adjusted while reading, in one place: how large the words are, how fast they are
+ * read, and for how long. In the player, so that play stays under the thumb. Whose voice reads
+ * belongs to the book and is chosen on its sheet. Changing the size moves nothing: the
+ * position is a sentence, and a sentence does not care how it is laid out.
  */
 @Composable
 fun ReadingSettings(
@@ -751,7 +748,6 @@ fun ReadingSettings(
     onSavedOnly: (Boolean) -> Unit,
     sleep: SleepOption,
     onSleep: (SleepOption) -> Unit,
-    voices: @Composable () -> Unit,
 ) {
     Column(
         Modifier
@@ -774,8 +770,6 @@ fun ReadingSettings(
                     )
                 },
             )
-            RowDivider()
-            voices()
         }
         Section(header = stringResource(R.string.speed), gap = TightSectionGap) {
             SegmentedControl(

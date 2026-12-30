@@ -44,6 +44,7 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import app.baybook.R
@@ -138,13 +139,12 @@ class SheetScope internal constructor(column: ColumnScope, private val hide: () 
 /**
  * A decision, in iOS's alert shape: narrow, what is about to be done in bold and the consequence
  * beneath it, both from the left, then two capsules side by side: leave it, or go ahead.
- * Where going ahead [destroys] something its button stands on red, and nothing else does.
+ * Going ahead always destroys something here, so it stands on red, and nothing else does.
  */
 @Composable
 fun GlassAlert(
     title: String,
     message: String? = null,
-    destroys: Boolean = true,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -164,12 +164,51 @@ fun GlassAlert(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 AlertButton(stringResource(R.string.cancel), Palette.Label, Palette.TertiaryFill, onDismiss)
-                AlertButton(
-                    stringResource(R.string.confirm),
-                    if (destroys) Color.White else Palette.Background,
-                    if (destroys) Palette.DestructiveFill else Palette.Label,
-                ) { onDismiss(); onConfirm() }
+                AlertButton(stringResource(R.string.confirm), Color.White, Palette.DestructiveFill) { onDismiss(); onConfirm() }
             }
+        }
+    }
+}
+
+/** One line of a [GlassActions]. Not possible now, it is dimmed in its place. */
+class GlassAction(val label: String, val enabled: Boolean, val destroys: Boolean = false, val onClick: () -> Unit)
+
+/** What can be done with one thing, [title]: the same lines in the same places whatever its state. */
+@Composable
+fun GlassActions(title: String, actions: List<GlassAction>, onDismiss: () -> Unit) {
+    Dialog(onDismissRequest = onDismiss) { ActionsPanel(title, actions, onDismiss) }
+}
+
+/** What [GlassActions] shows, apart from its window. */
+@Composable
+fun ActionsPanel(title: String, actions: List<GlassAction>, onDismiss: () -> Unit) {
+    Column(Modifier.width(300.dp).panel().padding(top = PageInset, bottom = AlertInset)) {
+        Text(
+            title,
+            style = MaterialTheme.typography.titleMedium,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = PageInset).padding(bottom = 10.dp),
+        )
+        actions.forEach { action ->
+            RowDivider()
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 52.dp)
+                    .pressable(enabled = action.enabled) { onDismiss(); action.onClick() }
+                    .padding(horizontal = PageInset, vertical = 10.dp),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                Text(
+                    action.label,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = if (!action.enabled) Palette.TertiaryLabel else if (action.destroys) Palette.Destructive else Palette.Label,
+                )
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(horizontal = AlertInset).padding(top = 6.dp)) {
+            AlertButton(stringResource(R.string.cancel), Palette.Label, Palette.TertiaryFill, onDismiss)
         }
     }
 }

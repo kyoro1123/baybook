@@ -32,6 +32,8 @@ import app.baybook.data.model.DownloadState
 import app.baybook.data.model.ModelPack
 import app.baybook.data.model.ModelSource
 import app.baybook.data.update.AppUpdate
+import app.baybook.data.speech.Asked
+import app.baybook.data.speech.SavedSpeech
 import app.baybook.data.speech.Saving
 import app.baybook.domain.error.ErrorCode
 import app.baybook.domain.model.Book
@@ -58,6 +60,8 @@ import app.baybook.ui.design.panel
 import app.baybook.ui.error.describe
 import app.baybook.ui.library.SavedSpeechList
 import app.baybook.ui.library.SpeechRow
+import app.baybook.ui.library.chapterActions
+import app.baybook.ui.design.ActionsPanel
 import app.baybook.ui.library.BookDetails
 import app.baybook.ui.library.ImportProgress
 import app.baybook.ui.library.LibraryContent
@@ -287,9 +291,6 @@ class ScreenshotTest {
     fun reader_settings() = shoot("reader_settings") { Reader(ReaderFixture, drawer = Drawer.Settings) }
 
     @Test
-    fun reader_voices() = shoot("reader_voices") { Reader(ReaderFixture, drawer = Drawer.Settings, voicesOpen = true) }
-
-    @Test
     @Config(qualifiers = "+en")
     fun reader_settings_en() = shoot("reader_settings_en") { Reader(ReaderFixture, drawer = Drawer.Settings) }
 
@@ -326,10 +327,16 @@ class ScreenshotTest {
 
     /** The sheet's contents in a panel: the sheet itself needs a window Robolectric cannot draw. */
     @Test
-    fun book_details() = shoot("book_details") {
+    fun book_details() = shoot("book_details") { Details() }
+
+    @Test
+    fun book_voices() = shoot("book_voices") { Details(voicesOpen = true) }
+
+    @Composable
+    private fun Details(voicesOpen: Boolean = false) {
         Box(Modifier.fillMaxSize().background(Palette.Background), contentAlignment = Alignment.BottomCenter) {
             Box(Modifier.padding(8.dp).panel()) {
-                BookDetails(Books[0], onStar = {}, onLanguage = {}, voices = { VoiceSection(VoiceUiState(), {}, {}) }, onSpeech = {}, onDelete = {})
+                BookDetails(Books[0], onStar = {}, onLanguage = {}, voices = { VoiceSection(VoiceUiState(), {}, {}, startOpen = voicesOpen) }, speechNow = { if (voicesOpen) null else stringResource(R.string.speech_saving_at, 2, 4) }, onSpeech = {}, onDelete = {})
             }
         }
     }
@@ -338,12 +345,33 @@ class ScreenshotTest {
     fun saved_speech() = shoot("saved_speech") { Speech() }
 
     @Test
-    fun saved_speech_running() = shoot("saved_speech_running") { Speech(saving = Saving("b", listOf("c118", "c119", "c120", "c121"))) }
+    fun saved_speech_running() = shoot("saved_speech_running") { Speech(saving = Saving(listOf("c118", "c119", "c120", "c121").map { Asked("b", it) })) }
 
     @Test
-    fun saved_speech_paused() = shoot("saved_speech_paused") { Speech(saving = Saving("b", listOf("c118", "c119", "c120", "c121"), paused = true)) }
+    fun saved_speech_paused() = shoot("saved_speech_paused") { Speech(saving = Saving(listOf("c118", "c119", "c120", "c121").map { Asked("b", it) }, paused = true)) }
 
-    /** The buttons below stay where they are with nothing to do. */
+    @Test
+    fun saved_speech_error() = shoot("saved_speech_error") {
+        Speech(saving = Saving(listOf(Asked("b", "c119")), paused = true, error = ErrorCode.DISK_FULL))
+    }
+
+    /** What a tap on a chapter asks: of one that is saved, and of one on its way. */
+    @Test
+    fun saved_speech_actions() = shoot("saved_speech_actions") { SpeechActions() }
+
+    @Test
+    @Config(qualifiers = "+en")
+    fun saved_speech_actions_en() = shoot("saved_speech_actions_en") { SpeechActions() }
+
+    @Composable
+    private fun SpeechActions() {
+        val rows = List(30) { SpeechRow("c$it", "第${it + 9}章 夜行", it, listOf(0f, 1f, 0.42f).getOrElse(it) { 0f }) }
+        Column(Modifier.fillMaxSize().background(Palette.Background).padding(24.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
+            for (row in listOf(rows[1], rows[2])) ActionsPanel(row.title, chapterActions(rows, row, Saving(listOf("c2").map { Asked("b", it) }), {}, {}), {})
+        }
+    }
+
+    /** What deletes everything stays where it is with nothing to do. */
     @Test
     fun saved_speech_none() = shoot("saved_speech_none") { Speech(all = 0f) }
 
@@ -355,10 +383,10 @@ class ScreenshotTest {
 
     @Test
     @Config(qualifiers = "+en")
-    fun saved_speech_en() = shoot("saved_speech_en") { Speech(saving = Saving("b", listOf("c119", "c120"))) }
+    fun saved_speech_en() = shoot("saved_speech_en") { Speech(saving = Saving(listOf("c119", "c120").map { Asked("b", it) })) }
 
     @Test
-    fun saved_speech_large_font() = shoot("saved_speech_large_font", fontScale = 1.5f) { Speech(saving = Saving("b", listOf("c119", "c120"))) }
+    fun saved_speech_large_font() = shoot("saved_speech_large_font", fontScale = 1.5f) { Speech(saving = Saving(listOf("c119", "c120").map { Asked("b", it) })) }
 
     @Composable
     private fun Speech(saving: Saving? = null, query: String = "", all: Float? = null) {
@@ -369,8 +397,9 @@ class ScreenshotTest {
         Box(Modifier.fillMaxSize().background(Palette.Background), contentAlignment = Alignment.BottomCenter) {
             Box(Modifier.padding(8.dp).fillMaxHeight(0.8f).panel()) {
                 SavedSpeechList(
-                    rows, "c119", Speaker.ZH_FEMALE_2, if (all == 0f) 0 else 1_290_000_000, saving, doing = if (saving == null) null else "c119",
-                    onBack = {}, onSave = {}, onPause = {}, onResume = {}, onRemove = {}, Modifier.padding(top = 19.dp, bottom = 8.dp), query,
+                    rows, "c119", Speaker.ZH_FEMALE_2, "b",
+                    SavedSpeech(rows.associate { it.id to (it.saved ?: 0f) }, mapOf("b" to if (all == 0f) 0 else 1_290_000_000), saving),
+                    onBack = {}, onSave = {}, onRemove = {}, onPause = {}, onResume = {}, Modifier.padding(top = 19.dp, bottom = 8.dp), query,
                 )
             }
         }
@@ -504,12 +533,12 @@ class ScreenshotTest {
     }
 
     @Composable
-    private fun Reader(state: ReaderUiState, sleepLeft: String? = null, drawer: Drawer? = null, voicesOpen: Boolean = false) {
+    private fun Reader(state: ReaderUiState, sleepLeft: String? = null, drawer: Drawer? = null) {
         ReaderContent(
             state = if (drawer == null) state else state.copy(reader = state.reader.copy(open = drawer)), fontSize = 17, sleepLeft = sleepLeft,
             onBack = {}, chapters = Chapters400, onChapterOpen = {},
             settings = {
-                ReadingSettings(17, {}, 1f, {}, savedOnly = false, onSavedOnly = {}, SleepOption.OFF, {}) { VoiceSection(VoiceUiState(), {}, {}, startOpen = voicesOpen) }
+                ReadingSettings(17, {}, 1f, {}, savedOnly = false, onSavedOnly = {}, SleepOption.OFF, {})
             },
             onModels = {},
             onPlayPause = {}, onToggle = {}, onClose = {}, onTapChunk = {},

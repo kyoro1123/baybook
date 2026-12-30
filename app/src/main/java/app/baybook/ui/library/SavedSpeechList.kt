@@ -1,6 +1,6 @@
 package app.baybook.ui.library
 
-import androidx.annotation.StringRes
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
@@ -10,17 +10,18 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowDownward
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.HourglassEmpty
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -33,29 +34,30 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import app.baybook.R
+import app.baybook.data.speech.SavedSpeech
 import app.baybook.data.speech.Saving
 import app.baybook.domain.book.finding
 import app.baybook.domain.model.Speaker
 import app.baybook.domain.model.megabytes
 import app.baybook.ui.chapterTitle
 import app.baybook.ui.design.BackButton
+import app.baybook.ui.design.GlassAction
+import app.baybook.ui.design.GlassActions
 import app.baybook.ui.design.GlassAlert
 import app.baybook.ui.design.MOTION_MS
 import app.baybook.ui.design.PageInset
-import app.baybook.ui.design.PillButton
+import app.baybook.ui.design.ProgressRing
 import app.baybook.ui.design.RowDivider
 import app.baybook.ui.design.TextAction
+import app.baybook.ui.design.Tick
+import app.baybook.ui.design.crossFade
 import app.baybook.ui.design.outset
 import app.baybook.ui.design.pressable
 import app.baybook.ui.error.describe
@@ -63,9 +65,6 @@ import app.baybook.ui.reader.ChapterSearch
 import app.baybook.ui.reader.chapterRow
 import app.baybook.ui.theme.Palette
 import app.baybook.ui.voice.title
-
-/** The widest of what is said of a chapter, growing with the type. */
-private val StateWidth = 40.sp
 
 /** One chapter and how much of it is on the phone as sound, in the book's present voice. */
 data class SpeechRow(
@@ -79,42 +78,39 @@ data class SpeechRow(
     val started get() = saved != null && saved > 0f
 }
 
-/** What the reader is asked before it is done. */
-private sealed interface Question {
-    data class SaveAll(val chapters: List<String>) : Question
-    data class Remove(val row: SpeechRow) : Question
-    data object RemoveAll : Question
-}
+/** How many chapters are asked for in one go: an outing's worth of listening. */
+private const val SOME = 10
 
 /**
- * A book's chapters to be spoken ahead of time and kept. A row is wanted or it is not, and a
- * tap turns the one into the other: there is nothing to choose first and act on after, so
- * nothing is left chosen, and no button waits for a choice. What the buttons below do, they do
- * to the whole book. They never come or go: with nothing to do, they are dimmed.
+ * A book's chapters to be spoken ahead of time and kept. A row says how its chapter stands;
+ * a tap on any of them asks the same three things ([chapterActions]), so nothing starts and
+ * nothing goes by a tap alone. What is below the list is for the whole of it, and stays where
+ * it is, dimmed, with nothing to do.
  */
 @Composable
 fun SavedSpeechList(
     chapters: List<SpeechRow>,
     currentId: String?,
-    /** Whose voice is saved; changed on the book's sheet or in the reader. */
+    /** Whose voice is saved; changed on the book's sheet. */
     voice: Speaker,
-    /** What the book's saved speech takes, in every voice. */
-    bytes: Long,
-    saving: Saving?,
-    /** The chapter being saved, or paused in. */
-    doing: String?,
+    bookId: String,
+    speech: SavedSpeech,
     onBack: () -> Unit,
     onSave: (List<String>) -> Unit,
+    onRemove: (Set<String>) -> Unit,
     onPause: () -> Unit,
     onResume: () -> Unit,
-    onRemove: (Set<String>) -> Unit,
     modifier: Modifier = Modifier,
     initialQuery: String = "",
 ) {
     val context = LocalContext.current
     var query by rememberSaveable { mutableStateOf(initialQuery) }
-    var question by remember { mutableStateOf<Question?>(null) }
-    val asked = saving?.chapters?.toSet().orEmpty()
+    // By id: what can be done with a chapter changes while the question stands.
+    var touched by rememberSaveable { mutableStateOf<String?>(null) }
+    var deletingAll by remember { mutableStateOf(false) }
+    val saving = speech.saving(bookId)
+    val bytes = speech.bytes[bookId] ?: 0
+    val asked = saving?.chapters.orEmpty().mapTo(mutableSetOf()) { it.id }
     val shown = remember(chapters, query) { chapters.finding(query) { context.chapterTitle(it.title, it.index) } }
     val here = (chapters.indexOfFirst { it.id == currentId } - 1).coerceAtLeast(0)
     val listState = rememberLazyListState(if (query.isBlank()) here else 0)
@@ -139,16 +135,12 @@ fun SavedSpeechList(
                 Text(
                     if (saving == null) stringResource(R.string.saved_speech_size, bytes.megabytes)
                     else if (saving.error != null) stringResource(saving.error.describe())
-                    else {
-                        val done = chapters.count { it.id in asked && it.saved == 1f }
-                        stringResource(
-                            if (saving.paused) R.string.saving_speech_paused else R.string.saving_speech,
-                            minOf(done + 1, asked.size), asked.size,
-                            ((chapters.firstOrNull { it.id == doing }?.saved ?: 0f) * 100).toInt(), bytes.megabytes,
-                        )
-                    },
+                    else stringResource(
+                        if (saving.paused) R.string.saving_speech_paused else R.string.saving_speech,
+                        speech.place, speech.total, speech.percent, bytes.megabytes,
+                    ),
                     style = MaterialTheme.typography.bodySmall,
-                    color = Palette.SecondaryLabel,
+                    color = if (saving?.error != null) Palette.Destructive else Palette.SecondaryLabel,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -160,13 +152,11 @@ fun SavedSpeechList(
                 val sign = when {
                     row.saved == null -> Sign.None
                     row.saved >= 1f -> Sign.Saved
-                    row.id == doing -> Sign.Doing
+                    row.id == speech.current?.id -> Sign.Doing
                     row.id in asked -> Sign.Waiting
                     else -> Sign.Missing
                 }
-                SpeechRowItem(row, sign, current = row.id == currentId) {
-                    if (sign == Sign.Missing) onSave(listOf(row.id)) else question = Question.Remove(row)
-                }
+                SpeechRowItem(row, sign, going = saving?.paused == false, current = row.id == currentId) { touched = row.id }
                 // None along the capsule, as in the reader's list.
                 val beside = row.id == currentId || shown.getOrNull(index + 1)?.id == currentId
                 if (index < shown.lastIndex && !beside) RowDivider()
@@ -179,7 +169,7 @@ fun SavedSpeechList(
         ) {
             TextAction(
                 stringResource(R.string.delete_speech_all),
-                onClick = { question = Question.RemoveAll },
+                onClick = { deletingAll = true },
                 enabled = bytes > 0 || saving != null,
                 color = Palette.Destructive,
                 leading = true,
@@ -187,62 +177,68 @@ fun SavedSpeechList(
                 icon = Icons.Rounded.DeleteOutline,
             )
             Spacer(Modifier.weight(1f))
-            // What the list shows, no more: after a search that is what was found.
-            val missing = shown.filter { it.saved != null && it.saved < 1f }.map { it.id }
-            // As wide with any of its words, so that it does not jump from one to the next.
-            val button = Modifier.widthIn(min = 148.dp)
-            when {
-                saving?.paused == false -> PillButton(stringResource(R.string.pause), onPause, button)
-                saving != null -> PillButton(stringResource(R.string.resume), onResume, button)
-                else -> PillButton(stringResource(R.string.save_speech_all), { question = Question.SaveAll(missing) }, button, missing.isNotEmpty())
+            AnimatedContent(
+                targetState = saving?.paused == true,
+                transitionSpec = { crossFade() },
+                contentAlignment = Alignment.CenterEnd,
+                label = "pause",
+            ) { paused ->
+                TextAction(
+                    stringResource(if (paused) R.string.resume else R.string.pause),
+                    onClick = if (paused) onResume else onPause,
+                    enabled = saving != null,
+                    color = Palette.Label,
+                    icon = if (paused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
+                )
             }
         }
     }
 
-    val dismiss = { question = null }
-    when (val now = question) {
-        null -> {}
-        is Question.SaveAll -> GlassAlert(
-            title = pluralStringResource(R.plurals.save_speech_title, now.chapters.size, now.chapters.size),
-            destroys = false,
-            onConfirm = { onSave(now.chapters) },
-            onDismiss = dismiss,
-        )
-        is Question.Remove -> if (now.row.saved == 1f) GlassAlert(
-            title = stringResource(R.string.delete_speech_title),
-            onConfirm = { onRemove(setOf(now.row.id)) },
-            onDismiss = dismiss,
-        ) else GlassAlert(
-            title = stringResource(R.string.stop_speech_title),
-            message = if (now.row.started) stringResource(R.string.stop_speech_message) else null,
-            destroys = now.row.started,
-            onConfirm = { onRemove(setOf(now.row.id)) },
-            onDismiss = dismiss,
-        )
-        Question.RemoveAll -> GlassAlert(
-            title = stringResource(R.string.delete_speech_all_title),
-            message = if (saving != null) stringResource(R.string.delete_speech_all_message) else null,
-            onConfirm = { onRemove(chapters.mapTo(mutableSetOf()) { it.id }) },
-            onDismiss = dismiss,
-        )
+    chapters.firstOrNull { it.id == touched }?.let { row ->
+        GlassActions(chapterTitle(row.title, row.index), chapterActions(chapters, row, saving, onSave, onRemove)) { touched = null }
     }
+    if (deletingAll) GlassAlert(
+        title = stringResource(R.string.delete_speech_all_title),
+        message = if (saving != null) stringResource(R.string.delete_speech_all_message) else null,
+        onConfirm = { onRemove(chapters.mapTo(mutableSetOf()) { it.id }) },
+        onDismiss = { deletingAll = false },
+    )
 }
 
 /**
- * How a chapter stands, and beside it what a tap does about it. Done, it is a tick and no more:
- * a bin on every row was a wall of bins. All of them line drawings of one weight, which so
- * many small ones in a column need.
+ * This one, this one and those after it, or none of it, which also calls off one that is
+ * waiting or half done. Chapters saved already are counted
+ * among the [SOME] and not made again: from the ninth on, it is the eighteenth that is last.
+ * With everything paused, asking for any chapter sets the rest going too.
  */
-private enum class Sign(@param:StringRes val words: Int?, val icon: ImageVector?, @param:StringRes val says: Int?) {
-    None(R.string.chapter_no_text, null, null),
-    Missing(null, Icons.Rounded.ArrowDownward, R.string.save_speech),
-    Waiting(R.string.speech_waiting, Icons.Rounded.Close, R.string.stop_speech_title),
-    Doing(null, Icons.Rounded.Close, R.string.stop_speech_title),
-    Saved(null, Icons.Rounded.Check, R.string.speech_saved),
+@Composable
+fun chapterActions(
+    chapters: List<SpeechRow>,
+    row: SpeechRow,
+    saving: Saving?,
+    onSave: (List<String>) -> Unit,
+    onRemove: (Set<String>) -> Unit,
+): List<GlassAction> {
+    val asked = saving?.chapters.orEmpty().map { it.id }
+    fun canSave(it: SpeechRow) = it.saved != null && it.saved < 1f && (saving?.paused != false || it.id !in asked)
+    val some = chapters.dropWhile { it.id != row.id }.filter { it.saved != null }.take(SOME)
+    return listOf(
+        GlassAction(stringResource(R.string.save_chapter), canSave(row)) { onSave(listOf(row.id)) },
+        GlassAction(pluralStringResource(R.plurals.save_chapters_from, some.size, some.size), some.any(::canSave)) {
+            onSave(some.filter(::canSave).map { it.id })
+        },
+        GlassAction(
+            stringResource(R.string.delete_chapter_speech),
+            enabled = row.started || row.id in asked, destroys = true,
+        ) { onRemove(setOf(row.id)) },
+    )
 }
 
+/** How a chapter stands, at the end of its row, drawn as the downloads in the settings are. */
+private enum class Sign { None, Missing, Waiting, Doing, Saved }
+
 @Composable
-private fun SpeechRowItem(row: SpeechRow, sign: Sign, current: Boolean, onClick: () -> Unit) {
+private fun SpeechRowItem(row: SpeechRow, sign: Sign, going: Boolean, current: Boolean, onClick: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -260,21 +256,26 @@ private fun SpeechRowItem(row: SpeechRow, sign: Sign, current: Boolean, onClick:
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
-        // A column of its own, kept free where there is nothing to say: every title ends at the
-        // same place, and what is saved can be told by running down the right-hand side.
-        Text(
-            // Rounded down: 100% is not said before it is true.
-            if (sign == Sign.Doing || sign == Sign.Waiting && row.started) "${((row.saved ?: 0f) * 100).toInt()}%"
-            else sign.words?.let { stringResource(it) }.orEmpty(),
-            style = MaterialTheme.typography.bodySmall,
-            color = if (sign == Sign.Doing) Palette.Label else Palette.SecondaryLabel,
-            textAlign = TextAlign.End,
-            maxLines = 1,
-            modifier = Modifier.widthIn(min = with(LocalDensity.current) { StateWidth.toDp() }),
-        )
-        // The widest of them, as it is seen, ends on the line.
-        if (sign.icon != null) Crossfade(sign, Modifier.outset(end = 3.5.dp), tween(MOTION_MS), label = "sign") {
-            Icon(it.icon ?: return@Crossfade, it.says?.let { says -> stringResource(says) }, tint = Palette.SecondaryLabel, modifier = Modifier.size(20.dp))
+        Crossfade(sign, animationSpec = tween(MOTION_MS), label = "sign") {
+            when (it) {
+                Sign.None -> Text(
+                    stringResource(R.string.chapter_no_text),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Palette.SecondaryLabel,
+                )
+                // Fainter than the rest, or a long book would be a column of arrows with the
+                // ticks lost among them. As seen, both end on the line.
+                Sign.Missing -> Icon(
+                    Icons.Rounded.ArrowDownward, null, tint = Palette.TertiaryLabel,
+                    modifier = Modifier.offset(x = 3.dp).size(20.dp),
+                )
+                Sign.Waiting -> Icon(
+                    Icons.Rounded.HourglassEmpty, stringResource(R.string.speech_waiting), tint = Palette.SecondaryLabel,
+                    modifier = Modifier.offset(x = 3.dp).size(20.dp),
+                )
+                Sign.Doing -> ProgressRing(row.saved ?: 0f, going)
+                Sign.Saved -> Tick(stringResource(R.string.speech_saved), Palette.SecondaryLabel)
+            }
         }
     }
 }

@@ -121,9 +121,9 @@ class LibraryViewModel @Inject constructor(
 
     fun saveSpeech(book: Book, chapters: List<String>) = speech.add(book, chapters)
 
-    fun resumeSpeech(book: Book) = speech.resume(book)
-
     fun pauseSpeech() = speech.pause()
+
+    fun resumeSpeech() = speech.resume()
 
     /** Counts what is saved, in the voice the book has now. */
     suspend fun lookAtSpeech(book: Book) = withContext(Dispatchers.IO) { speech.look(book) }

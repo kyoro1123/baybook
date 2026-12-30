@@ -185,10 +185,6 @@ class ReaderViewModel @Inject constructor(
         }
     }
 
-    /**
-     * The book is watched, not sampled: the voice is changed from this screen's own
-     * sheet, and a value read once at open would go on playing the previous voice.
-     */
     private suspend fun observeBook() {
         bookRepository.observeBook(bookId)
             .filterNotNull()
@@ -205,9 +201,6 @@ class ReaderViewModel @Inject constructor(
                         it.copy(isLoading = false, error = R.string.error_no_readable_chapters)
                     }
                     previous == null -> loadChapter(openingChapter(loaded))
-                    // A different voice is a different playlist: reload in place, and keep
-                    // listening if the reader was — trying voices is done by ear.
-                    previous.voice != loaded.voice -> reload()
                 }
             }
     }

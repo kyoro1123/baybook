@@ -25,7 +25,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
@@ -74,8 +73,7 @@ data class VoiceUiState(
 }
 
 /**
- * Whose voice reads a book, live or saved. One choice, met in two places: beside the player,
- * where it is heard, and on the book's sheet, where chapters are saved in it.
+ * Whose voice reads a book, live or saved: one choice, on the book's sheet.
  *
  * A sample is one sentence in the book's language, made by the same engine and cached
  * like any other, so the second listen is instant and costs nothing.
@@ -83,14 +81,13 @@ data class VoiceUiState(
 @OptIn(UnstableApi::class, ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class VoicePickerViewModel @Inject constructor(
-    savedStateHandle: SavedStateHandle,
     @param:ApplicationContext private val context: Context,
     private val bookRepository: BookRepository,
     private val synthesizer: SpeechSynthesizer,
 ) : ViewModel() {
 
-    /** The one being read, or on the shelf the one whose sheet is open. */
-    private val bookId = MutableStateFlow<String?>(savedStateHandle["bookId"])
+    /** The one whose sheet is open. */
+    private val bookId = MutableStateFlow<String?>(null)
 
     private val _state = MutableStateFlow(VoiceUiState())
     val state = _state.asStateFlow()
@@ -171,7 +168,7 @@ fun VoiceSection(viewModel: VoicePickerViewModel) {
 /**
  * The voices as a function of their state, so they can be rendered without a device. One row
  * with the voice in use, and the rest under it when tapped: a voice is chosen once a book,
- * and the whole list hid the very words whose size was being set.
+ * and the whole list would push the rest of its sheet away.
  */
 @Composable
 fun VoiceSection(

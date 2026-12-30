@@ -16,7 +16,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -33,12 +32,14 @@ import kotlinx.coroutines.sync.withLock
  * Kept while [paused].
  */
 data class Saving(
-    val bookId: String,
-    val chapters: List<String>,
+    val chapters: List<Asked>,
     val paused: Boolean = false,
     /** Why it paused, when nobody asked it to. */
     val error: ErrorCode? = null,
 )
+
+/** A chapter that was asked for, by its own id, which is like no other in any book. */
+data class Asked(val bookId: String, val id: String)
 
 data class SavedSpeech(
     /** Chapter id to how much of it is saved in its book's present voice, 0 to 1. */
@@ -49,12 +50,21 @@ data class SavedSpeech(
     val saving: Saving? = null,
 ) {
     /** The chapter being saved, or paused in: the first asked for that is not done. */
-    val current: String? get() = saving?.chapters?.firstOrNull { (parts[it] ?: 0f) < 1f }
+    val current: Asked? get() = saving?.chapters?.firstOrNull { (parts[it.id] ?: 0f) < 1f }
+
+    /** How far along: this many asked for in all, in the so-manieth of them, so much of that one done. */
+    val total get() = saving?.chapters.orEmpty().size
+    val place get() = minOf(saving?.chapters.orEmpty().count { (parts[it.id] ?: 0f) >= 1f } + 1, total)
+    /** Rounded down: 100% is not said before it is true. */
+    val percent get() = ((parts[current?.id] ?: 0f) * 100).toInt()
+
+    /** What is under way or paused, as far as [bookId] has a part in it. */
+    fun saving(bookId: String): Saving? = saving?.takeIf { now -> now.chapters.any { it.bookId == bookId } }
 }
 
 /**
- * Chapters spoken ahead of time and kept: one book at a time, a few passages at a time
- * ([takeFrom]), in the order they were asked for, until done.
+ * Chapters spoken ahead of time and kept: a few passages at a time ([takeFrom]), in the order
+ * they were asked for, whichever book they are of, until done.
  *
  * A chapter is wanted ([add]) or it is not ([remove]), and nothing of an unwanted one is kept,
  * so what is half done is always part of what was asked for. Only the whole can be paused:
@@ -102,7 +112,7 @@ class SavedSpeechStore(
             it.copy(
                 parts = it.parts - ids + parts,
                 bytes = it.bytes + (book.id to bytes),
-                saving = it.saving ?: if (half.isEmpty()) null else Saving(book.id, half, paused = true),
+                saving = it.saving ?: if (half.isEmpty()) null else Saving(half.map { id -> Asked(book.id, id) }, paused = true),
             )
         }
     }
@@ -112,22 +122,23 @@ class SavedSpeechStore(
      * touched while it is quiet begins at once.
      */
     fun add(book: Book, chapters: List<String>) {
+        val wanted = chapters.map { Asked(book.id, it) }
         val before = _state.getAndUpdate { now ->
-            val asked = now.saving?.takeIf { it.bookId == book.id }
-            val all = when {
-                asked == null -> chapters
-                asked.paused -> chapters + asked.chapters
-                else -> asked.chapters + chapters
-            }
-            now.copy(saving = Saving(book.id, all.distinct()))
+            val asked = now.saving?.chapters.orEmpty()
+            now.copy(saving = Saving((if (now.saving?.paused == true) wanted + asked else asked + wanted).distinct()))
         }.saving
-        if (before == null || before.paused || before.bookId != book.id) {
-            restart(book)
-            stayAlive()
-        }
+        if (before == null || before.paused) goOn()
     }
 
-    fun resume(book: Book) = add(book, emptyList())
+    fun resume() {
+        _state.update { it.copy(saving = it.saving?.copy(paused = false, error = null)) }
+        goOn()
+    }
+
+    private fun goOn() {
+        restart()
+        stayAlive()
+    }
 
     /** What is done stays. */
     fun pause() {
@@ -137,26 +148,27 @@ class SavedSpeechStore(
 
     /** No longer asked for, and nothing left of them, in any voice. */
     fun remove(book: Book, chapters: Set<String>) {
-        val now = _state.updateAndGet { now ->
-            val parts = now.parts - chapters
-            val asked = now.saving?.let { it.copy(chapters = it.chapters - chapters) }
-            // Nothing left to go on with once every unfinished chapter is gone.
-            now.copy(parts = parts, saving = asked).let { if (it.current == null) it.copy(saving = null) else it }
-        }
-        val delete = suspend {
+        _state.update { it.copy(parts = it.parts - chapters) }
+        drop { it.id in chapters }
+        restart {
             counting.withLock { chapters.forEach { files.delete(book.id, it) } }
             look(book)
         }
-        if (now.saving == null || now.saving.bookId == book.id) restart(book, delete) else clear(null, delete)
+    }
+
+    /** With every unfinished chapter gone there is nothing left to go on with. */
+    private fun drop(unwanted: (Asked) -> Boolean) = _state.update { now ->
+        now.copy(saving = now.saving?.let { it.copy(chapters = it.chapters.filterNot(unwanted)) })
+            .let { if (it.current == null) it.copy(saving = null) else it }
     }
 
     /** What runs stops, [first] is done, and then what is still asked for goes on. */
-    private fun restart(book: Book, first: suspend () -> Unit = {}) {
+    private fun restart(first: suspend () -> Unit = {}) {
         job?.cancel()
         val cleared = clear(job, first)
         job = scope.launch {
             cleared.join()
-            run(book)
+            run()
         }
     }
 
@@ -170,19 +182,22 @@ class SavedSpeechStore(
         }.also { clearing = it }
     }
 
-    private suspend fun run(book: Book) {
+    private suspend fun run() {
         try {
-            coroutineScope {
-                val change = launch {
-                    books.observeBook(book.id).first { it?.voice != book.voice }
-                    pause()
+            while (_state.value.saving?.paused == false) {
+                // Over in the same step as it is found to be, or a chapter added just then would be lost.
+                val now = _state.updateAndGet { if (it.current == null) it.copy(saving = null) else it }
+                val next = now.current ?: break
+                // As it is now: its voice may have changed while it waited its turn.
+                val book = books.observeBook(next.bookId).first() ?: error("No book ${next.bookId}")
+                coroutineScope {
+                    val change = launch {
+                        books.observeBook(book.id).first { it?.voice != book.voice }
+                        pause()
+                    }
+                    save(book, next.id)
+                    change.cancel()
                 }
-                while (_state.value.saving?.paused == false) {
-                    // Over in the same step as it is found to be, or a chapter added just then would be lost.
-                    val now = _state.updateAndGet { if (it.current == null) it.copy(saving = null) else it }
-                    save(book, now.current ?: break)
-                }
-                change.cancel()
             }
         } catch (e: CancellationException) {
             throw e
@@ -224,12 +239,9 @@ class SavedSpeechStore(
 
     /** The book is going: everything saved of it goes first, and nothing more is written. */
     suspend fun forget(bookId: String) {
-        if (_state.value.saving?.bookId == bookId) {
-            job?.cancelAndJoin()
-            _state.update { it.copy(saving = null) }
-        }
+        drop { it.bookId == bookId }
+        restart { counting.withLock { files.deleteBook(bookId) } }
         clearing?.join()
-        counting.withLock { files.deleteBook(bookId) }
     }
 
     private companion object {

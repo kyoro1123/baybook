@@ -1,8 +1,6 @@
 package app.baybook.ui.settings
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -34,12 +32,12 @@ import app.baybook.data.model.ModelPack
 import app.baybook.data.update.AppUpdate
 import app.baybook.domain.model.Language
 import app.baybook.domain.model.megabytes
+import app.baybook.ui.design.ProgressRing
 import app.baybook.ui.design.CornerButtons
 import app.baybook.ui.design.GlassAlert
 import app.baybook.ui.design.GlassScaffold
 import app.baybook.ui.design.LargeTitle
 import app.baybook.ui.design.ListRow
-import app.baybook.ui.design.MOTION_MS
 import app.baybook.ui.design.PageInset
 import app.baybook.ui.design.RowDivider
 import app.baybook.ui.design.Section
@@ -334,16 +332,7 @@ private fun DownloadRow(
                     )
                     // The ring fills with the download: the system reports how far it is,
                     // so a spinner that says only "busy" was throwing that away.
-                    is DownloadState.Downloading -> {
-                        val fraction by animateFloatAsState(shown.fraction, tween(MOTION_MS * 2), label = "download")
-                        CircularProgressIndicator(
-                            progress = { fraction },
-                            modifier = Modifier.size(20.dp),
-                            strokeWidth = 2.dp,
-                            color = Palette.Accent,
-                            trackColor = Palette.SecondaryFill,
-                        )
-                    }
+                    is DownloadState.Downloading -> ProgressRing(shown.fraction)
                     DownloadState.Verifying ->
                         CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = Palette.Accent)
                     DownloadState.Ready -> if (ticked) Tick(stringResource(R.string.model_ready), Palette.SecondaryLabel)

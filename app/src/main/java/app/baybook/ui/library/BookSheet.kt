@@ -68,6 +68,8 @@ fun BookSheet(
     onDelete: () -> Unit,
     onDismiss: () -> Unit,
     voices: @Composable () -> Unit,
+    /** How the saving of its speech is going, in a word or two; null when it is not. */
+    speechNow: @Composable () -> String?,
     /** The book's chapters to be saved as speech, given the way back. */
     speech: @Composable (onBack: () -> Unit) -> Unit,
 ) {
@@ -84,7 +86,7 @@ fun BookSheet(
         ) { chapters ->
             if (chapters) speech { speechOpen = false }
             else Box(Modifier.verticalScroll(rememberScrollState())) {
-                BookDetails(book, onStar, onLanguage, voices, onSpeech = { speechOpen = true }, onDelete = { confirmDelete = true })
+                BookDetails(book, onStar, onLanguage, voices, speechNow, onSpeech = { speechOpen = true }, onDelete = { confirmDelete = true })
             }
         }
         // Inside the sheet so deleting can slide the sheet away, not cut it off.
@@ -106,6 +108,7 @@ fun BookDetails(
     onStar: (Star?) -> Unit,
     onLanguage: (Language) -> Unit,
     voices: @Composable () -> Unit,
+    speechNow: @Composable () -> String?,
     onSpeech: () -> Unit,
     onDelete: () -> Unit,
 ) {
@@ -157,6 +160,7 @@ fun BookDetails(
         RowDivider()
         ListRow(
             title = stringResource(R.string.saved_speech),
+            value = speechNow(),
             trailing = {
                 Icon(
                     Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = Palette.SecondaryLabel,
