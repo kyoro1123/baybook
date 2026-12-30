@@ -160,18 +160,12 @@ private fun ChapterRowItem(
     current: Boolean,
     onClick: () -> Unit,
 ) {
-    val listening = stringResource(R.string.now_listening)
     Row(
         Modifier
             .fillMaxWidth()
             .heightIn(min = 56.dp)
             .then(if (row.isEmpty) Modifier else Modifier.pressable(onClick = onClick))
-            .semantics { if (current) stateDescription = listening }
-            // The chapter being read lies in a pale capsule, as whatever is chosen does: in a
-            // list of fifty, bold alone does not carry.
-            .padding(horizontal = ChosenInset)
-            .background(if (current) Palette.SecondaryFill else Color.Transparent, RoundedCornerShape(20.dp))
-            .padding(horizontal = PageInset - ChosenInset, vertical = 8.dp),
+            .chapterRow(current),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
@@ -195,6 +189,19 @@ private fun ChapterRowItem(
             }
         }
     }
+}
+
+/**
+ * The chapter being read lies in a pale capsule, as whatever is chosen does: in a list of
+ * fifty, bold alone does not carry.
+ */
+@Composable
+fun Modifier.chapterRow(current: Boolean): Modifier {
+    val listening = stringResource(R.string.now_listening)
+    return semantics { if (current) stateDescription = listening }
+        .padding(horizontal = ChosenInset)
+        .background(if (current) Palette.SecondaryFill else Color.Transparent, RoundedCornerShape(20.dp))
+        .padding(horizontal = PageInset - ChosenInset, vertical = 8.dp)
 }
 
 /** How far the current chapter's capsule keeps from the panel's edge. */

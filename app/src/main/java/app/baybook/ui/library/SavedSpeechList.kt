@@ -38,6 +38,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -59,6 +60,7 @@ import app.baybook.ui.design.outset
 import app.baybook.ui.design.pressable
 import app.baybook.ui.error.describe
 import app.baybook.ui.reader.ChapterSearch
+import app.baybook.ui.reader.chapterRow
 import app.baybook.ui.theme.Palette
 import app.baybook.ui.voice.title
 
@@ -162,10 +164,12 @@ fun SavedSpeechList(
                     row.id in asked -> Sign.Waiting
                     else -> Sign.Missing
                 }
-                SpeechRowItem(row, sign) {
+                SpeechRowItem(row, sign, current = row.id == currentId) {
                     if (sign == Sign.Missing) onSave(listOf(row.id)) else question = Question.Remove(row)
                 }
-                if (index < shown.lastIndex) RowDivider()
+                // None along the capsule, as in the reader's list.
+                val beside = row.id == currentId || shown.getOrNull(index + 1)?.id == currentId
+                if (index < shown.lastIndex && !beside) RowDivider()
             }
         }
         RowDivider()
@@ -238,19 +242,19 @@ private enum class Sign(@param:StringRes val words: Int?, val icon: ImageVector?
 }
 
 @Composable
-private fun SpeechRowItem(row: SpeechRow, sign: Sign, onClick: () -> Unit) {
+private fun SpeechRowItem(row: SpeechRow, sign: Sign, current: Boolean, onClick: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
             .heightIn(min = 56.dp)
             .then(if (sign == Sign.None) Modifier else Modifier.pressable(onClick = onClick))
-            .padding(horizontal = PageInset, vertical = 8.dp),
+            .chapterRow(current),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text(
             chapterTitle(row.title, row.index),
-            style = MaterialTheme.typography.bodyLarge,
+            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = if (current) FontWeight.SemiBold else FontWeight.Normal),
             color = if (sign == Sign.None) Palette.TertiaryLabel else Palette.Label,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
