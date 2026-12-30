@@ -364,7 +364,7 @@ class ScreenshotTest {
     private fun Speech(saving: Saving? = null, query: String = "", all: Float? = null) {
         val rows = List(400) {
             val saved = when { it == 122 -> null; all != null -> all; it < 119 -> 1f; it == 119 && saving != null -> 0.42f; else -> 0f }
-            SpeechRow("c$it", if (it == 122) "插图" else if (it == 124) "第125章 一个名字特别长的章节，长到一行怎么也放不下，只好折到第二行" else "第${it + 1}章 夜行", it, saved, if (it == 121 || it == 123) Speaker.ZH_MALE_1 else null)
+            SpeechRow("c$it", if (it == 122) "插图" else if (it == 124) "第125章 一个名字特别长的章节，长到一行怎么也放不下，只好折到第二行" else "第${it + 1}章 夜行", it, saved)
         }
         Box(Modifier.fillMaxSize().background(Palette.Background), contentAlignment = Alignment.BottomCenter) {
             Box(Modifier.padding(8.dp).fillMaxHeight(0.8f).panel()) {

@@ -2,7 +2,6 @@ package app.baybook.data.speech
 
 import app.baybook.data.PART
 import app.baybook.data.writeWhole
-import app.baybook.domain.model.Speaker
 import java.io.File
 
 /**
@@ -34,9 +33,4 @@ class SavedSpeechFiles(private val root: File) {
     }
 
     private fun file(request: SpeechRequest) = request.shelf?.let { File(File(root, it), request.keptAs) }
-
-    companion object {
-        /** Whose voice a passage by this name is in. */
-        fun speakerOf(name: String): Speaker? = Speaker.entries.firstOrNull { it.id == name.substringBefore('.') }
-    }
 }

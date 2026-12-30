@@ -8,7 +8,6 @@ import app.baybook.domain.error.AppException
 import app.baybook.domain.error.ErrorCode
 import app.baybook.domain.error.orDiskFull
 import app.baybook.domain.model.Book
-import app.baybook.domain.model.Speaker
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -44,8 +43,6 @@ data class Saving(
 data class SavedSpeech(
     /** Chapter id to how much of it is saved in its book's present voice, 0 to 1. */
     val parts: Map<String, Float> = emptyMap(),
-    /** Chapter id to a voice it is saved in, when it is not the present one. */
-    val others: Map<String, Speaker> = emptyMap(),
     /** Book id to the bytes its saved speech takes, in whatever voice. */
     val bytes: Map<String, Long> = emptyMap(),
     /** Null while there is nothing under way or left to go on with. */
@@ -97,9 +94,6 @@ class SavedSpeechStore(
             val passages = books.loadChapter(book.id, id).speech(book.voice)
             passages.count { it.keptAs in there }.toFloat() / passages.size
         }.filterValues { it > 0f }
-        val others = (names - parts.keys).mapNotNull { (id, there) ->
-            there.firstNotNullOfOrNull(SavedSpeechFiles::speakerOf)?.let { id to it }
-        }
         val bytes = files.bytes(book.id)
         val ids = book.chapters.mapTo(mutableSetOf()) { it.id }
         // Half done and not asked for: the app was closed on it, or another book came first.
@@ -107,7 +101,6 @@ class SavedSpeechStore(
         _state.update {
             it.copy(
                 parts = it.parts - ids + parts,
-                others = it.others - ids + others,
                 bytes = it.bytes + (book.id to bytes),
                 saving = it.saving ?: if (half.isEmpty()) null else Saving(book.id, half, paused = true),
             )
@@ -215,7 +208,6 @@ class SavedSpeechStore(
                 _state.update {
                     it.copy(
                         parts = it.parts + (chapterId to part()),
-                        others = it.others - chapterId,
                         bytes = it.bytes + (book.id to (it.bytes[book.id] ?: 0) + packed.size),
                     )
                 }

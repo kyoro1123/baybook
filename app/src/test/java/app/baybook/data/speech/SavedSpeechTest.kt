@@ -296,17 +296,16 @@ class SavedSpeechTest {
     }
 
     @Test
-    fun `in another voice a chapter says whose it has`() = runBlocking {
+    fun `what is saved in another voice does not count, and can still be deleted`() = runBlocking {
         store.add(book, listOf(ids[0]))
         until("done") { saving == null }
-        val before = book.voice.speaker
         books.setVoice(book.id, Speaker.ZH_FEMALE_2.id)
         book = books.observeBook(book.id).first()!!
         store.look(book)
         assertEquals(emptyMap<String, Float>(), store.state.value.parts)
-        assertEquals(mapOf(ids[0] to before), store.state.value.others)
+        assertTrue(store.state.value.bytes.getValue(book.id) > 0)
         store.remove(book, setOf(ids[0]))
-        until("deleted") { store.state.value.others.isEmpty() && files.bytes(book.id) == 0L }
+        until("deleted") { store.state.value.bytes[book.id] == 0L && files.bytes(book.id) == 0L }
     }
 
     @Test

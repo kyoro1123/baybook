@@ -17,11 +17,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.FileDownload
-import androidx.compose.material.icons.rounded.Schedule
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -63,7 +62,7 @@ import app.baybook.ui.reader.ChapterSearch
 import app.baybook.ui.theme.Palette
 import app.baybook.ui.voice.title
 
-/** The widest of what is said beside a row's sign, growing with the type. */
+/** The widest of what is said of a chapter, growing with the type. */
 private val StateWidth = 40.sp
 
 /** One chapter and how much of it is on the phone as sound, in the book's present voice. */
@@ -74,8 +73,6 @@ data class SpeechRow(
     val index: Int,
     /** 0 to 1. Null for a chapter with nothing to say, which cannot be saved. */
     val saved: Float?,
-    /** The voice it is saved in, when that is not the one the book has now. */
-    val other: Speaker? = null,
 ) {
     val started get() = saved != null && saved > 0f
 }
@@ -227,13 +224,17 @@ fun SavedSpeechList(
     }
 }
 
-/** How a chapter stands, and so what a tap on it does. */
-private enum class Sign(val icon: ImageVector?, @param:StringRes val words: Int?) {
-    None(null, null),
-    Missing(Icons.Rounded.FileDownload, R.string.save_speech),
-    Waiting(Icons.Rounded.Schedule, R.string.speech_waiting),
-    Doing(null, null),
-    Saved(Icons.Rounded.Check, R.string.speech_saved),
+/**
+ * How a chapter stands, and beside it what a tap does about it. Done, it is a tick and no more:
+ * a bin on every row was a wall of bins. All of them line drawings of one weight, which so
+ * many small ones in a column need.
+ */
+private enum class Sign(@param:StringRes val words: Int?, val icon: ImageVector?, @param:StringRes val says: Int?) {
+    None(R.string.chapter_no_text, null, null),
+    Missing(null, Icons.Rounded.ArrowDownward, R.string.save_speech),
+    Waiting(R.string.speech_waiting, Icons.Rounded.Close, R.string.stop_speech_title),
+    Doing(null, Icons.Rounded.Close, R.string.stop_speech_title),
+    Saved(null, Icons.Rounded.Check, R.string.speech_saved),
 }
 
 @Composable
@@ -258,34 +259,18 @@ private fun SpeechRowItem(row: SpeechRow, sign: Sign, onClick: () -> Unit) {
         // A column of its own, kept free where there is nothing to say: every title ends at the
         // same place, and what is saved can be told by running down the right-hand side.
         Text(
-            when {
-                sign == Sign.None -> stringResource(R.string.chapter_no_text)
-                // Rounded down: 100% is not said before it is true.
-                row.saved != null && row.started && row.saved < 1f -> "${(row.saved * 100).toInt()}%"
-                row.other != null && sign != Sign.Saved -> stringResource(row.other.title)
-                else -> ""
-            },
+            // Rounded down: 100% is not said before it is true.
+            if (sign == Sign.Doing || sign == Sign.Waiting && row.started) "${((row.saved ?: 0f) * 100).toInt()}%"
+            else sign.words?.let { stringResource(it) }.orEmpty(),
             style = MaterialTheme.typography.bodySmall,
-            color = Palette.SecondaryLabel,
+            color = if (sign == Sign.Doing) Palette.Label else Palette.SecondaryLabel,
             textAlign = TextAlign.End,
             maxLines = 1,
             modifier = Modifier.widthIn(min = with(LocalDensity.current) { StateWidth.toDp() }),
         )
-        // The widest of the signs, as it is seen, ends on the line; the others are centred on it.
-        if (sign != Sign.None) Crossfade(sign, Modifier.outset(end = 2.dp), tween(MOTION_MS), label = "sign") {
-            Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) {
-                if (it.icon != null) Icon(
-                    it.icon, it.words?.let { words -> stringResource(words) },
-                    tint = if (it == Sign.Saved) Palette.Label else Palette.SecondaryLabel,
-                    modifier = Modifier.size(20.dp),
-                ) else CircularProgressIndicator(
-                    progress = { row.saved ?: 0f },
-                    modifier = Modifier.size(18.dp),
-                    strokeWidth = 2.dp,
-                    color = Palette.Accent,
-                    trackColor = Palette.SecondaryFill,
-                )
-            }
+        // The widest of them, as it is seen, ends on the line.
+        if (sign.icon != null) Crossfade(sign, Modifier.outset(end = 3.5.dp), tween(MOTION_MS), label = "sign") {
+            Icon(it.icon ?: return@Crossfade, it.says?.let { says -> stringResource(says) }, tint = Palette.SecondaryLabel, modifier = Modifier.size(20.dp))
         }
     }
 }

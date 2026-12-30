@@ -164,7 +164,7 @@ fun LibraryScreen(
             SavedSpeechList(
                 chapters = book.chapters.map {
                     SpeechRow(
-                        it.id, it.title, it.index, if (it.sentenceCount == 0) null else speech.parts[it.id] ?: 0f, speech.others[it.id],
+                        it.id, it.title, it.index, if (it.sentenceCount == 0) null else speech.parts[it.id] ?: 0f,
                     )
                 },
                 currentId = book.lastChapterId,
