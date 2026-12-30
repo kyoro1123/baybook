@@ -136,9 +136,11 @@ fun ReaderState.on(event: ReaderEvent): Transition {
 private fun ReaderState.step(event: ReaderEvent): Transition = when (event) {
 
     // While a finger owns the position, the player's own advance is discarded. This
-    // single branch is the whole of "ownership transfers on touch".
+    // single branch is the whole of "ownership transfers on touch". So it is while a
+    // translation holds the voice back: the player may have gone on just before the pause
+    // reached it, and is taken back to this paragraph when the voice is.
     is ReaderEvent.PlaybackAdvanced -> when {
-        scrubbing -> Transition(this)
+        scrubbing || (resume && !event.skipped) -> Transition(this)
         // The player answering a seek of ours: already there, nothing to write.
         event.sentence == sentence -> Transition(this)
         // The paragraph the timer let it finish is finished. The next one opens with a

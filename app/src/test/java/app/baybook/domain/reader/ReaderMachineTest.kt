@@ -274,6 +274,19 @@ class ReaderMachineTest {
     }
 
     @Test
+    fun `translate pressed just as the voice goes on to the next paragraph still opens`() {
+        // The player had moved on before the pause reached it: no translation, and no voice either.
+        val looking = playing.on(translate).state
+        val (state, commands) = looking.on(ReaderEvent.PlaybackAdvanced(11))
+        assertEquals(looking, state)
+        assertTrue(commands.isEmpty())
+        assertEquals(
+            listOf(ReaderCommand.HideTranslation, ReaderCommand.SeekTo(10), ReaderCommand.Play),
+            state.on(translate).commands,
+        )
+    }
+
+    @Test
     fun `the sleep timer also stops a voice that was only waiting to go on`() {
         val dragging = playing.on(ReaderEvent.TouchDown).state.on(ReaderEvent.SleepReached).state
         val (lifted, commands) = dragging.on(ReaderEvent.TouchUp)
@@ -434,6 +447,9 @@ class ReaderMachineTest {
             // However the translation goes, a voice it stopped comes back; a finger hands it on, below.
             if (before.translating && before.resume && (event is ReaderEvent.Close || event is ReaderEvent.Toggle)) {
                 assertTrue("voice not given back: $case", after.playing)
+            }
+            if (before.resume && event is ReaderEvent.PlaybackAdvanced && !event.skipped) {
+                assertEquals("a voice held back moved something: $case", before, after)
             }
             if (event == ReaderEvent.TouchDown && !before.lastParagraph) {
                 assertEquals("a finger only holds the voice: $case", before.listening, after.listening)
