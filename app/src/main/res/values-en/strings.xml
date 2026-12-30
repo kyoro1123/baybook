@@ -20,7 +20,7 @@
     <string name="error_book_malformed">The file is damaged and can\'t be imported.</string>
     <string name="error_book_unsupported">Only EPUB, MOBI, AZW3 and TXT are supported.</string>
     <string name="error_book_duplicate">Already in your library.</string>
-    <string name="error_disk_full">Storage is full. Clear the cache in Settings.</string>
+    <string name="error_disk_full">Storage is full. Clear temporary files in Settings.</string>
     <string name="error_unknown">Something went wrong. Try again.</string>
     <string name="error_playback_unavailable">Can\'t play. Open the book again.</string>
     <string name="error_no_readable_chapters">This book has no readable text.</string>
@@ -165,15 +165,13 @@
     <string name="source_unreachable">Unreachable</string>
     <string name="performance">Performance</string>
     <string name="npu">NPU acceleration</string>
-    <string name="turn_on">Turn on</string>
-    <string name="turn_off">Turn off</string>
     <string name="npu_unsupported">Needs a Snapdragon 8 Gen 2 or later</string>
     <string name="npu_failed">Could not start, using the CPU</string>
-    <string name="npu_hint">Experimental. If something goes wrong, turn it off and clear the cache.</string>
+    <string name="npu_hint">Experimental. If something goes wrong, turn it off and clear temporary files.</string>
     <string name="storage">Storage</string>
-    <string name="cache">Cache</string>
-    <string name="clear_cache_title">Clear the cache?</string>
-    <string name="clear_cache_message">Speech and translations will be made again. Your place is kept.</string>
+    <string name="cache">Temporary files</string>
+    <string name="clear_cache_title">Clear temporary files?</string>
+    <string name="clear_cache_message">Chapters you saved and your place are kept.</string>
 
     <!-- The app itself -->
     <string name="news_title">What’s new</string>

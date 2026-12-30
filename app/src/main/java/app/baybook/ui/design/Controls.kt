@@ -8,6 +8,7 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -32,6 +33,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -61,10 +63,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
@@ -430,35 +435,115 @@ fun TextAction(
     color: Color = Palette.Accent,
     /** At the start of its row, where the word begins on the line everything else begins on. */
     leading: Boolean = false,
+    /** Before the word, where its colour alone does not tell it from other actions. */
+    icon: ImageVector? = null,
 ) {
-    Box(
+    val ink = if (enabled) color else Palette.TertiaryLabel
+    Row(
         Modifier
             .heightIn(min = 48.dp)
             .widthIn(min = 48.dp)
             .pressable(enabled = enabled, onClick = onClick),
-        contentAlignment = if (leading) Alignment.CenterStart else Alignment.CenterEnd,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp, if (leading) Alignment.Start else Alignment.End),
     ) {
+        if (icon != null) Icon(icon, null, tint = ink, modifier = Modifier.outset(start = 4.dp).size(22.dp))
         Text(
             text,
             style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
-            color = if (enabled) color else Palette.TertiaryLabel,
+            color = ink,
             maxLines = 1,
         )
     }
 }
 
+// ── Choice ────────────────────────────────────────────────────────────────────
+
 /**
- * A plain dot, like the one the system shows while the microphone is on: green while the
- * thing works, red while it does not. It only shows; the button at the end of the row is
- * what is pressed, and says what it will do.
+ * On or off, at the end of a row. Flat at rest; held, its knob lifts into the same drop of
+ * glass as the other controls' marks and goes with the finger, and what it is over when let go
+ * is what it becomes. A tap sends it across. Sizes after the switch in AndroidLiquidGlass.
  */
 @Composable
-fun Lamp(working: Boolean) {
-    val light by animateColorAsState(if (working) Palette.Working else Palette.Failing, tween(MOTION_MS), label = "lamp")
-    Box(Modifier.size(8.dp).background(light, CircleShape))
+fun Toggle(on: Boolean, onChange: (Boolean) -> Unit, label: String, enabled: Boolean = true) {
+    val haptic = rememberHaptics()
+    val change by rememberUpdatedState(onChange)
+    // Ahead of [on], which comes back by way of the disk: the knob would start for home meanwhile.
+    var wanted by remember { mutableStateOf(on) }
+    LaunchedEffect(on) { wanted = on }
+    fun turn(to: Boolean) {
+        if (to == wanted) return
+        wanted = to
+        haptic(if (to) Haptic.ToggleOn else Haptic.ToggleOff)
+        change(to)
+    }
+    // 0 is off, 1 is on.
+    var finger by remember { mutableStateOf<Float?>(null) }
+    val press = remember { MutableInteractionSource() }
+    val pressed by press.collectIsPressedAsState()
+    val target = if (wanted) 1f else 0f
+    val mark = rememberMark(target, { finger })
+    val travelling by remember(mark, target) { derivedStateOf { abs(mark.at - target) > 0.04f } }
+    val lift = rememberLift(Drop.Knob, finger != null || pressed || travelling)
+    val density = LocalDensity.current
+    val (off, working, knob) = Triple(Palette.TertiaryLabel, Palette.Working, Palette.Knob)
+
+    Canvas(
+        Modifier
+            .size(ToggleWidth, 48.dp)
+            .graphicsLayer { alpha = if (enabled) 1f else 0.4f }
+            .pointerInput(enabled) {
+                if (!enabled) return@pointerInput
+                var at = 0f
+                detectHorizontalDragGestures(
+                    onDragStart = {
+                        at = mark.at
+                        finger = at
+                    },
+                    onDragEnd = {
+                        turn(at >= 0.5f)
+                        finger = null
+                    },
+                    onDragCancel = { finger = null },
+                ) { _, by ->
+                    at += by / KnobTravel.toPx()
+                    finger = elastic(at, 0f..1f, 0.2f)
+                }
+            }
+            .toggleable(wanted, press, indication = null, enabled = enabled, role = Role.Switch) { turn(it) }
+            .semantics { contentDescription = label }
+            .droplet(
+                Drop.Knob,
+                DpSize(60.dp, 36.dp),
+                lift = { lift.value },
+                centre = { with(density) { Offset((KnobInset + KnobWidth / 2 + KnobTravel * mark.at).toPx(), 24.dp.toPx()) } },
+                speed = { with(density) { mark.speed * KnobTravel.toPx() } },
+            ),
+    ) {
+        val top = (size.height - ToggleHeight.toPx()) / 2
+        drawRoundRect(
+            lerp(off, working, mark.at.coerceIn(0f, 1f)),
+            Offset(0f, top),
+            Size(size.width, ToggleHeight.toPx()),
+            CornerRadius(ToggleHeight.toPx() / 2),
+        )
+        val high = ToggleHeight - KnobInset * 2
+        drawRoundRect(
+            knob,
+            Offset((KnobInset + KnobTravel * mark.at).toPx(), top + KnobInset.toPx()),
+            Size(KnobWidth.toPx(), high.toPx()),
+            CornerRadius(high.toPx() / 2),
+            // The knob is what the drop is made of: one gives way to the other.
+            alpha = if (DropsShown) (1f - lift.value * 1.6f).coerceIn(0f, 1f) else 1f,
+        )
+    }
 }
 
-// ── Choice ────────────────────────────────────────────────────────────────────
+private val ToggleWidth = 64.dp
+private val ToggleHeight = 28.dp
+private val KnobWidth = 40.dp
+private val KnobInset = 2.dp
+private val KnobTravel = ToggleWidth - KnobWidth - KnobInset * 2
 
 /**
  * A segmented control: the options lie straight on the surface, the chosen one in a pale
@@ -701,8 +786,6 @@ fun RowDivider() {
 @Composable
 fun ListRow(
     title: String,
-    /** Right after the title. */
-    mark: (@Composable () -> Unit)? = null,
     /** Plain, or an [AnnotatedString] with a word in it styled as a link. */
     subtitle: CharSequence? = null,
     leading: (@Composable () -> Unit)? = null,
@@ -721,16 +804,7 @@ fun ListRow(
     ) {
         leading?.invoke()
         Column(Modifier.weight(1f).padding(vertical = 10.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    title,
-                    style = MaterialTheme.typography.bodyLarge,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                mark?.invoke()
-            }
+            Text(title, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (!subtitle.isNullOrEmpty()) {
                 Text(
                     subtitle as? AnnotatedString ?: AnnotatedString(subtitle.toString()),

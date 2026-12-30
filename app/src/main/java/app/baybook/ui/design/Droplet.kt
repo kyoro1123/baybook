@@ -95,7 +95,7 @@ fun rememberMark(target: Float, finger: () -> Float?, key: Any? = null): Mark {
 }
 
 /**
- * The two drops, with the springs and the curve iOS gives each, all by the drop's height. A
+ * The drops, with the springs and the curve iOS gives each, all by the drop's height. A
  * slider's handle bobs a little and sinks slowly; what marks a choice comes up steadily and is
  * curved only at its very edge, so that the word in it stays a word.
  */
@@ -106,8 +106,15 @@ enum class Drop(
     internal val bend: Float,
     /** How large it is as it starts to lift: as large as what it lifts from. */
     internal val rest: Float,
+    /** How large what is under it looks through it. */
+    internal val zoom: Float = 1.16f,
 ) {
     Handle(spring(0.625f, 541f), spring(0.7f, 158f), depth = 0.18f, bend = 0.30f, rest = 0.45f),
+    /**
+     * A switch's: a slider's handle, from a knob that is large already. The track looks smaller
+     * through it, with clear glass all round; larger, it filled the drop with its one colour.
+     */
+    Knob(spring(0.625f, 541f), spring(0.7f, 158f), depth = 0.18f, bend = 0.30f, rest = 0.67f, zoom = 0.75f),
     Choice(spring(1f, 632f), spring(1f, 632f), depth = 0.10f, bend = 0.15f, rest = 0.82f),
 }
 
@@ -171,6 +178,7 @@ private fun Modifier.lensDrop(drop: Drop, whole: DpSize, lift: () -> Float, cent
         )
         shader.setFloatUniform("lift", up.coerceIn(0f, 1f))
         shader.setFloatUniform("curve", drop.depth * height, drop.bend * height)
+        shader.setFloatUniform("zoom", drop.zoom)
         shader.setFloatUniform("dp", density)
         shader.setFloatUniform("day", day)
         layer.record(size = IntSize(ceil(size.width + 2 * margin).toInt(), ceil(size.height + 2 * margin).toInt())) {
@@ -188,7 +196,7 @@ private val DropRoom = 28.dp
 /**
  * The content is transparent but for its words and lines; the panel shows between them. So
  * light and shade are laid over in white and black, and what the drop shows is the control
- * itself, a little larger, bent at the rim.
+ * itself, a little larger or smaller, bent at the rim.
  */
 private const val DROP = """
 uniform shader content;
@@ -196,6 +204,7 @@ uniform float2 centre;
 uniform float2 half_;
 uniform float lift;
 uniform float2 curve;
+uniform float zoom;
 uniform float dp;
 uniform float day;
 $SHAPE
@@ -211,7 +220,7 @@ half4 main(float2 at) {
 
     float x = 1.0 - clamp(inside / curve.x, 0.0, 1.0);
     float2 n = outward(c, half_, r);
-    float4 seen = float4(content.eval(centre + c / 1.16 - n * (1.0 - sqrt(1.0 - x * x)) * curve.y));
+    float4 seen = float4(content.eval(centre + c / zoom - n * (1.0 - sqrt(1.0 - x * x)) * curve.y));
     seen = rim(seen, inside / dp, dot(n, LIGHT), day);
     return half4(mix(own, seen, clamp(inside + 0.5, 0.0, 1.0) * min(1.0, lift * 1.6)));
 }

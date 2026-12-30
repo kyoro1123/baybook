@@ -22,7 +22,7 @@
     <string name="error_book_malformed">文件已损坏，无法导入</string>
     <string name="error_book_unsupported">只支持 EPUB、MOBI、AZW3 和 TXT</string>
     <string name="error_book_duplicate">书库里已经有了</string>
-    <string name="error_disk_full">存储空间不足，可在设置里清除缓存</string>
+    <string name="error_disk_full">存储空间不足，可在设置里清除临时缓存</string>
     <string name="error_unknown">出错了，请重试</string>
     <string name="error_playback_unavailable">无法播放，请重新打开这本书</string>
     <string name="error_no_readable_chapters">这本书没有可读的文字</string>
@@ -168,15 +168,13 @@
     <string name="source_speed" translatable="false">%1$.1f MB/s</string>
     <string name="performance">性能</string>
     <string name="npu">NPU 加速</string>
-    <string name="turn_on">开启</string>
-    <string name="turn_off">关闭</string>
     <string name="npu_unsupported">需要骁龙 8 Gen 2 及以上处理器</string>
     <string name="npu_failed">没能启用，正在用 CPU</string>
-    <string name="npu_hint">实验性功能。如有异常，请关闭并清除缓存。</string>
+    <string name="npu_hint">实验性功能，异常时请关闭并清除缓存。</string>
     <string name="storage">存储</string>
-    <string name="cache">缓存</string>
-    <string name="clear_cache_title">清除缓存？</string>
-    <string name="clear_cache_message">朗读和译文会重新生成，阅读进度不变。</string>
+    <string name="cache">临时缓存</string>
+    <string name="clear_cache_title">清除临时缓存？</string>
+    <string name="clear_cache_message">自己缓存的章节和阅读进度都会保留。</string>
 
     <!-- The app itself -->
     <string name="news_title">更新内容</string>

@@ -37,8 +37,6 @@ import app.baybook.domain.model.megabytes
 import app.baybook.ui.design.CornerButtons
 import app.baybook.ui.design.GlassAlert
 import app.baybook.ui.design.GlassScaffold
-import app.baybook.ui.design.Haptic
-import app.baybook.ui.design.Lamp
 import app.baybook.ui.design.LargeTitle
 import app.baybook.ui.design.ListRow
 import app.baybook.ui.design.MOTION_MS
@@ -47,9 +45,9 @@ import app.baybook.ui.design.RowDivider
 import app.baybook.ui.design.Section
 import app.baybook.ui.design.SegmentedControl
 import app.baybook.ui.design.TextAction
+import app.baybook.ui.design.Toggle
 import app.baybook.ui.design.Tick
 import app.baybook.ui.design.crossFade
-import app.baybook.ui.design.rememberHaptics
 import app.baybook.ui.theme.Palette
 
 @Composable
@@ -192,11 +190,9 @@ fun SettingsContent(
             // Right above the cache, which it sends the reader to.
             if (npu != null) {
                 item {
-                    val haptic = rememberHaptics()
                     Section(header = stringResource(R.string.performance)) {
                         ListRow(
                             title = stringResource(R.string.npu),
-                            mark = { Lamp(working = npu.on && !npu.failed) },
                             subtitle = stringResource(
                                 when {
                                     !npu.supported -> R.string.npu_unsupported
@@ -205,21 +201,7 @@ fun SettingsContent(
                                 }
                             ),
                             trailing = {
-                                AnimatedContent(
-                                    targetState = npu.on,
-                                    transitionSpec = { crossFade() },
-                                    contentAlignment = Alignment.CenterEnd,
-                                    label = "npu",
-                                ) { on ->
-                                    TextAction(
-                                        stringResource(if (on) R.string.turn_off else R.string.turn_on),
-                                        onClick = {
-                                            haptic(if (on) Haptic.ToggleOff else Haptic.ToggleOn)
-                                            onNpu(!on)
-                                        },
-                                        enabled = npu.supported,
-                                    )
-                                }
+                                Toggle(npu.on, onNpu, label = stringResource(R.string.npu), enabled = npu.supported)
                             },
                         )
                     }

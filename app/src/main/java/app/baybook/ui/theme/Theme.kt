@@ -46,9 +46,10 @@ class Colours(
     val Destructive: Color,
     /** Behind the white words of the button that destroys something. */
     val DestructiveFill: Color,
-    /** The lamps of what works and of what does not: purer than any word's colour, or they would not seem lit. */
+    /** A switch that is on: green, as everywhere. The accent would be a warning by day. */
     val Working: Color,
-    val Failing: Color,
+    /** The knob on a switch, over either of its colours. */
+    val Knob: Color,
     /** Over the page while a sheet or an alert is up. */
     val Scrim: Color,
     /** The marks a reader puts on books: one colour each, the rainbow several. */
@@ -77,7 +78,7 @@ val DarkColours = Color(0xFFECEFF4).let { label ->
         Destructive = Color(0xFFF4ADB3),
         DestructiveFill = Color(0xFFB24C57),
         Working = Color(0xFF30D158),
-        Failing = Color(0xFFFF6259),
+        Knob = label,
         Scrim = Color.Black.copy(alpha = 0.45f),
         Stars = stars(0xFFF0655C, 0xFFEFC03F, 0xFF5CC98A, 0xFF5AA9F2, 0xFFA98BF5, 0xFFF48FC0),
     )
@@ -98,7 +99,7 @@ val LightColours = Color(0xFF3A322A).let { label ->
         Destructive = Color(0xFFAF3029),
         DestructiveFill = Color(0xFFAF3029),
         Working = Color(0xFF12983C),
-        Failing = Color(0xFFE0352B),
+        Knob = Color.White,
         Scrim = Color.Black.copy(alpha = 0.28f),
         Stars = stars(0xFFC93A32, 0xFFA87900, 0xFF23824C, 0xFF2468B8, 0xFF7048C8, 0xFFC23E84),
     )

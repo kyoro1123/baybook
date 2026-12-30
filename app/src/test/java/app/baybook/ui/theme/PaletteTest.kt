@@ -33,11 +33,9 @@ class PaletteTest {
     }
 
     @Test
-    fun `the lamps can be seen on every surface`() = everySurface { colours, surface, where ->
-        for (lamp in listOf(colours.Working, colours.Failing)) {
-            val ratio = contrast(lamp, surface)
-            assertTrue("$where: $ratio", ratio >= 3.0)
-        }
+    fun `a switch that is on can be seen on every surface`() = everySurface { colours, surface, where ->
+        val ratio = contrast(colours.Working, surface)
+        assertTrue("$where: $ratio", ratio >= 3.0)
     }
 
     /** Signs rather than words, so 3:1. */

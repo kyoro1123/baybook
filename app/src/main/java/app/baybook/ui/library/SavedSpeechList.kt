@@ -17,6 +17,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -179,6 +180,8 @@ fun SavedSpeechList(
                 onClick = { deleting = there },
                 color = Palette.Destructive,
                 leading = true,
+                // By day the accent is a red too, and "select all" is in it.
+                icon = Icons.Rounded.DeleteOutline,
             )
             // As wide with any of its words, so that it does not jump from one to the next.
             val button = Modifier.widthIn(min = 148.dp)

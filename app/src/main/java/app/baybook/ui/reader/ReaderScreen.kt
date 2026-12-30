@@ -111,6 +111,7 @@ import app.baybook.ui.design.droplet
 import app.baybook.ui.design.elastic
 import app.baybook.ui.design.panel
 import app.baybook.ui.design.perform
+import app.baybook.ui.design.outset
 import app.baybook.ui.design.pressable
 import app.baybook.ui.design.rememberHaptics
 import app.baybook.ui.design.rememberLastNonNull
@@ -591,8 +592,10 @@ private fun ScrubBar(
     BoxWithConstraints(
         Modifier
             .fillMaxWidth()
-            // Taller than the line in it: play is just below, and a thumb is not exact.
-            .height(40.dp)
+            // Taller than the line in it, and reaching down round play, which comes first where
+            // the two meet: a thumb is not exact.
+            .outset(bottom = 8.dp)
+            .height(48.dp)
             .semantics { contentDescription = description }
             .pointerInput(enabled) {
                 if (!enabled) return@pointerInput
@@ -626,7 +629,7 @@ private fun ScrubBar(
     ) {
         val edge = with(LocalDensity.current) { inset.toPx() }
         val track = constraints.maxWidth - 2 * edge
-        val middle = constraints.maxHeight / 2f
+        val middle = with(LocalDensity.current) { 20.dp.toPx() }
         // The knob stops where its own edge meets the line's end. Held, it keeps in by as much
         // as the ends can be pulled: the drop is wide, and the panel would cut it off.
         val (resting, room) = with(LocalDensity.current) { 3.5.dp.toPx() to ScrubGive.toPx() }
@@ -781,13 +784,6 @@ fun ReadingSettings(
                 onSelect = { onRate(RATES[it]) },
             )
         }
-        Section(header = stringResource(R.string.speech_source), gap = TightSectionGap) {
-            SegmentedControl(
-                options = listOf(stringResource(R.string.speech_live), stringResource(R.string.speech_saved_only)),
-                selected = if (savedOnly) 1 else 0,
-                onSelect = { onSavedOnly(it == 1) },
-            )
-        }
         // One row of segments, like speed: as a list of five rows it took half the panel.
         Section(header = stringResource(R.string.sleep_timer), gap = TightSectionGap) {
             val options = SleepOption.entries
@@ -795,6 +791,13 @@ fun ReadingSettings(
                 options = options.map { it.label() },
                 selected = options.indexOf(sleep),
                 onSelect = { onSleep(options[it]) },
+            )
+        }
+        Section(header = stringResource(R.string.speech_source), gap = TightSectionGap) {
+            SegmentedControl(
+                options = listOf(stringResource(R.string.speech_live), stringResource(R.string.speech_saved_only)),
+                selected = if (savedOnly) 1 else 0,
+                onSelect = { onSavedOnly(it == 1) },
             )
         }
     }
