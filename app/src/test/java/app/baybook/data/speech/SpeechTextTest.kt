@@ -41,31 +41,6 @@ class SpeechTextTest {
     }
 
     @Test
-    fun `short sentences are spoken whole`() {
-        assertEquals(listOf("今天天气很好，我们去公园吧。"), speechPieces("今天天气很好，我们去公园吧。"))
-    }
-
-    @Test
-    fun `long sentences split at clause marks and lose nothing`() {
-        val clause = "这是一个相当长的分句用来测试切分逻辑是否正常工作，"
-        val text = clause.repeat(14) + "最后结束。"
-        val pieces = speechPieces(text)
-        assertTrue(pieces.size > 1)
-        assertEquals(text, pieces.joinToString(""))
-        pieces.dropLast(1).forEach { assertTrue(it.endsWith("，")) }
-        pieces.forEach { assertTrue(units(it) <= 160) }
-    }
-
-    @Test
-    fun `a short last piece rides with the one before`() {
-        val clause = "这是一个相当长的分句用来测试切分逻辑是否正常工作，"
-        val text = clause.repeat(7) + "完了。"
-        val pieces = speechPieces(text)
-        assertEquals(text, pieces.joinToString(""))
-        pieces.forEach { assertTrue("$it", units(it) >= 40) }
-    }
-
-    @Test
     fun `a paragraph ending without punctuation still gets a pause`() {
         assertEquals("第一章。他来了。", cleanForTts("第一章\n他来了。"))
         assertEquals("Chapter One. He came.", cleanForTts("Chapter One\nHe came."))
@@ -84,9 +59,9 @@ class SpeechTextTest {
     fun `a runaway is cut to seconds, ordinary speech is never cut`() {
         // "（1779）" once ran to 40 s; the model makes 15 frames a second.
         assertTrue(maxFrames("（1779）") / 15.0 < 5)
-        // A full piece read slowly, at about three characters a second, still fits.
-        val piece = "这".repeat(160)
-        assertTrue(maxFrames(piece) / 15.0 > 160 / 3.0)
+        // A long passage read slowly, at about three characters a second, still fits.
+        val passage = "这".repeat(240)
+        assertTrue(maxFrames(passage) / 15.0 > 240 / 3.0)
     }
 
     @Test

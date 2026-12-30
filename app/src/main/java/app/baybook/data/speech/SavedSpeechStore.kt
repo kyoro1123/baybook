@@ -58,23 +58,23 @@ data class SavedSpeech(
  *
  * Whether it runs is decided here and nowhere else, and only three things end it: being
  * paused, the voice or the book itself changing under it, and not being able to go on.
- * Listening, translating or leaving the screen only make it wait its turn, which is the
- * [SpeechSynthesizer]'s business. Every screen shows this one [state].
+ * Listening, translating or leaving the screen only make it wait its [Turn]. Every screen shows this one [state].
  */
 @Singleton
 class SavedSpeechStore(
     private val files: SavedSpeechFiles,
-    private val synthesizer: SpeechSynthesizer,
+    private val recorder: SpeechRecorder,
+    private val packer: SpeechPacker,
     private val books: BookRepository,
     private val scope: CoroutineScope,
     /** Keeps the app alive while there is something to save. */
     private val stayAlive: () -> Unit,
 ) {
     @Inject constructor(
-        files: SavedSpeechFiles, synthesizer: SpeechSynthesizer, books: BookRepository,
+        files: SavedSpeechFiles, recorder: SpeechRecorder, packer: SpeechPacker, books: BookRepository,
         @ApplicationContext context: Context,
     ) : this(
-        files, synthesizer, books, CoroutineScope(SupervisorJob() + Dispatchers.IO), { SavingService.start(context) },
+        files, recorder, packer, books, CoroutineScope(SupervisorJob() + Dispatchers.IO), { SavingService.start(context) },
     )
 
     private val _state = MutableStateFlow(SavedSpeech())
@@ -132,26 +132,29 @@ class SavedSpeechStore(
         val there = files.names(book.id, chapterId).toMutableSet()
 
         /** False when the chapter was deleted while this was being made: it must not come back. */
-        suspend fun keep(passage: SpeechRequest, packed: ByteArray): Boolean = counting.withLock {
-            if (!isAsked(chapterId)) return false
-            files.put(passage, packed)
-            there += passage.keptAs
-            val part = passages.count { it.keptAs in there }.toFloat() / passages.size
-            _state.update {
-                it.copy(
-                    parts = it.parts + (chapterId to part),
-                    others = it.others - chapterId,
-                    bytes = it.bytes + (book.id to (it.bytes[book.id] ?: 0) + packed.size),
-                )
+        suspend fun keep(passage: SpeechRequest, pcm: ByteArray): Boolean {
+            val packed = packer.pack(pcm)
+            counting.withLock {
+                if (!isAsked(chapterId)) return false
+                files.put(passage, packed)
+                there += passage.keptAs
+                val part = passages.count { it.keptAs in there }.toFloat() / passages.size
+                _state.update {
+                    it.copy(
+                        parts = it.parts + (chapterId to part),
+                        others = it.others - chapterId,
+                        bytes = it.bytes + (book.id to (it.bytes[book.id] ?: 0) + packed.size),
+                    )
+                }
             }
-            true
+            return true
         }
 
         var next = 0
         while (next < passages.size && isAsked(chapterId)) {
             if (passages[next].keptAs in there) next++
-            // Interrupted, a take leaves off early, and the next one starts from there.
-            else synthesizer.make(passages.takeFrom(next)).takeWhile { keep(passages[next++], it) }.collect()
+            // Interrupted, it leaves off early, and the next go starts from there.
+            else recorder.record(passages.takeFrom(next)).takeWhile { keep(passages[next++], it) }.collect()
         }
     }
 

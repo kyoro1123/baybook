@@ -2,9 +2,15 @@ package app.baybook.data.speech
 
 import android.app.Application
 import android.net.Uri
+import android.os.Looper
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.room.Room
+import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
 import app.baybook.data.db.AppDatabase
 import app.baybook.data.repository.BookRepository
+import app.baybook.data.repository.SettingsStore
 import app.baybook.domain.error.AppException
 import app.baybook.domain.error.ErrorCode
 import app.baybook.domain.model.Book
@@ -19,6 +25,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -32,12 +39,12 @@ import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.io.File
-import java.io.FileNotFoundException
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 /** What stops the saving of speech, and what must not. */
 @RunWith(RobolectricTestRunner::class)
@@ -49,6 +56,7 @@ class SavedSpeechTest {
 
     /** Says each passage in a few milliseconds, or not at all while [held]. */
     private class FakeVoice : Voice {
+        val asked = AtomicInteger()
         val said = CopyOnWriteArrayList<String>()
         val finished = CopyOnWriteArrayList<String>()
         /** How many passages each go was asked for. */
@@ -58,12 +66,10 @@ class SavedSpeechTest {
         @Volatile var broken: AppException? = null
         /** The passage it only gets through alone. */
         @Volatile var hard: String? = null
-        @Volatile private var cancelled = false
 
-        override fun synthesize(
-            texts: List<String>, speaker: Speaker, language: Language, seed: Long, lead: Lead, sink: PcmSink,
-        ): Boolean {
-            cancelled = false
+        override fun say(passages: List<SpeechRequest>, sink: PcmSink): Boolean {
+            val texts = passages.map { it.text }
+            asked.incrementAndGet()
             broken?.let { throw it }
             takes += texts.size
             speaking = true
@@ -73,13 +79,11 @@ class SavedSpeechTest {
                     said += text
                     var steps = 0
                     while (steps < 3 || held) {
-                        if (cancelled) return false
+                        if (!sink.isWanted()) return false
                         Thread.sleep(1)
-                        // Silence while held: the real one keeps asking whether to go on.
-                        val pcm = ShortArray(if (steps++ < 3) 100 else 0) { sound(text) }
-                        if (!sink.onPcm(pcm, pcm.size)) return false
+                        if (steps++ < 3) sink.onPcm(sound(text))
                     }
-                    if (i < texts.lastIndex) sink.onPassage(300 * (i + 1))
+                    sink.onPassage(600 * (i + 1))
                     finished += text
                 }
                 return true
@@ -88,26 +92,25 @@ class SavedSpeechTest {
             }
         }
 
-        override fun cancel() { cancelled = true }
-        override fun release() = Unit
     }
 
     private companion object {
         /** Every passage a sound of its own. */
-        fun sound(text: String): Short = text.hashCode().toShort()
+        fun sound(text: String) = ByteArray(200) { text.hashCode().toByte() }
     }
 
     private object Plain : SpeechPacker {
-        override fun pack(pcm: ByteArray, length: Int) = pcm.copyOf(length)
-        override fun unpack(packed: ByteArray, sink: (ByteArray, Int) -> Unit) = sink(packed, packed.size)
+        override fun pack(pcm: ByteArray) = pcm
+        override fun unpack(packed: ByteArray, sink: (ByteArray) -> Unit) = sink(packed)
     }
 
     private val context: Application = RuntimeEnvironment.getApplication()
     private val db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).allowMainThreadQueries().build()
-    private val books = BookRepository(db.bookDao(), db.chapterDao(), context)
+    private val books = BookRepository(db.bookDao(), context)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val voice = FakeVoice()
     private val gate = InferenceGate()
+    private val settings = SettingsStore(PreferenceDataStoreFactory.create(scope = scope) { File(tmp.root, "settings.preferences_pb") })
     private lateinit var cache: SpeechCache
     private lateinit var files: SavedSpeechFiles
     private lateinit var synthesizer: SpeechSynthesizer
@@ -121,8 +124,8 @@ class SavedSpeechTest {
     fun setUp() = runBlocking {
         cache = SpeechCache(tmp.newFolder("speech"))
         files = SavedSpeechFiles(tmp.newFolder("saved"))
-        synthesizer = SpeechSynthesizer(voice, cache, files, gate, Plain)
-        store = SavedSpeechStore(files, synthesizer, books, scope) {}
+        synthesizer = SpeechSynthesizer(voice, gate, files, cache, Plain, settings)
+        store = SavedSpeechStore(files, SpeechRecorder(voice, gate), Plain, books, scope) {}
         book = import("甲")
         assertEquals(3, book.chapters.size)
     }
@@ -186,9 +189,7 @@ class SavedSpeechTest {
         until("done") { saving == null }
         assertTrue(voice.takes.first() > 1)
         for (passage in passages(0)) {
-            val pcm = files.get(passage)!!.readBytes()
-            assertEquals(600, pcm.size)
-            assertEquals(List(300) { sound(passage.text) }, List(300) { ByteBuffer.wrap(pcm).order(ByteOrder.LITTLE_ENDIAN).getShort(it * 2) })
+            assertArrayEquals(sound(passage.text) + sound(passage.text) + sound(passage.text), files.get(passage)!!.readBytes())
         }
     }
 
@@ -234,10 +235,10 @@ class SavedSpeechTest {
     fun `a translation is waited for`() = runBlocking {
         midway()
         // It does not wait for the rest of the take.
-        gate.translating {
+        gate.take(Turn.TRANSLATING) {
             voice.held = false
             val before = voice.said.size
-            delay(50)
+            Thread.sleep(50)
             assertEquals(before, voice.said.size)
             assertEquals(false, saving?.paused)
         }
@@ -251,8 +252,8 @@ class SavedSpeechTest {
     fun `clearing what was heard and the way of reading leave it alone`() = runBlocking {
         midway()
         cache.clear()
-        synthesizer.savedOnly = true
-        synthesizer.savedOnly = false
+        settings.setSavedSpeechOnly(true)
+        settings.setSavedSpeechOnly(false)
         store.look(book)
         goesOn()
     }
@@ -363,14 +364,29 @@ class SavedSpeechTest {
     fun `reading only what is saved never wakes the voice`() = runBlocking {
         store.save(book, setOf(ids[0]))
         until("done") { saving == null }
-        synthesizer.savedOnly = true
+        settings.setSavedSpeechOnly(true)
         val made = voice.said.size
         assertNotNull(synthesizer.open(passages(0).first()))
-        val missing = assertThrows(FileNotFoundException::class.java) { runBlocking { synthesizer.open(passages(1).first()) } }
-        assertEquals(ErrorCode.SPEECH_NOT_SAVED, (missing.cause as AppException).code)
-        assertEquals(ErrorCode.SPEECH_NOT_SAVED, synthesizer.failure?.code)
+        val missing = assertThrows(AppException::class.java) { runBlocking { synthesizer.open(passages(1).first()) } }
+        assertEquals(ErrorCode.SPEECH_NOT_SAVED, missing.code)
         // Trying a voice out belongs to no book.
         synthesizer.open(passages(1).first().copy(shelf = null))
         until("the sample said") { voice.said.size == made + 1 }
+    }
+
+    @Test
+    fun `what went wrong reaches the reading screen, at once`() = runBlocking {
+        voice.broken = AppException(ErrorCode.MODEL_MISSING)
+        var told: PlaybackException? = null
+        val player = speechPlayer(context, synthesizer).build()
+        player.addListener(object : Player.Listener {
+            override fun onPlayerError(error: PlaybackException) { told = error }
+        })
+        player.setMediaItem(MediaItem.fromUri(passages(0).first().toUri()))
+        player.prepare()
+        until("told") { shadowOf(Looper.getMainLooper()).idleFor(10, TimeUnit.MILLISECONDS); told != null }
+        player.release()
+        assertEquals(ErrorCode.MODEL_MISSING, errorCodeOf(told!!))
+        assertEquals(1, voice.asked.get())
     }
 }

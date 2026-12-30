@@ -8,10 +8,10 @@ import java.nio.ByteBuffer
 
 /** How speech is packed for keeping; apart from [SpeechCodec], which only runs on a phone. */
 interface SpeechPacker {
-    fun pack(pcm: ByteArray, length: Int): ByteArray
+    fun pack(pcm: ByteArray): ByteArray
 
-    /** Hands [sink] the sound as it comes, a buffer and how much of it. */
-    fun unpack(packed: ByteArray, sink: (ByteArray, Int) -> Unit)
+    /** Hands [sink] the sound as it comes. */
+    fun unpack(packed: ByteArray, sink: (ByteArray) -> Unit)
 }
 
 /**
@@ -23,7 +23,8 @@ interface SpeechPacker {
  * A packed passage is its length in bytes unpacked, then each AAC frame after its size.
  */
 object SpeechCodec : SpeechPacker {
-    override fun pack(pcm: ByteArray, length: Int): ByteArray {
+    override fun pack(pcm: ByteArray): ByteArray {
+        val length = pcm.size
         val format = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, NativeTts.SAMPLE_RATE, 1).apply {
             setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC)
             setInteger(MediaFormat.KEY_BIT_RATE, BIT_RATE)
@@ -47,7 +48,7 @@ object SpeechCodec : SpeechPacker {
         return ByteBuffer.allocate(Int.SIZE_BYTES + frames.size()).putInt(length).put(frames.toByteArray()).array()
     }
 
-    override fun unpack(packed: ByteArray, sink: (ByteArray, Int) -> Unit) {
+    override fun unpack(packed: ByteArray, sink: (ByteArray) -> Unit) {
         val input = ByteBuffer.wrap(packed)
         var left = input.getInt()
         var skip = LEAD_BYTES
@@ -68,7 +69,7 @@ object SpeechCodec : SpeechPacker {
             buffer.position(buffer.position() + dropped)
             val pcm = ByteArray(minOf(buffer.remaining(), left)).also(buffer::get)
             left -= pcm.size
-            sink(pcm, pcm.size)
+            sink(pcm)
         }
     }
 

@@ -1,5 +1,7 @@
 package app.baybook.data.speech
 
+import app.baybook.data.PART
+import app.baybook.data.writeWhole
 import java.io.File
 
 /**
@@ -32,18 +34,12 @@ class SpeechCache(
         return file
     }
 
-    /** Written beside the target and renamed into place: a reader never sees half a file. */
-    fun put(key: String, packed: ByteArray) {
+    fun put(key: String, packed: ByteArray) = synchronized(lock) {
         val file = file(key)
-        file.parentFile?.mkdirs()
-        val part = File(file.path + ".part")
-        part.writeBytes(packed)
-        synchronized(lock) {
-            val replaced = file.length()
-            part.renameTo(file)
-            if (total >= 0) total += packed.size - replaced
-            if (sizeLocked() > limitBytes) trimLocked()
-        }
+        val replaced = file.length()
+        file.writeWhole(packed)
+        if (total >= 0) total += packed.size - replaced
+        if (sizeLocked() > limitBytes) trimLocked()
     }
 
     fun sizeBytes(): Long = synchronized(lock) { sizeLocked() }
@@ -70,7 +66,7 @@ class SpeechCache(
     }
 
     private fun files(): List<File> =
-        root.listFiles()?.flatMap { dir -> dir.listFiles { f -> !f.name.endsWith(".part") }?.toList().orEmpty() }
+        root.listFiles()?.flatMap { dir -> dir.listFiles { f -> !f.name.endsWith(PART) }?.toList().orEmpty() }
             .orEmpty()
 
     companion object {

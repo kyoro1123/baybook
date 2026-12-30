@@ -1,7 +1,6 @@
 package app.baybook.data.repository
 
 import app.baybook.data.db.dao.BookDao
-import app.baybook.data.db.dao.ReadingProgressDao
 import app.baybook.data.db.entity.toEntity
 import app.baybook.domain.model.ReadingPosition
 import kotlinx.coroutines.flow.Flow
@@ -12,23 +11,22 @@ import javax.inject.Singleton
 /** Progress is per chapter; the book separately remembers which chapter to resume. */
 @Singleton
 class ProgressStore @Inject constructor(
-    private val dao: ReadingProgressDao,
-    private val bookDao: BookDao,
+    private val dao: BookDao,
 ) {
     suspend fun positionIn(bookId: String, chapterId: String): Int =
-        dao.get(bookId, chapterId)?.sentenceIndex ?: 0
+        dao.progressIn(bookId, chapterId)?.sentenceIndex ?: 0
 
     /** How far into each chapter the reader got, for the chapter list. */
     suspend fun sentencesReadPerChapter(bookId: String): Map<String, Int> =
-        dao.allForBook(bookId).associate { it.chapterId to it.sentenceIndex }
+        dao.progressOf(bookId).associate { it.chapterId to it.sentenceIndex }
 
-    suspend fun save(position: ReadingPosition) = dao.upsert(position.toEntity())
+    suspend fun save(position: ReadingPosition) = dao.saveProgress(position.toEntity())
 
     /** Book id to (chapter id to sentence), kept current as the reader listens. */
-    fun observePositions(): Flow<Map<String, Map<String, Int>>> = dao.observeAll().map { rows ->
+    fun observePositions(): Flow<Map<String, Map<String, Int>>> = dao.observeProgress().map { rows ->
         rows.groupBy { it.bookId }.mapValues { (_, list) -> list.associate { it.chapterId to it.sentenceIndex } }
     }
 
     suspend fun markChapterOpened(bookId: String, chapterId: String) =
-        bookDao.setLastChapter(bookId, chapterId, System.currentTimeMillis())
+        dao.setLastChapter(bookId, chapterId, System.currentTimeMillis())
 }

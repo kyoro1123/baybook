@@ -2,7 +2,7 @@
 -keep class org.jsoup.** { *; }
 -dontwarn org.jsoup.**
 
-# The voice engine calls back into PcmSink.onPcm by name from C++ (tts_jni.cpp), which
+# The voice engine calls back into PcmSink by name from C++ (tts_jni.cpp), which
 # R8 cannot see. Renamed, every sentence would fail at its first chunk of audio.
 -keep interface app.baybook.data.speech.PcmSink { *; }
 

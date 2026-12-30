@@ -7,11 +7,15 @@ import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.BaseDataSource
+import androidx.media3.datasource.DataSourceException
 import androidx.media3.datasource.DataSpec
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
+import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
+import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 import androidx.media3.extractor.Extractor
 import androidx.media3.extractor.ExtractorInput
 import androidx.media3.extractor.ExtractorOutput
@@ -19,11 +23,15 @@ import androidx.media3.extractor.ExtractorsFactory
 import androidx.media3.extractor.PositionHolder
 import androidx.media3.extractor.SeekMap
 import androidx.media3.extractor.TrackOutput
+import app.baybook.domain.error.AppException
+import app.baybook.domain.error.ErrorCode
 import java.io.IOException
 
 /**
  * A player for the voice, the book's and a voice sample's alike: a `speech://` item becomes
  * sound through a data source that asks the synthesizer and an extractor for the raw PCM.
+ *
+ * A failure the reader has to be told of is not tried again here: see [errorCodeOf].
  *
  * It takes audio focus, so the system keeps to one sound at a time: a phone call or another
  * app starting to play pauses it, and a voice sample pauses the book.
@@ -35,7 +43,10 @@ fun speechPlayer(context: Context, synthesizer: SpeechSynthesizer): ExoPlayer.Bu
             ProgressiveMediaSource.Factory(
                 { SpeechDataSource(synthesizer) },
                 ExtractorsFactory { arrayOf(SpeechExtractor()) },
-            )
+            ).setLoadErrorHandlingPolicy(object : DefaultLoadErrorHandlingPolicy() {
+                override fun getRetryDelayMsFor(info: LoadErrorHandlingPolicy.LoadErrorInfo): Long =
+                    if (info.exception is DataSourceException) C.TIME_UNSET else super.getRetryDelayMsFor(info)
+            })
         )
         .setAudioAttributes(
             AudioAttributes.Builder()
@@ -44,6 +55,18 @@ fun speechPlayer(context: Context, synthesizer: SpeechSynthesizer): ExoPlayer.Bu
                 .build(),
             /* handleAudioFocus = */ true,
         )
+
+/** What the reader is to be told when a [speechPlayer] stopped: only a number gets through a media session. */
+@OptIn(UnstableApi::class)
+fun errorCodeOf(error: PlaybackException): ErrorCode =
+    ErrorCode.entries.getOrNull(error.errorCode - PlaybackException.CUSTOM_ERROR_CODE_BASE) ?: ErrorCode.TTS_FAILED
+
+@OptIn(UnstableApi::class)
+private inline fun <T> numbered(block: () -> T): T = try {
+    block()
+} catch (e: AppException) {
+    throw DataSourceException(e, PlaybackException.CUSTOM_ERROR_CODE_BASE + e.code.ordinal)
+}
 
 /**
  * A chunk's bytes, from a stream that blocks [read] until there are more, unpacked from a file
@@ -62,14 +85,14 @@ class SpeechDataSource(private val synthesizer: SpeechSynthesizer) : BaseDataSou
         uri = dataSpec.uri
         transferInitializing(dataSpec)
         position = dataSpec.position
-        stream = synthesizer.open(request)
+        stream = numbered { synthesizer.open(request) }
         transferStarted(dataSpec)
         return C.LENGTH_UNSET.toLong()
     }
 
     override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
         if (length == 0) return 0
-        val n = stream?.read(position, buffer, offset, length) ?: return C.RESULT_END_OF_INPUT
+        val n = numbered { stream?.read(position, buffer, offset, length) } ?: return C.RESULT_END_OF_INPUT
         if (n < 0) return C.RESULT_END_OF_INPUT
         position += n
         bytesTransferred(n)

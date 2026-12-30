@@ -6,7 +6,6 @@ import android.provider.OpenableColumns
 import android.util.Log
 import app.baybook.data.book.BookFiles
 import app.baybook.data.db.dao.BookDao
-import app.baybook.data.db.dao.ChapterDao
 import app.baybook.data.db.entity.BookEntity
 import app.baybook.data.db.entity.ChapterEntity
 import app.baybook.data.db.entity.toDomain
@@ -46,7 +45,6 @@ import javax.inject.Singleton
 @Singleton
 class BookRepository @Inject constructor(
     private val bookDao: BookDao,
-    private val chapterDao: ChapterDao,
     @param:ApplicationContext private val context: Context,
 ) {
     private val cleaning = Mutex()
@@ -239,7 +237,7 @@ class BookRepository @Inject constructor(
 
     suspend fun loadChapter(bookId: String, chapterId: String): Chapter =
         withContext(Dispatchers.IO) {
-            val entity = chapterDao.get(chapterId) ?: error("No chapter $chapterId")
+            val entity = bookDao.chapter(chapterId) ?: error("No chapter $chapterId")
             val text = ChapterText.of(readChapter(bookId, entity.index))
             Chapter(
                 id = chapterId,

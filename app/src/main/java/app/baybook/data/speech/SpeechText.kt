@@ -46,6 +46,17 @@ data class SpeechRequest(
      */
     val seed: Long get() = key.take(12).toLong(16)
 
+    /**
+     * The quiet it opens with, in the model's 15 Hz frames: the silence the model is given to
+     * start from (its "silence prefill"), kept in the sound. The model itself ends a passage
+     * with barely 0.3 s of quiet and starts the next after about 0.25 s, while it pauses
+     * 0.5-0.7 s between sentences inside one (measured 2026-12). Narration leaves a paragraph
+     * break longer than a sentence break, about a second (Adobe's default pause, Google Play
+     * Books' 0.5-2 s range), so a passage that opens a paragraph starts with ten frames. The
+     * model's default three bring the break to a sentence's length.
+     */
+    val leadFrames: Int get() = if (opensParagraph) 10 else 3
+
     fun toUri(): String =
         "$SCHEME://s?v=${speaker.id}&l=${language.code}${if (opensParagraph) "&p=1" else ""}" +
             (shelf?.let { "&b=$it" } ?: "") + "&t=${URLEncoder.encode(text, "UTF-8")}"
@@ -148,44 +159,6 @@ fun cleanForTts(text: String): String = text
     .trim()
     .replace(CJK_GAP_RE, "")
 
-/**
- * An overlong passage, cut where a reader would breathe, for the voice only.
- *
- * Chunks are sized to be spoken whole, all but a rare long sentence's: beyond
- * [MAX_PIECE_UNITS] the text is spoken as consecutive pieces split at commas, semicolons
- * and colons, joined into one stream. A clause that is itself too long is left whole
- * rather than cut mid-phrase, and a last piece too short to be spoken safely (see
- * [MIN_PIECE_UNITS]) rides with the one before.
- */
-fun speechPieces(text: String): List<String> {
-    if (units(text) <= MAX_PIECE_UNITS) return listOf(text)
-    val clauses = mutableListOf<String>()
-    var start = 0
-    text.forEachIndexed { i, c ->
-        if (c in CLAUSE_BREAKS) {
-            clauses += text.substring(start, i + 1)
-            start = i + 1
-        }
-    }
-    if (start < text.length) clauses += text.substring(start)
-
-    val pieces = mutableListOf<String>()
-    val current = StringBuilder()
-    for (clause in clauses) {
-        if (current.isNotEmpty() && units(current.toString() + clause) > MAX_PIECE_UNITS) {
-            pieces += current.toString().trim()
-            current.clear()
-        }
-        current.append(clause)
-    }
-    if (current.isNotBlank()) {
-        val tail = current.toString().trim()
-        if (pieces.isNotEmpty() && units(tail) < MIN_PIECE_UNITS) pieces[pieces.lastIndex] += tail
-        else pieces += tail
-    }
-    return pieces.filter { it.isNotBlank() }
-}
-
 /** CJK characters count one each, Latin words four — about the time each takes to say. */
 internal fun units(text: String): Int {
     var cjk = 0
@@ -202,7 +175,7 @@ internal fun units(text: String): Int {
 }
 
 /**
- * The longest a piece may sound, in the model's 15 Hz frames. Ordinary speech uses about
+ * The longest [text] may sound, in the model's 15 Hz frames. Ordinary speech uses about
  * three and a half frames per Chinese character; twice that and a margin is still well
  * short of what a runaway produces, and a runaway is cut to a few seconds instead of a
  * minute. Never above what a whole take needs: the model sets memory aside for every frame.
@@ -215,10 +188,3 @@ internal fun maxFrames(text: String): Int = minOf(30 + 7 * units(text), 2400)
  * its units three times as fast.
  */
 private fun takeUnits(language: Language) = if (language == Language.ZH) 330 else 1000
-
-/** As long as a chunk is, but for one holding a single longer sentence: see `ChapterText.STRETCH`. */
-private const val MAX_PIECE_UNITS = 160
-
-/** Given a few words alone, the model tends to echo the tail of the last one. */
-private const val MIN_PIECE_UNITS = 40
-private val CLAUSE_BREAKS = setOf('，', '；', '：', ',', ';', ':')

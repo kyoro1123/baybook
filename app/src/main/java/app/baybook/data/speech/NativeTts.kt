@@ -1,31 +1,17 @@
 package app.baybook.data.speech
 
-/** Receives 16-bit mono PCM at [NativeTts.SAMPLE_RATE] as the model produces it. Return false to stop. */
-fun interface PcmSink {
-    fun onPcm(pcm: ShortArray, count: Int): Boolean
+/** Receives what the voice says, as it says it: 16-bit little-endian mono PCM at [NativeTts.SAMPLE_RATE]. */
+interface PcmSink {
+    /** Asked before every frame, fifteen to a second of sound: the one way to stop it. */
+    fun isWanted(): Boolean
+
+    fun onPcm(pcm: ByteArray)
 
     /**
-     * Of several passages spoken in one go, one is over: the next begins at [end], counted in
-     * samples from the start. Known a few seconds after it was said, and not told of the last.
+     * A passage is over: the next begins [end] bytes from the start. Known a few seconds after
+     * it was said.
      */
     fun onPassage(end: Int) = Unit
-}
-
-/**
- * The quiet a passage opens with, in the model's 15 Hz frames: the silence the model is
- * given to start from (its "silence prefill"), kept in the sound. The model itself ends a
- * passage with barely 0.3 s of quiet and starts the next after about 0.25 s, while it
- * pauses 0.5-0.7 s between sentences inside one (measured 2026-12). Narration leaves a
- * paragraph break longer than a sentence break, about a second (Adobe's default pause,
- * Google Play Books' 0.5-2 s range), so a passage that opens a paragraph starts with ten
- * frames, and one that continues a paragraph with the model's default three, which
- * brings the break to a sentence's length. NONE: the default three, dropped, as the
- * official server does, for a piece joined onto the one before it.
- */
-enum class Lead(val frames: Int) {
-    NONE(0),
-    SENTENCE(3),
-    PARAGRAPH(10),
 }
 
 /**
@@ -51,10 +37,10 @@ internal object NativeTts {
     external fun onNpu(handle: Long): Boolean
 
     /**
-     * Blocks until the passages are spoken, cancelled or failed. [voice] is a speaker
+     * Blocks until the passages are spoken, no longer wanted, or failed. [voice] is a speaker
      * embedding file (.npy), [language] "zh" or "en" (how digits and symbols are read
      * out), [maxFrames] the cap in the model's 15 Hz frames, [leadFrames] the silence
-     * the first passage opens with ([Lead]).
+     * the first passage opens with ([SpeechRequest.leadFrames]).
      */
     external fun synthesize(
         handle: Long,
@@ -66,9 +52,6 @@ internal object NativeTts {
         leadFrames: Int,
         sink: PcmSink,
     ): Int
-
-    /** Stops the running [synthesize] within one frame. Any thread. */
-    external fun cancel(handle: Long)
 
     external fun free(handle: Long)
 }

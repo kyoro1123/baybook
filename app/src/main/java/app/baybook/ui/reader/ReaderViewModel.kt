@@ -15,7 +15,6 @@ import app.baybook.data.model.ModelStore
 import app.baybook.data.repository.BookRepository
 import app.baybook.data.repository.ProgressStore
 import app.baybook.data.repository.SettingsStore
-import app.baybook.data.speech.SpeechSynthesizer
 import app.baybook.data.translation.Translator
 import app.baybook.domain.error.AppException
 import app.baybook.domain.error.ErrorCode
@@ -117,7 +116,6 @@ class ReaderViewModel @Inject constructor(
     private val progress: ProgressStore,
     private val settings: SettingsStore,
     private val translator: Translator,
-    private val synthesizer: SpeechSynthesizer,
     models: ModelStore,
 ) : ViewModel() {
 
@@ -162,11 +160,8 @@ class ReaderViewModel @Inject constructor(
             savedOnly
         }
             .distinctUntilChanged()
-            .onEach { savedOnly ->
-                synthesizer.savedOnly = savedOnly
-                // The player has read ahead under the other rule.
-                reload()
-            }
+            // The player has read ahead under the other rule.
+            .onEach { reload() }
             .launchIn(viewModelScope)
         models.state
             .map { it[ModelPack.TRANSLATION] == DownloadState.Ready }
@@ -376,10 +371,8 @@ class ReaderViewModel @Inject constructor(
         // ones it already agrees with.
         is PlaybackEvent.Toggled -> send(ReaderEvent.PlayerToggled(event.playing))
         is PlaybackEvent.Waiting -> _uiState.update { it.copy(waiting = event.waiting) }
-        // The player only knows that a read failed; the synthesizer knows why.
-        PlaybackEvent.Failed -> {
-            val reason = synthesizer.failure?.describe() ?: ErrorCode.TTS_FAILED.describe()
-            _uiState.update { it.copy(waiting = false, error = reason) }
+        is PlaybackEvent.Failed -> {
+            _uiState.update { it.copy(waiting = false, error = event.code.describe()) }
             send(ReaderEvent.PlayerToggled(false))
         }
     }

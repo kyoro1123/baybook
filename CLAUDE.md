@@ -105,20 +105,21 @@ adb exec-out screencap -p > shot.png      # 看手机当前屏幕
 
 ### 朗读
 
-- 一章 = 一张播放列表，每段一个 `speech://` URI（`SpeechRequest`）；`PlaybackService` 的 ExoPlayer 通过 `SpeechDataSource` 向 `SpeechSynthesizer` 要声音（缓存命中读文件，否则一条边生成边读的流）。不写预取：ExoPlayer 自己的缓冲往后读就是抢跑。合成器单线程、最新请求优先。声音 44.1 kHz 单声道。
+- 一章 = 一张播放列表，每段一个 `speech://` URI（`SpeechRequest`）；`PlaybackService` 的 ExoPlayer 通过 `SpeechDataSource` 向 `SpeechSynthesizer` 要声音（缓存命中读文件，否则一条边生成边读的流）。不写预取：ExoPlayer 自己的缓冲往后读就是抢跑。最新请求优先。声音 44.1 kHz 单声道。
+- **谁先用处理器只有 `InferenceGate` 一处说了算**：翻译 > 听（`SpeechSynthesizer`）> 存（`SpeechRecorder`），同一时间只有一个在用。没有「取消」：模型每生成一帧就问一声 `PcmSink.isWanted()`，不要就停。别处不再加优先级、打断的标记。播放失败的原因随播放器的错误码带到页面（`errorCodeOf`），不用全局变量传。
 - 声音存盘都用系统自带的 AAC 压缩（`SpeechCodec`，64 kbps，约 29 MB 一小时），取出来还原成原长度的 PCM，播放器不知道有压缩这回事。两个池分开：听过的自动存（`SpeechCache`，按内容寻址，500 MB LRU，设置里「清除」清的是它），用户要存的（`SavedSpeechFiles`，`files/saved-speech/<书>/<章>/`）只有用户自己删或删书才没。改模型文件或合成参数要提升 `SpeechRequest.ENGINE_VERSION`；用户存的不看版本，升级模型后照样能听。
-- **缓存朗读**：「正在缓存 / 已暂停」只有 `SavedSpeechStore.state` 一份，进度从文件数出来，不另记。只有三件事让它停：用户按暂停；音色、语言变了或书删了；存不下去（空间满、出错）。朗读插队、翻译、切页面、锁屏、清除缓存、换朗读方式都只是让一让或不相干，每一种在 `SavedSpeechTest` 里都有一条。`SavingService` 只负责保活和通知，不做决定。一章切成哪些段只有 `Chapter.speech()` 一处，存的和读的必须是同一份。存的时候几段一起念再切开（`takeFrom`，段与段接得更顺，长度的依据在 design.md「调参记录」），念完一段存一段；要听书或看译文时立刻让路，只丢正在念的那段。
+- **缓存朗读**：「正在缓存 / 已暂停」只有 `SavedSpeechStore.state` 一份，进度从文件数出来，不另记。只有三件事让它停：用户按暂停；音色、语言变了或书删了；存不下去（空间满、出错）。朗读插队、翻译、切页面、锁屏、清除缓存、换朗读方式都只是让一让或不相干，每一种在 `SavedSpeechTest` 里都有一条。`SavingService` 只负责保活和通知，不做决定。一章切成哪些段只有 `Chapter.speech()` 一处，存的和读的必须是同一份。存的时候几段一起念再切开（`takeFrom`，段与段接得更顺，长度的依据在 design.md「调参记录」），念完一段存一段。
 - 合成与界面怎么分 CPU/GPU 交给系统调度，应用里不写让路、暂停合成之类的调度。
 - 送进模型的文字只做最少的清理（`cleanForTts`）：删网址、给没有结尾标点的段补句号、去掉中文字间的空格；标点原样保留，停顿交给模型自己判断。每段给模型同一档响度和清亮度（`tts_jni.cpp` 的 `condition_buckets`），不对生成的声音做增益处理。
 - 要在几种方案里挑一个的调参先在电脑上用 `tools/tts-ab` 对真书 A/B，结论记在 design.md「调参记录」；明显的修正（比如文字被删错了）直接改，装机听。
 - 原生层两个库，默认用 CPU，有骁龙 NPU 时声码器和翻译放到 NPU 上（`npu.h`、`Npu.kt`）：`libbaybook_tts.so`（Zyphra 官方运行时的核心，源文件在 CMakeLists 里逐个列出，升级子模块后链接报错就是上游挪了文件；`patches/` 里是我们自己给 ggml 打的补丁，打不上就看上游是否已经改好）与 `libbaybook_mt.so`（上游 llama.cpp）。两份 ggml 互不可见（全部符号隐藏）。
 - 说慢或说烫，先用 `simpleperf` 量时间花在哪个函数上再改（design.md「性能记录」）。线程数不能超过系统此刻给的核心数，否则几乎停住（`fit_threads`）。
-- 生成循环照官方服务端逐帧走，开着 LACI 对齐守卫（漏念、卡住、念过头时退回重念），取消是循环每帧看一眼标记。数字、符号读法用官方 zyphra-textnorm（版本锁在 `app/src/main/cpp/rust-toolchain.toml`）。语气控制 steer.gguf 运行时支持，暂未接入。
+- 生成循环照官方服务端逐帧走，开着 LACI 对齐守卫（漏念、卡住、念过头时退回重念）。数字、符号读法用官方 zyphra-textnorm（版本锁在 `app/src/main/cpp/rust-toolchain.toml`）。语气控制 steer.gguf 运行时支持，暂未接入。
 - 音色是 `assets/voices/<id>.npy`（896 字节声纹）：加音色就是加一个文件、一个枚举、两份字符串，来源写进 `assets/licenses/voices-NOTICE.txt`。
 
 ### 翻译、下载、更新
 
-- `Translator`（Hy-MT 1.8B）：提示词、采样参数、对话格式都照腾讯模型卡的默认写法，不自己加东西（带上一段作背景试过，会译错段）；结果存盘缓存、闲置 2 分钟卸载模型。与朗读轮流用 CPU、绝不并行（`InferenceGate` 双向互斥；并行实测两边都慢数倍），所以不预翻、不跟随朗读。
+- `Translator`（Hy-MT 1.8B）：提示词、采样参数、对话格式都照腾讯模型卡的默认写法，不自己加东西（带上一段作背景试过，会译错段）；结果存盘缓存、闲置 2 分钟卸载模型。与朗读轮流用 CPU、绝不并行（并行实测两边都慢数倍），所以不预翻、不跟随朗读。
 - `ModelStore` 用系统下载管理器下载模型（流量也允许，大小已标明由用户决定）；点下载弹出 `SourceSheet`，魔搭社区、Hugging Face、hf-mirror 各显示实测速度，用户自己选；校验 SHA-256；失败就重试重选，不加暂停、续传、自动换源。
 - `UpdateStore`：书库顶部只提示版本号前两位变了的，叉号忽略该版本；设置页「下载」第一行永远是应用自己，和模型行同一个组件（`DownloadRow`），小修也在这里能下，永远只给最新的一个；正在用的版本号始终在设置页最下面「关于」一栏。发布的安装包名 `app-release.apk` 不能改，旧版本靠它下载。应用只负责下到「下载」文件夹，不弹安装、不要安装权限（怕打断读书）；装好后自动删掉安装包。有要紧事必须让每个人知道时，书库弹一次更新日志（`NewsSheet`，底部面板，每条一个小标题加几个短点，所有人看到的一样，换文案时把 `SettingsStore.NEWS` 加一；用户 2026-12-29 定）。不加单独的更新面板、更新说明页、推送、后台定时检查、强制更新、国内下载源。
 

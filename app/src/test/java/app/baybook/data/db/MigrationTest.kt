@@ -38,7 +38,7 @@ class MigrationTest {
         val book = db.bookDao().observeWithChapters("b").first()!!.book
         assertEquals("三体", book.title)
         assertNull(book.star)
-        assertEquals(42, db.readingProgressDao().allForBook("b").single().sentenceIndex)
+        assertEquals(42, db.bookDao().progressOf("b").single().sentenceIndex)
         db.bookDao().setStar("b", Star.GOLD.name)
         assertEquals("GOLD", db.bookDao().observeWithChapters("b").first()!!.book.star)
         db.close()

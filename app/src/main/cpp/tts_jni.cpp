@@ -1,5 +1,5 @@
-// JNI bridge to Zyphra's ZONOS3 runtime: load the backbone and the ZAC codec, speak one
-// passage at a time as a stream of 16-bit PCM chunks, cancel from any thread.
+// JNI bridge to Zyphra's ZONOS3 runtime: load the backbone and the ZAC codec, speak a passage
+// or a run of them as a stream of 16-bit PCM, for as long as the listener wants it.
 //
 // The path follows the runtime's own server: normalize the text (digits, dates, money
 // into words, zyphra-textnorm), build the prompt with the speaker embedding, generate
@@ -12,8 +12,8 @@
 // another seed; once the text is read, the take ends a second later. Left alone, the model
 // does all four now and then, most of all with a speaker embedding, which is how we speak.
 //
-// Everything about scheduling, caching and retries lives in Kotlin; this file only
-// translates between the two worlds.
+// Everything about scheduling and caching lives in Kotlin; this file only translates
+// between the two worlds.
 
 #include <jni.h>
 #include <android/log.h>
@@ -21,7 +21,6 @@
 #include <sched.h>
 
 #include <algorithm>
-#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
@@ -88,24 +87,12 @@ struct Engine {
     zac_model         zac;
     bool              zac_loaded = false;
     zyphra_textnorm * textnorm = nullptr;
-    // By the book's language; empty when the heads could not be read (then speech runs unguarded).
-    std::optional<zonos3_laci::LaciHeads> heads_zh, heads_en;
-    std::atomic<bool> cancelled{false};
+    zonos3_laci::LaciHeads heads_zh, heads_en;  // by the book's language
     int               threads = 1;
-
-    const zonos3_laci::LaciHeads * heads(const std::string & language) const {
-        const auto & h = language == "zh" ? heads_zh : heads_en;
-        return h ? &*h : nullptr;
-    }
 };
 
-std::optional<zonos3_laci::LaciHeads> parse_heads(const unsigned char * json, size_t len, const char * name) {
-    try {
-        return zonos3_laci::LaciHeads::parse(std::string(reinterpret_cast<const char *>(json), len), name);
-    } catch (const std::exception & e) {
-        LOGW("LACI heads %s: %s", name, e.what());
-        return std::nullopt;
-    }
+zonos3_laci::LaciHeads parse_heads(const unsigned char * json, size_t len, const char * name) {
+    return zonos3_laci::LaciHeads::parse(std::string(reinterpret_cast<const char *>(json), len), name);
 }
 
 void destroy(Engine * engine) {
@@ -162,45 +149,35 @@ std::string spoken(const Engine & engine, const std::string & text, const std::s
     return result;
 }
 
-// Hands decoded audio to Kotlin: drops the first `skip` samples, applies the codec's
-// headroom gain and the runtime's soft limiter, as the server's output stage does.
-// The silence-prefill frames are dropped only for a passage that joins straight onto the
-// one before; otherwise they are the pause the passage opens with (Lead in NativeTts.kt).
+// Hands decoded audio to Kotlin, with the codec's headroom gain and the runtime's soft
+// limiter, as the server's output stage does. Unlike there, the silence prefill is kept: it
+// is the pause a passage opens with (SpeechRequest.leadFrames).
 struct Output {
     JNIEnv *  env;
     jobject   sink;
     jmethodID on_pcm;
-    int64_t   skip;
     float     gain;
-    int       frame;            // samples in one of the model's frames
+    int       frame;              // samples in one of the model's frames
     std::vector<float> levels{};  // how loud each frame is, for finding the quiet between passages
     int64_t   samples = 0;
-    bool      stopped = false;  // the reader no longer wants it, or the call failed
 
     void emit(std::vector<float> & pcm) {
-        if (stopped || pcm.empty()) return;
-        if (skip > 0) {
-            const size_t n = std::min(pcm.size(), static_cast<size_t>(skip));
-            pcm.erase(pcm.begin(), pcm.begin() + static_cast<std::ptrdiff_t>(n));
-            skip -= static_cast<int64_t>(n);
-        }
         if (pcm.empty()) return;
         for (float & v : pcm) v *= gain;
         zonos3_soft_limit(pcm.data(), pcm.size());
         levels.resize(static_cast<size_t>((samples + static_cast<int64_t>(pcm.size()) + frame - 1) / frame), 0.0f);
         for (const float v : pcm) levels[static_cast<size_t>(samples++ / frame)] += v * v;
 
-        const auto n = static_cast<jsize>(pcm.size());
-        jshortArray array = env->NewShortArray(n);
-        if (array == nullptr) { stopped = true; return; }
-        std::vector<jshort> out(pcm.size());
+        std::vector<int16_t> out(pcm.size());
         for (size_t i = 0; i < pcm.size(); ++i) {
-            out[i] = static_cast<jshort>(std::lrintf(std::clamp(pcm[i], -1.0f, 1.0f) * 32767.0f));
+            out[i] = static_cast<int16_t>(std::lrintf(std::clamp(pcm[i], -1.0f, 1.0f) * 32767.0f));
         }
-        env->SetShortArrayRegion(array, 0, n, out.data());
-        const jboolean go_on = env->CallBooleanMethod(sink, on_pcm, array, n);
+        const auto n = static_cast<jsize>(out.size() * sizeof(int16_t));
+        jbyteArray array = env->NewByteArray(n);
+        if (array == nullptr) return;  // out of memory, which is an exception waiting in Java
+        env->SetByteArrayRegion(array, 0, n, reinterpret_cast<const jbyte *>(out.data()));
+        env->CallVoidMethod(sink, on_pcm, array);
         env->DeleteLocalRef(array);
-        if (env->ExceptionCheck() || !go_on) stopped = true;
     }
 };
 
@@ -307,7 +284,7 @@ int text_row_after(const zonos3_model & model, const std::string & before, const
     return i;
 }
 
-// One passage through one decode slot, as the server's scheduler runs a request with a
+// One request through one decode slot, as the server's scheduler runs a request with a
 // batch of one: sample a row, show LACI the reading position, step. On a failure, LACI
 // hands back where to resume; the slot is re-filled with the prompt plus the rows kept,
 // and a fresh sampler (the retry's seed, the kept rows as its repetition history) goes on.
@@ -318,7 +295,7 @@ struct Take {
     zonos3_batch_ctx                  bc;
     zonos3_slot                       slot;
     std::unique_ptr<zonos3_sampler>   sampler;
-    std::unique_ptr<zonos3_laci::LaciSession> laci;  // null: unguarded
+    std::unique_ptr<zonos3_laci::LaciSession> laci;
     zonos3_laci::ProbeControl         probe;
     std::vector<float>                logits;
     int                               max_frames = 0;
@@ -338,27 +315,26 @@ struct Take {
         if (mask) for (const auto & w : *mask) slot.probe.windows.push_back({w.head.layer, w.head.head, w.lo, w.hi});
     }
 
-    bool start(const zonos3_laci::LaciHeads * heads, int frames) {
+    bool start(const zonos3_laci::LaciHeads & heads, int frames) {
         const int ncb = static_cast<int>(model.hp.n_codebooks), W = ncb + 1;
         const int n0 = prompt.n_rows, P = prompt.prefill_frames;
         zonos3_batch_features features;
         int text_start = -1, text_len = 0;
-        if (heads && zonos3_locate_text_span(model, prompt.ids.data(), n0, text_start, text_len)) {
-            features.probe_max_text = text_len;
-            for (const auto & h : heads->heads) slot.probe.heads.push_back({h.layer, h.head});
-            slot.probe.text_start = text_start;
-            slot.probe.text_len = text_len;
-            probe.text_len = text_len;
-            zonos3_laci::SessionParams p;
-            p.heads = *heads;
-            for (int r = n0 - P; r < n0; ++r)
-                p.prefill_rows.emplace_back(prompt.ids.begin() + static_cast<size_t>(r) * W,
-                                            prompt.ids.begin() + static_cast<size_t>(r + 1) * W);
-            p.seed = static_cast<int64_t>(sampling.seed);
-            p.max_tokens = frames;
-            p.n_codebooks = ncb;
-            laci = std::make_unique<zonos3_laci::LaciSession>(std::move(p));
-        }
+        if (!zonos3_locate_text_span(model, prompt.ids.data(), n0, text_start, text_len)) return false;
+        features.probe_max_text = text_len;
+        for (const auto & h : heads.heads) slot.probe.heads.push_back({h.layer, h.head});
+        slot.probe.text_start = text_start;
+        slot.probe.text_len = text_len;
+        probe.text_len = text_len;
+        zonos3_laci::SessionParams p;
+        p.heads = heads;
+        for (int r = n0 - P; r < n0; ++r)
+            p.prefill_rows.emplace_back(prompt.ids.begin() + static_cast<size_t>(r) * W,
+                                        prompt.ids.begin() + static_cast<size_t>(r + 1) * W);
+        p.seed = static_cast<int64_t>(sampling.seed);
+        p.max_tokens = frames;
+        p.n_codebooks = ncb;
+        laci = std::make_unique<zonos3_laci::LaciSession>(std::move(p));
         // Room for the prompt and every frame a take may make: a rollback re-fills the
         // prompt plus the kept rows and has only the rest of the budget left.
         if (!zonos3_batch_init(bc, model, 1, n0 + frames, {}, features)) return false;
@@ -366,7 +342,7 @@ struct Take {
         slot.active = true;
         slot.n_past = n0;
         slot.prefill = P;
-        if (laci) set_windows(laci->probe_mask());
+        set_windows(laci->probe_mask());
         max_frames = frames;
         new_sampler(sampling.seed);
         logits.assign(static_cast<size_t>(model.hp.audio_vocab) * ncb, 0.0f);
@@ -426,8 +402,14 @@ Java_app_baybook_data_speech_NativeTts_init(JNIEnv * env, jobject, jstring backb
     // Without it numbers are read as the model guesses; speech still works.
     engine->textnorm = zyphra_textnorm_new(nullptr, 0);
     if (engine->textnorm == nullptr) LOGW("text normalizer unavailable");
-    engine->heads_zh = parse_heads(laci_heads_zh_json, laci_heads_zh_json_len, "zh");
-    engine->heads_en = parse_heads(laci_heads_en_json, laci_heads_en_json_len, "en");
+    try {
+        engine->heads_zh = parse_heads(laci_heads_zh_json, laci_heads_zh_json_len, "zh");
+        engine->heads_en = parse_heads(laci_heads_en_json, laci_heads_en_json_len, "en");
+    } catch (const std::exception & e) {
+        LOGW("LACI heads: %s", e.what());
+        destroy(engine);
+        return 0;
+    }
     engine->threads = threads;
     LOGI("zonos3 ready, %d threads, codec on %s", threads, ggml_backend_name(engine->zac.backend));
     return reinterpret_cast<jlong>(engine);
@@ -439,7 +421,6 @@ Java_app_baybook_data_speech_NativeTts_synthesize(
     jint lead_frames, jobject sink) {
     auto * engine = reinterpret_cast<Engine *>(handle);
     if (engine == nullptr) return STATUS_FAILED;
-    engine->cancelled.store(false);
     const zonos3_model & model = engine->model;
     const zac_model & zac = engine->zac;
 
@@ -453,10 +434,7 @@ Java_app_baybook_data_speech_NativeTts_synthesize(
     zonos3_prompt_options options;
     options.speaker_embedding = speaker.data();
     options.condition_buckets = condition_buckets(model);
-    // A lead is the model's own silence prefill, longer or shorter (at most the runtime's
-    // limit) and kept in the sound; none is the default prefill, decoded only as context.
-    const bool lead = lead_frames > 0;
-    if (lead) options.silence_prefill_frames = std::min<int>(lead_frames, zonos3_generation().silence_prefill_max_frames);
+    options.silence_prefill_frames = std::min<int>(lead_frames, zonos3_generation().silence_prefill_max_frames);
     zonos3_prompt prompt;
     std::string err, text;
     std::vector<std::string> before;  // what is read ahead of each passage after the first
@@ -487,10 +465,9 @@ Java_app_baybook_data_speech_NativeTts_synthesize(
     const int ncb = static_cast<int>(model.hp.n_codebooks);
     const int prefill = prompt.prefill_frames;
     jclass cls = env->GetObjectClass(sink);
-    Output out{env, sink, env->GetMethodID(cls, "onPcm", "([SI)Z"),
-               lead ? 0 : static_cast<int64_t>(prefill) * zac_samples_per_frame(zac), zac_output_gain(zac, -1.0),
-               zac_samples_per_frame(zac)};
+    const jmethodID is_wanted = env->GetMethodID(cls, "isWanted", "()Z");
     const jmethodID on_passage = env->GetMethodID(cls, "onPassage", "(I)V");
+    Output out{env, sink, env->GetMethodID(cls, "onPcm", "([B)V"), zac_output_gain(zac, -1.0), zac_samples_per_frame(zac)};
     env->DeleteLocalRef(cls);
 
     Speech speech{model, zac, out, ncb};
@@ -501,33 +478,31 @@ Java_app_baybook_data_speech_NativeTts_synthesize(
     const auto started = std::chrono::steady_clock::now();
     fit_threads(*engine);
     Take take(model, prompt, sampling);
-    if (!take.start(engine->heads(utf8(env, language)), frames)) {
+    if (!take.start(utf8(env, language) == "zh" ? engine->heads_zh : engine->heads_en, frames)) {
         LOGW("prefill failed");
         return STATUS_FAILED;
     }
-    zonos3_laci::LaciSession * laci = take.laci.get();
-    if (!laci && !cuts.starts.empty()) {
-        LOGW("several passages cannot be told apart without LACI");
-        return STATUS_FAILED;
-    }
+    zonos3_laci::LaciSession & laci = *take.laci;
     cuts.read.assign(static_cast<size_t>(prefill), 0);
-    // Tells Kotlin of every passage that is known to be over.
+    // Tells Kotlin where a passage that is over ends, in bytes from the start.
+    const auto passage_over = [&](int64_t samples) {
+        if (!env->ExceptionCheck()) env->CallVoidMethod(sink, on_passage, static_cast<jint>(std::min(samples, out.samples) * 2));
+    };
     const auto cut = [&](bool all) {
-        while (cuts.next < cuts.starts.size() && !out.stopped) {
+        while (cuts.next < cuts.starts.size()) {
             const int frame = cuts.find(static_cast<int>(speech.rows.size()) / ncb, out.levels, all);
             if (frame < 0) return;
-            env->CallVoidMethod(sink, on_passage, static_cast<jint>(std::min<int64_t>(static_cast<int64_t>(frame) * out.frame, out.samples)));
-            if (env->ExceptionCheck()) out.stopped = true;
+            passage_over(static_cast<int64_t>(frame) * out.frame);
             cuts.from = frame;
             ++cuts.next;
         }
     };
-    // Rows LACI has made final go to the codec; with LACI off, every row is final.
+    // Rows LACI has made final go to the codec.
     const auto add_final = [&](zonos3_laci::RowRange range) {
-        for (int r = range.begin; r < range.end; ++r) speech.add(laci->stream()[r].data());
+        for (int r = range.begin; r < range.end; ++r) speech.add(laci.stream()[r].data());
     };
     const auto stop_row = [&]() -> int {
-        const auto * detector = laci ? laci->detector() : nullptr;
+        const auto * detector = laci.detector();
         const auto row = detector ? detector->stop_row() : std::nullopt;
         return row ? *row : -1;
     };
@@ -535,13 +510,14 @@ Java_app_baybook_data_speech_NativeTts_synthesize(
     std::vector<int32_t> sampled;
     int retries = 0;
     for (;;) {
-        if (engine->cancelled.load(std::memory_order_relaxed) || out.stopped) return STATUS_CANCELLED;
+        if (env->ExceptionCheck()) return STATUS_FAILED;
+        if (!env->CallBooleanMethod(sink, is_wanted)) return STATUS_CANCELLED;
         fit_threads(*engine);
         zonos3_slot & slot = take.slot;
-        if (laci && take.readout_ready) {
+        if (take.readout_ready) {
             take.readout_ready = false;
             try {
-                laci->on_step(take.probe, slot.step, slot.readout.argmax, static_cast<double>(slot.readout.centroid));
+                laci.on_step(take.probe, slot.step, slot.readout.argmax, static_cast<double>(slot.readout.centroid));
             } catch (const std::exception & e) {
                 LOGW("LACI: %s", e.what());
                 return STATUS_FAILED;
@@ -550,35 +526,30 @@ Java_app_baybook_data_speech_NativeTts_synthesize(
             cuts.read.push_back(slot.readout.argmax);
         }
         sampled.clear();
-        if (laci) take.sampler->stop_bias = static_cast<float>(laci->stop_boost());
+        take.sampler->stop_bias = static_cast<float>(laci.stop_boost());
         zonos3_slot_sample(model, slot, *take.sampler, take.logits.data(), sampled, take.max_frames, {});
-        if (laci) {
-            std::optional<int> eos;  // in the attempt's own generated rows
-            if (slot.eos_frame >= 0) eos = std::max(0, slot.eos_frame - laci->attempt_start());
-            laci->append(slot.next_ids, eos);
-            if (take.probe.stop) slot.done = true;
-            if (!slot.done) add_final(laci->drain());
-        } else {
-            speech.add(sampled.data());
-        }
+        std::optional<int> eos;  // in the attempt's own generated rows
+        if (slot.eos_frame >= 0) eos = std::max(0, slot.eos_frame - laci.attempt_start());
+        laci.append(slot.next_ids, eos);
+        if (take.probe.stop) slot.done = true;
+        if (!slot.done) add_final(laci.drain());
         speech.decode(stop_row());
         if (speech.failed) break;
         cut(false);
 
         if (slot.done) {
-            if (!laci) break;
             std::optional<zonos3_laci::Continuation> again;
             try {
-                again = laci->finish_attempt();
+                again = laci.finish_attempt();
             } catch (const std::exception & e) {
                 LOGW("LACI: %s", e.what());
                 return STATUS_FAILED;
             }
             if (!again) {
-                add_final(laci->drain(/*final=*/true));
+                add_final(laci.drain(/*final=*/true));
                 break;
             }
-            const auto & f = laci->failures().back();
+            const auto & f = laci.failures().back();
             LOGW("LACI: %s at row %d, again from row %d", f.kind.c_str(), f.detect_row, f.rollback_row);
             ++retries;
             // Out of retries LACI lets the model go on as it will, which with several passages
@@ -590,7 +561,7 @@ Java_app_baybook_data_speech_NativeTts_synthesize(
                 return STATUS_FAILED;
             }
             cuts.read.resize(std::min(cuts.read.size(), static_cast<size_t>(again->n_rows)));
-            add_final(laci->drain());
+            add_final(laci.drain());
             continue;  // the re-filled slot samples from its prefill logits first
         }
         if (!zonos3_batch_step(take.bc, {&slot})) {
@@ -600,31 +571,19 @@ Java_app_baybook_data_speech_NativeTts_synthesize(
         std::copy_n(zonos3_batch_slot_logits(take.bc, 0), take.logits.size(), take.logits.begin());
         take.readout_ready = slot.probe.enabled();
     }
-    if (engine->cancelled.load() || (out.stopped && !env->ExceptionCheck())) return STATUS_CANCELLED;
-    if (speech.failed || env->ExceptionCheck()) {
+    // Where the speech ends: the text read and a second more, or the model's own stop.
+    const auto & over = laci.end();
+    const int end = over && over->second ? *over->second : -1;
+    const double took = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
+    LOGW("LACI: %s after %d retries, %.1f s of speech in %.1f s", over ? over->first.c_str() : "?", retries,
+         (end >= 0 ? end : static_cast<int>(speech.rows.size()) / ncb) / ZONOS3_FRAME_RATE, took);
+    if (!speech.finish(end)) {
         LOGW("synthesis failed (codec)");
         return STATUS_FAILED;
     }
-
-    // Where the speech ends: LACI's end (the text read and a second more, or the model's
-    // own stop), else the model's stop.
-    int end = -1;
-    if (laci) {
-        const auto & e = laci->end();
-        if (e && e->second) end = *e->second;
-        const double took = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
-        LOGW("LACI: %s after %d retries, %.1f s of speech in %.1f s", e ? e->first.c_str() : "?", retries,
-             (end >= 0 ? end : static_cast<int>(speech.rows.size()) / ncb) / ZONOS3_FRAME_RATE, took);
-    } else if (take.slot.eos_frame >= 0) {
-        end = take.slot.eos_frame;
-    }
-    if (!speech.finish(end)) {
-        LOGW("codec failed at the end");
-        return STATUS_FAILED;
-    }
     cut(true);
-    if (env->ExceptionCheck()) return STATUS_FAILED;
-    return out.stopped ? STATUS_CANCELLED : STATUS_OK;
+    passage_over(out.samples);
+    return env->ExceptionCheck() ? STATUS_FAILED : STATUS_OK;
 }
 
 extern "C" JNIEXPORT jint JNICALL
@@ -635,12 +594,6 @@ Java_app_baybook_data_speech_NativeTts_npuGeneration(JNIEnv *, jobject) {
 extern "C" JNIEXPORT jboolean JNICALL
 Java_app_baybook_data_speech_NativeTts_onNpu(JNIEnv *, jobject, jlong handle) {
     return !ggml_backend_is_cpu(reinterpret_cast<Engine *>(handle)->zac.backend);
-}
-
-extern "C" JNIEXPORT void JNICALL
-Java_app_baybook_data_speech_NativeTts_cancel(JNIEnv *, jobject, jlong handle) {
-    auto * engine = reinterpret_cast<Engine *>(handle);
-    if (engine) engine->cancelled.store(true);
 }
 
 extern "C" JNIEXPORT void JNICALL

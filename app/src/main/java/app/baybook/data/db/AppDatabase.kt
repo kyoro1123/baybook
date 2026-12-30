@@ -5,8 +5,6 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import app.baybook.data.db.dao.BookDao
-import app.baybook.data.db.dao.ChapterDao
-import app.baybook.data.db.dao.ReadingProgressDao
 import app.baybook.data.db.entity.BookEntity
 import app.baybook.data.db.entity.ChapterEntity
 import app.baybook.data.db.entity.ReadingProgressEntity
@@ -23,8 +21,6 @@ import app.baybook.data.db.entity.ReadingProgressEntity
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun bookDao(): BookDao
-    abstract fun chapterDao(): ChapterDao
-    abstract fun readingProgressDao(): ReadingProgressDao
 }
 
 val MIGRATIONS = arrayOf(

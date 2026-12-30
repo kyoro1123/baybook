@@ -84,8 +84,18 @@ interface BookDao {
     @Query("SELECT * FROM chapters WHERE bookId = :bookId ORDER BY `index`")
     suspend fun chaptersOf(bookId: String): List<ChapterEntity>
 
+    @Query("SELECT * FROM chapters WHERE id = :id")
+    suspend fun chapter(id: String): ChapterEntity?
+
     @Query("SELECT * FROM reading_progress WHERE bookId = :bookId")
     suspend fun progressOf(bookId: String): List<ReadingProgressEntity>
+
+    @Query("SELECT * FROM reading_progress WHERE bookId = :bookId AND chapterId = :chapterId")
+    suspend fun progressIn(bookId: String, chapterId: String): ReadingProgressEntity?
+
+    /** Every position, live — for the shelf's per-book progress. */
+    @Query("SELECT * FROM reading_progress")
+    fun observeProgress(): Flow<List<ReadingProgressEntity>>
 
     @Query("SELECT lastChapterId FROM books WHERE id = :bookId")
     suspend fun lastChapter(bookId: String): String?

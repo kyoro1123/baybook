@@ -9,35 +9,32 @@ import app.baybook.data.model.ModelFile
 import app.baybook.data.model.ModelStore
 import app.baybook.domain.error.AppException
 import app.baybook.domain.error.ErrorCode
-import app.baybook.domain.model.Language
 import app.baybook.domain.model.Speaker
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
-/** What the [SpeechSynthesizer] speaks with. */
-interface Voice {
+/** What speaks. One at a time: see [InferenceGate]. */
+fun interface Voice {
     /**
-     * Says [texts], which follow one another, in one go. True when finished, false when
-     * cancelled, or when it lost its way among several. Throws when the reader has to be told
-     * something.
+     * Says [passages], which follow one another in one voice, in one go. False when it stopped
+     * before the end: no longer wanted, or lost among several. Throws when the reader has to
+     * be told something.
      */
-    fun synthesize(texts: List<String>, speaker: Speaker, language: Language, seed: Long, lead: Lead, sink: PcmSink): Boolean
-
-    /** The only call that may come from another thread. */
-    fun cancel()
-
-    /** Gives back what it holds. The next [synthesize] opens it again. */
-    fun release()
+    fun say(passages: List<SpeechRequest>, sink: PcmSink): Boolean
 }
 
 /**
- * The loaded ZONOS3-Mini model: open it, speak with it, close it. The part that thinks
- * runs on the CPU, the part that turns it into sound on the [Npu] where there is one.
- *
- * Not thread-safe by design — [SpeechSynthesizer] calls it from its one worker thread.
- * Only [cancel] may come from elsewhere.
+ * The loaded ZONOS3-Mini model: opened when there is something to say, let go of after a few
+ * minutes of silence. The part that thinks runs on the CPU, the part that turns it into sound
+ * on the [Npu] where there is one.
  */
 @Singleton
 class SpeechEngine @Inject constructor(
@@ -45,32 +42,45 @@ class SpeechEngine @Inject constructor(
     private val models: ModelStore,
     private val npu: Npu,
 ) : Voice {
-    @Volatile private var handle = 0L
+    private var handle = 0L
     private var askedNpu = false
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var idle: Job? = null
 
-    override fun synthesize(texts: List<String>, speaker: Speaker, language: Language, seed: Long, lead: Lead, sink: PcmSink): Boolean {
-        val h = open()
-        val status = NativeTts.synthesize(
-            h, texts.toTypedArray(), voiceFile(speaker).path, language.code, seed, maxFrames(texts.joinToString("\n")),
-            lead.frames, sink,
-        )
-        return when (status) {
-            NativeTts.STATUS_OK -> true
-            NativeTts.STATUS_CANCELLED -> false
-            else -> throw AppException(ErrorCode.TTS_FAILED, "status $status")
+    @Synchronized
+    override fun say(passages: List<SpeechRequest>, sink: PcmSink): Boolean {
+        val first = passages.first()
+        if (units(first.text) == 0) {
+            // Punctuation only, or nothing at all: a beat of silence, not a model run that might wander.
+            sink.onPcm(ByteArray(SILENCE_BYTES))
+            sink.onPassage(SILENCE_BYTES)
+            return true
+        }
+        idle?.cancel()
+        try {
+            val texts = passages.map { it.text }
+            val status = NativeTts.synthesize(
+                open(), texts.toTypedArray(), voiceFile(first.speaker).path, first.language.code, first.seed,
+                maxFrames(texts.joinToString("\n")), first.leadFrames, sink,
+            )
+            return when (status) {
+                NativeTts.STATUS_OK -> true
+                NativeTts.STATUS_CANCELLED -> false
+                else -> throw AppException(ErrorCode.TTS_FAILED, "status $status")
+            }
+        } finally {
+            idle = scope.launch {
+                delay(IDLE_RELEASE_MS)
+                release()
+            }
         }
     }
 
-    override fun cancel() {
-        val h = handle
-        if (h != 0L) NativeTts.cancel(h)
-    }
-
-    /** About 1.1 GB. */
-    override fun release() {
-        val h = handle
+    /** Gives about 1.1 GB back to the system. */
+    @Synchronized
+    private fun release() {
+        if (handle != 0L) NativeTts.free(handle)
         handle = 0L
-        if (h != 0L) NativeTts.free(h)
     }
 
     private fun open(): Long {
@@ -109,5 +119,9 @@ class SpeechEngine @Inject constructor(
 
     private companion object {
         const val TAG = "SpeechEngine"
+        const val IDLE_RELEASE_MS = 5 * 60_000L
+
+        /** 0.3 s. */
+        const val SILENCE_BYTES = NativeTts.SAMPLE_RATE * 3 / 10 * 2
     }
 }

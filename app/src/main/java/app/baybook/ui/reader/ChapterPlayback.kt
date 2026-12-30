@@ -13,7 +13,9 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import app.baybook.PlaybackService
+import app.baybook.data.speech.errorCodeOf
 import app.baybook.data.speech.speech
+import app.baybook.domain.error.ErrorCode
 import app.baybook.domain.model.Chapter
 import app.baybook.domain.model.VoiceSpec
 import kotlin.coroutines.resume
@@ -32,7 +34,7 @@ sealed interface PlaybackEvent {
     /** True while the voice is wanted but its audio is still being made. */
     data class Waiting(val waiting: Boolean) : PlaybackEvent
 
-    data object Failed : PlaybackEvent
+    data class Failed(val code: ErrorCode) : PlaybackEvent
 }
 
 /**
@@ -77,7 +79,7 @@ class ChapterPlayback private constructor(
                 player.prepare()
                 return
             }
-            emit(PlaybackEvent.Failed)
+            emit(PlaybackEvent.Failed(errorCodeOf(error)))
         }
     }
 

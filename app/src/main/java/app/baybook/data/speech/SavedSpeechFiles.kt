@@ -1,5 +1,7 @@
 package app.baybook.data.speech
 
+import app.baybook.data.PART
+import app.baybook.data.writeWhole
 import app.baybook.domain.model.Speaker
 import java.io.File
 
@@ -14,18 +16,8 @@ import java.io.File
 class SavedSpeechFiles(private val root: File) {
     fun get(request: SpeechRequest): File? = file(request)?.takeIf { it.exists() }
 
-    /** Written beside its place and moved there: a reader never sees half a file. */
-    fun put(request: SpeechRequest, packed: ByteArray) {
-        val file = checkNotNull(file(request)) { "not a passage of a book" }
-        file.parentFile?.mkdirs()
-        val part = File(file.path + PART)
-        try {
-            part.writeBytes(packed)
-            part.renameTo(file)
-        } finally {
-            part.delete()
-        }
-    }
+    fun put(request: SpeechRequest, packed: ByteArray) =
+        checkNotNull(file(request)) { "not a passage of a book" }.writeWhole(packed)
 
     /** The names of the passages kept of a chapter, in every voice: see [SpeechRequest.keptAs]. */
     fun names(bookId: String, chapterId: String): Set<String> =
@@ -44,8 +36,6 @@ class SavedSpeechFiles(private val root: File) {
     private fun file(request: SpeechRequest) = request.shelf?.let { File(File(root, it), request.keptAs) }
 
     companion object {
-        private const val PART = ".part"
-
         /** Whose voice a passage by this name is in. */
         fun speakerOf(name: String): Speaker? = Speaker.entries.firstOrNull { it.id == name.substringBefore('.') }
     }

@@ -1,57 +1,46 @@
 package app.baybook.data.speech
 
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.runInterruptible
 import javax.inject.Inject
 import javax.inject.Singleton
 
+/** What the models are wanted for, the most urgent last: someone waits to read, to listen, or not at all. */
+enum class Turn { SAVING, LISTENING, TRANSLATING }
+
 /**
- * Speech and translation take turns on the big cores, never share them. Both engines keep
- * their worker threads spinning, and side by side each slowed the other several times over.
- *
- * A translation is someone waiting to read, so it goes first: speech finishes the piece in
- * hand, then starts no new one until every translation in flight is done. Speech that is only
- * being saved comes in longer pieces and does not finish them: see [wanted].
+ * Who has the big cores. One at a time: the models keep their worker threads spinning, and
+ * side by side each slowed the other several times over. The most urgent goes first; one under
+ * way is asked to stop only if it chooses to look ([isWantedBefore]).
  */
 @Singleton
 class InferenceGate @Inject constructor() {
     private val lock = Object()
-    private var translating = 0
-    private var speaking = false
+    private val waiting = IntArray(Turn.entries.size)
+    private var busy = false
 
-    /** A translation is waiting, or running. */
-    val wanted: Boolean get() = synchronized(lock) { translating > 0 }
-
-    suspend fun <T> translating(block: suspend () -> T): T {
-        synchronized(lock) { translating++ }
-        // The wait is inside too: given up while waiting (the card put away), it must still
-        // count itself out, or speech would stand aside for good.
-        try {
-            runInterruptible(Dispatchers.IO) {
-                synchronized(lock) { while (speaking) lock.wait() }
-            }
-            return block()
-        } finally {
-            synchronized(lock) {
-                translating--
-                lock.notifyAll()
-            }
-        }
-    }
-
-    /** Runs one piece of speech on the speech thread, once no translation is waiting or running. */
-    fun <T> speaking(block: () -> T): T {
+    /** Runs [work] on this thread once it is its [turn]. The wait can be interrupted. */
+    fun <T> take(turn: Turn, work: () -> T): T {
         synchronized(lock) {
-            while (translating > 0) lock.wait()
-            speaking = true
+            waiting[turn.ordinal]++
+            try {
+                while (busy || isWantedBefore(turn)) lock.wait()
+                busy = true
+            } finally {
+                waiting[turn.ordinal]--
+                // Given up, it may have been all the others waited for.
+                lock.notifyAll()
+            }
         }
         try {
-            return block()
+            return work()
         } finally {
             synchronized(lock) {
-                speaking = false
+                busy = false
                 lock.notifyAll()
             }
         }
     }
+
+    /** Whether something more urgent than [turn] is waiting. */
+    fun isWantedBefore(turn: Turn): Boolean =
+        synchronized(lock) { (turn.ordinal + 1..waiting.lastIndex).any { waiting[it] > 0 } }
 }

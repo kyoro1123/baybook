@@ -24,7 +24,7 @@ class ImportTest {
     fun `the same file twice is one book, and leaves nothing behind`() = runBlocking {
         val context: Application = RuntimeEnvironment.getApplication()
         val db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).allowMainThreadQueries().build()
-        val books = BookRepository(db.bookDao(), db.chapterDao(), context)
+        val books = BookRepository(db.bookDao(), context)
         fun file(name: String, text: String) = Uri.fromFile(File(context.cacheDir, name).apply { writeText(text) })
         val text = "那是最美好的时代，那是最糟糕的时代。\n".repeat(40)
 

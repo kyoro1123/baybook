@@ -5,8 +5,6 @@ import androidx.room.Room
 import app.baybook.data.db.AppDatabase
 import app.baybook.data.db.MIGRATIONS
 import app.baybook.data.db.dao.BookDao
-import app.baybook.data.db.dao.ChapterDao
-import app.baybook.data.db.dao.ReadingProgressDao
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -31,10 +29,4 @@ object DatabaseModule {
 
     @Provides
     fun provideBookDao(db: AppDatabase): BookDao = db.bookDao()
-
-    @Provides
-    fun provideChapterDao(db: AppDatabase): ChapterDao = db.chapterDao()
-
-    @Provides
-    fun provideReadingProgressDao(db: AppDatabase): ReadingProgressDao = db.readingProgressDao()
 }

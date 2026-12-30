@@ -9,6 +9,7 @@ import app.baybook.data.model.ModelFile
 import app.baybook.data.model.ModelStore
 import app.baybook.data.sha1
 import app.baybook.data.speech.InferenceGate
+import app.baybook.data.speech.Turn
 import app.baybook.domain.error.AppException
 import app.baybook.domain.error.ErrorCode
 import app.baybook.domain.model.Language
@@ -23,6 +24,7 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -55,10 +57,8 @@ internal object NativeMt {
  * The model is 1.35 GB, so it is loaded on first use and let go after [IDLE_UNLOAD_MS]
  * of nothing to do. Results are kept on disk, so a paragraph is only ever translated once.
  *
- * Never at the same time as speech. Both engines keep their worker threads spinning on
- * the big cores, and run side by side each slows the other several times over (measured:
- * a paragraph in 74 s instead of 8, the voice at a fifth of real time). So a translation
- * takes the whole CPU for its few seconds and speech steps aside between pieces ([InferenceGate]).
+ * Never at the same time as speech ([InferenceGate]): side by side, a paragraph took 74 s
+ * instead of 8, and the voice ran at a fifth of real time.
  */
 @Singleton
 class Translator @Inject constructor(
@@ -102,8 +102,8 @@ class Translator @Inject constructor(
         // The model knows nothing of coroutines: this is how putting the card away stops it.
         val stop = launch(start = CoroutineStart.UNDISPATCHED) { try { awaitCancellation() } finally { NativeMt.cancel(h) } }
         val maxTokens = (text.length * 3 + 64).coerceAtMost(1536)
-        val result = gate.translating {
-            withContext(engine) { NativeMt.generate(h, message, maxTokens, text.hashCode()) }
+        val result = runInterruptible(engine) {
+            gate.take(Turn.TRANSLATING) { NativeMt.generate(h, message, maxTokens, text.hashCode()) }
         }
         stop.cancel()
         result?.trim()?.takeIf { it.isNotEmpty() } ?: throw AppException(ErrorCode.TRANSLATION_FAILED, "empty result")
