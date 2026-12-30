@@ -185,9 +185,9 @@ class UpdateStore @Inject constructor(
         private const val DAY_MS = 24 * 60 * 60 * 1000L
         private const val TIMEOUT_MS = 10_000
 
-        const val TAG = "tag"
-        const val CHECKED_AT = "checked_at"
-        const val DISMISSED = "dismissed"
-        const val DOWNLOAD = "download"
+        private const val TAG = "tag"
+        private const val CHECKED_AT = "checked_at"
+        private const val DISMISSED = "dismissed"
+        private const val DOWNLOAD = "download"
     }
 }

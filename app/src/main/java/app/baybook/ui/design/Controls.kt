@@ -584,10 +584,10 @@ private val KnobSpring = spring<Float>(0.75f, 438.6f)
 
 /**
  * A segmented control: the options lie straight on the surface, the chosen one in the
- * accent on a capsule of it, as the chapter being read is in its list. Held, the capsule lifts into a drop of
- * glass ([droplet]) of its own shape, slid along by wherever it was taken hold of; a tap
- * elsewhere sends it there. What it passes over lights up and ticks; it is chosen when the
- * finger lets go, since some choices redraw the whole screen.
+ * accent on a capsule of it, as the chapter being read is in its list. Held, the capsule
+ * lifts into a drop of glass ([droplet]) of its own shape, slid along by wherever it was
+ * taken hold of; a tap elsewhere sends it there. What it passes over lights up and ticks; it
+ * is chosen when the finger lets go, since some choices redraw the whole screen.
  */
 @Composable
 fun SegmentedControl(

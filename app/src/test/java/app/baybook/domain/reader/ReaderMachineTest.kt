@@ -339,7 +339,7 @@ class ReaderMachineTest {
     @Test
     fun `another button takes the place of what is open`() {
         val settings = playing.on(ReaderEvent.Toggle(Drawer.Settings)).state
-        assertTrue("a voice is tried while listening", settings.playing)
+        assertTrue("the speed is set while listening", settings.playing)
         val chapters = settings.on(ReaderEvent.Toggle(Drawer.Chapters)).state
         assertEquals(Drawer.Chapters, chapters.open)
         val (looking, commands) = chapters.on(translate)
@@ -351,7 +351,7 @@ class ReaderMachineTest {
     }
 
     @Test
-    fun `choosing a voice loads the chapter anew and leaves the settings open`() {
+    fun `going over to saved speech loads the chapter anew and leaves the settings open`() {
         val settings = playing.on(ReaderEvent.Toggle(Drawer.Settings)).state
         assertEquals(Drawer.Settings, settings.on(ReaderEvent.ChapterLoaded(10, autoPlay = true)).state.open)
     }

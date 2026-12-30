@@ -111,7 +111,7 @@ NPU support also needs Qualcomm's [Hexagon SDK](https://github.com/snapdragon-to
 | How books are cleaned up | `domain/book` and `data/book`. Raise `TextPipeline.VERSION`, and books already on the shelf are processed again. |
 | Colours, type and glass | `ui/theme` and `ui/design` |
 
-Before you publish a version of your own, give it its own name, icon and `applicationId`, and point `RELEASES` in `data/update/UpdateStore.kt` at your repository. Otherwise it will offer your readers our updates.
+Before you publish a version of your own, give it its own name, icon and `applicationId`, and point `HOME` in `data/update/UpdateStore.kt` at your repository. Otherwise it will offer your readers our updates.
 
 The voice and the translator run on 64-bit ARM chips with i8mm. Switching the app's language needs Android 13.
 

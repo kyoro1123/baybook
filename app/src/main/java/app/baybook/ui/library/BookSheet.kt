@@ -57,8 +57,9 @@ import app.baybook.ui.theme.Palette
 
 /**
  * What a book *is*, over the shelf: the star it is marked with, the language it is written
- * in, who reads it, what of it is saved as speech, and whether to keep it. A sheet rather than a page of its own — so few settings are
- * not worth leaving the shelf for, and the shelf stays in sight behind them.
+ * in, who reads it, what of it is saved as speech, and whether to keep it. A sheet rather
+ * than a page of its own — so few settings are not worth leaving the shelf for, and the
+ * shelf stays in sight behind them.
  */
 @Composable
 fun BookSheet(

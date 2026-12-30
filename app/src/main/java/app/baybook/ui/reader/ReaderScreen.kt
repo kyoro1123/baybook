@@ -648,9 +648,10 @@ private fun Translation(state: TranslationState, prose: TextStyle, onModels: () 
 
 /**
  * What is adjusted while reading, in one place: how large the words are, how fast they are
- * read, and for how long. In the player, so that play stays under the thumb. Whose voice reads
- * belongs to the book and is chosen on its sheet. Changing the size moves nothing: the
- * position is a sentence, and a sentence does not care how it is laid out.
+ * read, for how long, and whether from saved speech alone. In the player, so that play stays
+ * under the thumb. Whose voice reads belongs to the book and is chosen on its sheet. Changing
+ * the size moves nothing: the position is a sentence, and a sentence does not care how it is
+ * laid out.
  */
 @Composable
 fun ReadingSettings(

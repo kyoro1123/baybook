@@ -70,8 +70,8 @@ private inline fun <T> numbered(block: () -> T): T = try {
 
 /**
  * A chunk's bytes, from a stream that blocks [read] until there are more, unpacked from a file
- * or produced by the model. A blocked read is what ExoPlayer
- * shows as buffering — the player needs no idea that the audio is being made.
+ * or produced by the model. A blocked read is what ExoPlayer shows as buffering — the
+ * player needs no idea that the audio is being made.
  */
 @OptIn(UnstableApi::class)
 class SpeechDataSource(private val synthesizer: SpeechSynthesizer) : BaseDataSource(false) {

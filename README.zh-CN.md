@@ -111,7 +111,7 @@ git -C third_party/zonos3 submodule update --init --depth 1 servers/ggml/ggml th
 | 书的清洗规则 | `domain/book` 和 `data/book`。改完提升 `TextPipeline.VERSION`，书库里已有的书会重新整理。 |
 | 颜色、字体、玻璃 | `ui/theme` 和 `ui/design` |
 
-要发布自己的版本，先换掉名字、图标和 `applicationId`，再把 `data/update/UpdateStore.kt` 里的 `RELEASES` 改成你的仓库地址，否则它会提示读者来装我们的更新。
+要发布自己的版本，先换掉名字、图标和 `applicationId`，再把 `data/update/UpdateStore.kt` 里的 `HOME` 改成你的仓库地址，否则它会提示读者来装我们的更新。
 
 朗读和翻译只支持 64 位 ARM，处理器要有 i8mm 指令。切换界面语言需要 Android 13。
 
