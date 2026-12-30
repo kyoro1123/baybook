@@ -181,7 +181,7 @@ fun BookDetails(
                 .pressable(onClick = onDelete)
                 .padding(horizontal = PageInset),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Icon(
                 Icons.Rounded.DeleteOutline, null, tint = Palette.Destructive,

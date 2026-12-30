@@ -56,6 +56,7 @@ import app.baybook.ui.design.ProgressRing
 import app.baybook.ui.design.RowDivider
 import app.baybook.ui.design.TextAction
 import app.baybook.ui.design.Tick
+import app.baybook.ui.design.WordInset
 import app.baybook.ui.design.crossFade
 import app.baybook.ui.design.drawerEnter
 import app.baybook.ui.design.drawerExit
@@ -125,7 +126,7 @@ fun SavedSpeechList(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             // The arrow, as it is seen, on the line everything else begins on.
-            Box(Modifier.outset(start = 17.dp, end = 5.dp)) { BackButton(onBack) }
+            Box(Modifier.outset(start = 17.dp)) { BackButton(onBack) }
             Column(Modifier.weight(1f)) {
                 Text(
                     stringResource(R.string.saved_speech_title, stringResource(voice.title)),
@@ -224,7 +225,7 @@ private fun Actions(actions: List<ChapterAction>, onDone: () -> Unit) {
                     .fillMaxWidth()
                     .heightIn(min = 48.dp)
                     .pressable(enabled = action.enabled) { onDone(); action.onClick() }
-                    .padding(start = PageInset + 20.dp, end = PageInset),
+                    .padding(start = WordInset, end = PageInset),
                 contentAlignment = Alignment.CenterStart,
             ) {
                 Text(
@@ -303,7 +304,7 @@ private fun SpeechRowItem(row: SpeechRow, sign: Sign, going: Boolean, current: B
                 )
                 Sign.Waiting -> Icon(
                     Icons.Rounded.HourglassEmpty, stringResource(R.string.speech_waiting), tint = Palette.SecondaryLabel,
-                    modifier = Modifier.offset(x = 3.dp).size(20.dp),
+                    modifier = Modifier.offset(x = 5.dp).size(20.dp),
                 )
                 Sign.Doing -> ProgressRing(row.saved ?: 0f, going)
                 Sign.Saved -> Tick(stringResource(R.string.speech_saved), Palette.SecondaryLabel)

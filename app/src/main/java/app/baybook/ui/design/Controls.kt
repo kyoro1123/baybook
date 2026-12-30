@@ -408,7 +408,7 @@ fun GlassIconButton(
 fun PillButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
-            .heightIn(min = 44.dp)
+            .heightIn(min = 48.dp)
             .clip(CircleShape)
             .background(Palette.Label)
             .pressable(onClick = onClick)
@@ -443,7 +443,7 @@ fun TextAction(
             .widthIn(min = 48.dp)
             .pressable(enabled = enabled, onClick = onClick),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp, if (leading) Alignment.Start else Alignment.End),
+        horizontalArrangement = Arrangement.spacedBy(10.dp, if (leading) Alignment.Start else Alignment.End),
     ) {
         if (icon != null) Icon(icon, null, tint = ink, modifier = Modifier.outset(start = 4.dp).size(22.dp))
         Text(

@@ -122,7 +122,8 @@ fun SizeSlider(size: Int, sizes: IntRange, onSize: (Int) -> Unit, label: String)
 
     Row(Modifier.fillMaxWidth().height(44.dp).padding(horizontal = PageInset), verticalAlignment = Alignment.CenterVertically) {
         val letter = MaterialTheme.typography
-        Letter(letter.bodyMedium, stringResource(R.string.decrease), size > sizes.first, Alignment.CenterStart) { go(now - 1) }
+        // The large one is wider: with this the line is as far from the one as from the other.
+        Letter(30.dp, letter.bodyMedium, stringResource(R.string.decrease), size > sizes.first, Alignment.CenterStart) { go(now - 1) }
         SliderTrack(
             mark, lift, middle = 22.dp,
             Modifier
@@ -172,16 +173,16 @@ fun SizeSlider(size: Int, sizes: IntRange, onSize: (Int) -> Unit, label: String)
                     )
                 },
         )
-        Letter(letter.headlineSmall, stringResource(R.string.increase), size < sizes.last, Alignment.CenterEnd) { go(now + 1) }
+        Letter(34.dp, letter.headlineSmall, stringResource(R.string.increase), size < sizes.last, Alignment.CenterEnd) { go(now + 1) }
     }
 }
 
 /** An A as small, or as large, as its end of the line makes the words. */
 @Composable
-private fun Letter(style: TextStyle, label: String, enabled: Boolean, at: Alignment, onClick: () -> Unit) {
+private fun Letter(width: Dp, style: TextStyle, label: String, enabled: Boolean, at: Alignment, onClick: () -> Unit) {
     Box(
         Modifier
-            .width(32.dp)
+            .width(width)
             .fillMaxHeight()
             .pressable(enabled = enabled, label = label, onClick = onClick)
             .semantics { contentDescription = label },
