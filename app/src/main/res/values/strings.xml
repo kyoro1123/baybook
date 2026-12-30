@@ -3,7 +3,7 @@
 
     <!-- Common -->
     <string name="cancel">取消</string>
-    <string name="delete">删除</string>
+    <string name="confirm">确定</string>
     <string name="clear">清除</string>
     <string name="download">下载</string>
     <string name="retry">重试</string>
@@ -51,8 +51,8 @@
     <string name="library_empty_hint">支持 EPUB、MOBI、AZW3 和 TXT</string>
 
     <!-- Book -->
-    <string name="delete_book_title">删除这本书？</string>
-    <string name="delete_book_message">「%s」和阅读进度会一起删除。</string>
+    <string name="delete_book_title">删除本书</string>
+    <string name="delete_book_message">「%s」及其阅读进度将被删除。</string>
     <plurals name="chapter_count">
         <item quantity="other">%d 章</item>
     </plurals>
@@ -81,18 +81,17 @@
     <string name="save_speech">缓存</string>
     <string name="save_speech_all">全部缓存</string>
     <plurals name="save_speech_title">
-        <item quantity="other">缓存 %d 章？</item>
+        <item quantity="other">缓存 %d 章</item>
     </plurals>
     <string name="resume">继续</string>
-    <string name="stop_speech_title">不缓存这一章了？</string>
-    <string name="stop_speech_message">已经缓存的部分会删除。</string>
-    <string name="stop_speech">不缓存</string>
+    <string name="stop_speech_title">停止缓存本章</string>
+    <string name="stop_speech_message">已缓存的部分将被删除。</string>
     <string name="speech_waiting">排队中</string>
     <string name="speech_saved">已缓存</string>
-    <string name="delete_speech_title">删除这一章的缓存？</string>
+    <string name="delete_speech_title">删除本章缓存</string>
     <string name="delete_speech_all">全部删除</string>
-    <string name="delete_speech_all_title">删除本书的全部缓存？</string>
-    <string name="delete_speech_all_message">正在进行的缓存也会停止。</string>
+    <string name="delete_speech_all_title">删除本书全部缓存</string>
+    <string name="delete_speech_all_message">正在进行的缓存也将停止。</string>
 
     <!-- Reader -->
     <string name="chapters">章节</string>
@@ -178,8 +177,8 @@
     <string name="npu_hint">实验性功能，异常时请关闭并清除缓存。</string>
     <string name="storage">存储</string>
     <string name="cache">临时缓存</string>
-    <string name="clear_cache_title">清除临时缓存？</string>
-    <string name="clear_cache_message">自己缓存的章节和阅读进度都会保留。</string>
+    <string name="clear_cache_title">清除临时缓存</string>
+    <string name="clear_cache_message">已缓存的章节和阅读进度不受影响。</string>
 
     <!-- The app itself -->
     <string name="news_title">更新内容</string>

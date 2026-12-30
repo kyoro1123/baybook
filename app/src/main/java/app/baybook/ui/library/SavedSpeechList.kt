@@ -91,7 +91,7 @@ private sealed interface Question {
  * A book's chapters to be spoken ahead of time and kept. A row is wanted or it is not, and a
  * tap turns the one into the other: there is nothing to choose first and act on after, so
  * nothing is left chosen, and no button waits for a choice. What the buttons below do, they do
- * to the whole book, and each is there only while it has something to do.
+ * to the whole book. They never come or go: with nothing to do, they are dimmed.
  */
 @Composable
 fun SavedSpeechList(
@@ -176,9 +176,10 @@ fun SavedSpeechList(
             Modifier.fillMaxWidth().padding(horizontal = PageInset).padding(top = 10.dp, bottom = 8.dp).heightIn(min = 48.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (bytes > 0 || saving != null) TextAction(
+            TextAction(
                 stringResource(R.string.delete_speech_all),
                 onClick = { question = Question.RemoveAll },
+                enabled = bytes > 0 || saving != null,
                 color = Palette.Destructive,
                 leading = true,
                 // By day the accent is a red too.
@@ -192,7 +193,7 @@ fun SavedSpeechList(
             when {
                 saving?.paused == false -> PillButton(stringResource(R.string.pause), onPause, button)
                 saving != null -> PillButton(stringResource(R.string.resume), onResume, button)
-                missing.isNotEmpty() -> PillButton(stringResource(R.string.save_speech_all), { question = Question.SaveAll(missing) }, button)
+                else -> PillButton(stringResource(R.string.save_speech_all), { question = Question.SaveAll(missing) }, button, missing.isNotEmpty())
             }
         }
     }
@@ -202,20 +203,17 @@ fun SavedSpeechList(
         null -> {}
         is Question.SaveAll -> GlassAlert(
             title = pluralStringResource(R.plurals.save_speech_title, now.chapters.size, now.chapters.size),
-            confirm = stringResource(R.string.save_speech),
             destroys = false,
             onConfirm = { onSave(now.chapters) },
             onDismiss = dismiss,
         )
         is Question.Remove -> if (now.row.saved == 1f) GlassAlert(
             title = stringResource(R.string.delete_speech_title),
-            confirm = stringResource(R.string.delete),
             onConfirm = { onRemove(setOf(now.row.id)) },
             onDismiss = dismiss,
         ) else GlassAlert(
             title = stringResource(R.string.stop_speech_title),
             message = if (now.row.started) stringResource(R.string.stop_speech_message) else null,
-            confirm = stringResource(R.string.stop_speech),
             destroys = now.row.started,
             onConfirm = { onRemove(setOf(now.row.id)) },
             onDismiss = dismiss,
@@ -223,7 +221,6 @@ fun SavedSpeechList(
         Question.RemoveAll -> GlassAlert(
             title = stringResource(R.string.delete_speech_all_title),
             message = if (saving != null) stringResource(R.string.delete_speech_all_message) else null,
-            confirm = stringResource(R.string.delete),
             onConfirm = { onRemove(chapters.mapTo(mutableSetOf()) { it.id }) },
             onDismiss = dismiss,
         )

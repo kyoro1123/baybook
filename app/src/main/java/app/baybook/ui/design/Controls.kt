@@ -407,17 +407,17 @@ fun GlassIconButton(
  * would make a red slab of it by day, the colour of a warning. Everything lesser is a [TextAction].
  */
 @Composable
-fun PillButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun PillButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
     Box(
         modifier = modifier
             .heightIn(min = 44.dp)
             .clip(CircleShape)
-            .background(Palette.Label)
-            .pressable(onClick = onClick)
+            .background(if (enabled) Palette.Label else Palette.TertiaryFill)
+            .pressable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 20.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(text, style = MaterialTheme.typography.labelLarge, color = Palette.Background, textAlign = TextAlign.Center)
+        Text(text, style = MaterialTheme.typography.labelLarge, color = if (enabled) Palette.Background else Palette.TertiaryLabel, textAlign = TextAlign.Center)
     }
 }
 

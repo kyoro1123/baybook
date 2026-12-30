@@ -125,7 +125,6 @@ fun SettingsContent(
         GlassAlert(
             title = stringResource(R.string.clear_cache_title),
             message = stringResource(R.string.clear_cache_message),
-            confirm = stringResource(R.string.clear),
             onConfirm = onClearCache,
             onDismiss = { confirmClear = false },
         )

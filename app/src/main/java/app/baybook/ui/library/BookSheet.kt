@@ -92,7 +92,6 @@ fun BookSheet(
             GlassAlert(
                 title = stringResource(R.string.delete_book_title),
                 message = stringResource(R.string.delete_book_message, bookTitle(book.title)),
-                confirm = stringResource(R.string.delete),
                 onConfirm = { onDelete(); close() },
                 onDismiss = { confirmDelete = false },
             )

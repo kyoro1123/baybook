@@ -136,15 +136,14 @@ class SheetScope internal constructor(column: ColumnScope, private val hide: () 
 // ── Alerts ────────────────────────────────────────────────────────────────────
 
 /**
- * A decision, in iOS's alert shape: narrow, the question in bold and the consequence
+ * A decision, in iOS's alert shape: narrow, what is about to be done in bold and the consequence
  * beneath it, both from the left, then two capsules side by side: leave it, or go ahead.
- * Where going ahead [destroys] something [confirm] stands on red, and nothing else does.
+ * Where going ahead [destroys] something its button stands on red, and nothing else does.
  */
 @Composable
 fun GlassAlert(
     title: String,
     message: String? = null,
-    confirm: String,
     destroys: Boolean = true,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
@@ -166,7 +165,7 @@ fun GlassAlert(
             ) {
                 AlertButton(stringResource(R.string.cancel), Palette.Label, Palette.TertiaryFill, onDismiss)
                 AlertButton(
-                    confirm,
+                    stringResource(R.string.confirm),
                     if (destroys) Color.White else Palette.Background,
                     if (destroys) Palette.DestructiveFill else Palette.Label,
                 ) { onDismiss(); onConfirm() }

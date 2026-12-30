@@ -343,6 +343,13 @@ class ScreenshotTest {
     @Test
     fun saved_speech_paused() = shoot("saved_speech_paused") { Speech(saving = Saving("b", listOf("c118", "c119", "c120", "c121"), paused = true)) }
 
+    /** The buttons below stay where they are with nothing to do. */
+    @Test
+    fun saved_speech_none() = shoot("saved_speech_none") { Speech(all = 0f) }
+
+    @Test
+    fun saved_speech_all() = shoot("saved_speech_all") { Speech(all = 1f) }
+
     @Test
     fun saved_speech_found() = shoot("saved_speech_found") { Speech(query = "30") }
 
@@ -354,15 +361,15 @@ class ScreenshotTest {
     fun saved_speech_large_font() = shoot("saved_speech_large_font", fontScale = 1.5f) { Speech(saving = Saving("b", listOf("c119", "c120"))) }
 
     @Composable
-    private fun Speech(saving: Saving? = null, query: String = "") {
+    private fun Speech(saving: Saving? = null, query: String = "", all: Float? = null) {
         val rows = List(400) {
-            val saved = when { it == 122 -> null; it < 119 -> 1f; it == 119 && saving != null -> 0.42f; else -> 0f }
+            val saved = when { it == 122 -> null; all != null -> all; it < 119 -> 1f; it == 119 && saving != null -> 0.42f; else -> 0f }
             SpeechRow("c$it", if (it == 122) "插图" else if (it == 124) "第125章 一个名字特别长的章节，长到一行怎么也放不下，只好折到第二行" else "第${it + 1}章 夜行", it, saved, if (it == 121 || it == 123) Speaker.ZH_MALE_1 else null)
         }
         Box(Modifier.fillMaxSize().background(Palette.Background), contentAlignment = Alignment.BottomCenter) {
             Box(Modifier.padding(8.dp).fillMaxHeight(0.8f).panel()) {
                 SavedSpeechList(
-                    rows, "c119", Speaker.ZH_FEMALE_2, 1_290_000_000, saving, doing = if (saving == null) null else "c119",
+                    rows, "c119", Speaker.ZH_FEMALE_2, if (all == 0f) 0 else 1_290_000_000, saving, doing = if (saving == null) null else "c119",
                     onBack = {}, onSave = {}, onPause = {}, onResume = {}, onRemove = {}, Modifier.padding(top = 19.dp, bottom = 8.dp), query,
                 )
             }
