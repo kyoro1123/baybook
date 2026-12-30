@@ -8,9 +8,9 @@ import java.io.File
  * What was heard lately, packed, addressed by [SpeechRequest.key], with a size ceiling. What
  * a reader asked to have kept is in [SavedSpeechFiles] instead.
  *
- * Content addressing means there is
- * nothing to invalidate: another voice, an engine upgrade or edited text is simply a
- * different key, and the old files age out under [limitBytes] by last use.
+ * Content addressing means there is nothing to invalidate: another voice, an engine upgrade
+ * or edited text is simply a different key, and the old files age out under [limitBytes] by
+ * last use.
  */
 class SpeechCache(
     private val root: File,

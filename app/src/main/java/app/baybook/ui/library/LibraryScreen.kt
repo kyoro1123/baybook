@@ -106,8 +106,8 @@ import app.baybook.ui.voice.VoiceSection
  * The shelf: covers in a grid, as a shelf of books looks.
  *
  * A cover is the fastest way to find a book — faster than reading titles down a list —
- * so covers are large and everything else is small. The card itself opens the book; its
- * star, language and deletion are behind ⋯, and only there.
+ * so covers are large and everything else is small. The card itself opens the book;
+ * everything else about it is behind ⋯ ([BookSheet]), and only there.
  */
 @Composable
 fun LibraryScreen(

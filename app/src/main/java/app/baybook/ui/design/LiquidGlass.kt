@@ -45,9 +45,10 @@ import kotlin.math.ceil
  * same glass; only the page behind differs.
  *
  * Only for what floats over the page, and never glass on glass but for an alert, which dims
- * everything under it: what sits on a panel is flat, a thin overlay that belongs to it (Apple's own rule for Liquid Glass), but for the
- * drop a mark turns into while it is held, see Droplet.kt. The light is fixed and nothing
- * moves by itself: this is a page people read for an hour.
+ * everything under it: what sits on a panel is flat, a thin overlay that belongs to it
+ * (Apple's own rule for Liquid Glass), but for the drop a mark turns into while it is held,
+ * see Droplet.kt. The light is fixed and nothing moves by itself: this is a page people read
+ * for an hour.
  */
 
 /**

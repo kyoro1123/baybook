@@ -11,7 +11,7 @@ package app.baybook.domain.reader
  *  2. One thing open at a time: the chapters, the translation or the settings. Its own
  *     button opens and closes it, another button puts its own in its place, and back, a
  *     touch on the page or a hand on the position only closes it. The voice moving on
- *     by itself closes nothing: a voice is chosen and a chapter looked up while listening.
+ *     by itself closes nothing: the speed is set and a chapter looked up while listening.
  *  3. Translation and voice are never on together. Opened, the translation stops the
  *     voice; closed, in whatever way, it puts things back as they were — speaking again if
  *     it was speaking. The moment the voice starts or the position moves, it goes.
@@ -237,9 +237,10 @@ private fun ReaderState.step(event: ReaderEvent): Transition = when (event) {
     ReaderEvent.SleepReached -> Transition(copy(lastParagraph = playing, resume = false))
     ReaderEvent.SleepChanged -> Transition(copy(lastParagraph = false))
 
-    // A fresh chapter is a fresh state, but for what is open: choosing a voice loads the
-    // chapter anew, and the settings must not vanish for it. Loading is what issues the audio, so there is
-    // no Play command to give — `playing` is the instruction the loader reads.
+    // A fresh chapter is a fresh state, but for what is open: going over to saved speech
+    // loads the chapter anew, and the settings must not vanish for it. Loading is what
+    // issues the audio, so there is no Play command to give — `playing` is the instruction
+    // the loader reads.
     is ReaderEvent.ChapterLoaded ->
         Transition(ReaderState(sentence = event.sentence, playing = event.autoPlay, open = open))
 }

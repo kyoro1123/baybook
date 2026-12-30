@@ -27,8 +27,8 @@ import kotlinx.coroutines.withContext
 
 /**
  * Global settings: the models on the phone, the space spoken audio takes, and which
- * build this is. A book's language lives on that book; its voice, speed and type size
- * live in the reader, where their effect can be heard and seen.
+ * build this is. A book's language and voice live on that book; speed and type size live
+ * in the reader, where their effect can be heard and seen.
  */
 @HiltViewModel
 class SettingsViewModel @Inject constructor(

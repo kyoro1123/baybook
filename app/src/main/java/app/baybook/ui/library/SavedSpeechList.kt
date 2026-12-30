@@ -240,8 +240,8 @@ private fun Actions(actions: List<ChapterAction>, onDone: () -> Unit) {
 
 /**
  * This one, this one and those after it, or none of it, which also calls off one that is
- * waiting or half done. Chapters saved already are counted
- * among the [SOME] and not made again: from the ninth on, it is the eighteenth that is last.
+ * waiting or half done. Chapters saved already are counted among the [SOME] and not made
+ * again: from the ninth on, it is the eighteenth that is last.
  * With everything paused, asking for any chapter sets the rest going too.
  */
 @Composable

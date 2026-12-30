@@ -1,9 +1,9 @@
 package app.baybook.ui.design
 
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color as AndroidColor
+import android.graphics.ImageDecoder
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Shader
@@ -99,29 +99,30 @@ fun CoverArt(
 
 private object CoverCache {
     /** By size in memory: a shelf of hundreds must not keep every cover it ever showed. */
-    private val entries = object : LruCache<String, ImageBitmap>(48 * 1024 * 1024) {
+    private val entries = object : LruCache<String, ImageBitmap>(64 * 1024 * 1024) {
         override fun sizeOf(key: String, value: ImageBitmap) = value.width * value.height * 4
     }
 
     fun peek(path: String?): ImageBitmap? = path?.let { entries[it] }
 
     /**
-     * Decoded once, downsampled to what a cover is ever drawn at. A full-resolution
-     * cover is several megabytes of pixels for a thumbnail.
+     * Decoded once, to [KEPT_WIDTH]: a full-resolution cover is several megabytes of pixels
+     * for a thumbnail, and one narrower than its place on the shelf is blown up again, blurred.
      */
     suspend fun load(path: String): ImageBitmap? = entries[path] ?: withContext(Dispatchers.IO) {
         runCatching {
-            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeFile(path, bounds)
-            var sample = 1
-            while (bounds.outWidth / (sample * 2) >= TARGET_WIDTH) sample *= 2
-            val bitmap = BitmapFactory.decodeFile(path, BitmapFactory.Options().apply { inSampleSize = sample })
-                ?: return@runCatching null
-            bitmap.asImageBitmap().also { entries.put(path, it) }
+            ImageDecoder.decodeBitmap(ImageDecoder.createSource(File(path))) { decoder, info, _ ->
+                val (width, height) = info.size.run { width to height }
+                if (width > KEPT_WIDTH) decoder.setTargetSize(KEPT_WIDTH, (height * KEPT_WIDTH / width).coerceAtLeast(1))
+            }.asImageBitmap().also { entries.put(path, it) }
         }.getOrNull()
     }
 
-    const val TARGET_WIDTH = 360
+    /**
+     * Drawn about 510 wide, two to a row at three pixels to the dp. Kept at nearly that, its
+     * letters went soft from being scaled twice; from this much they stay sharp.
+     */
+    const val KEPT_WIDTH = 720
 }
 
 /**

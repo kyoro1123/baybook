@@ -8,8 +8,8 @@ import androidx.annotation.StringRes
 import androidx.core.content.edit
 import androidx.core.net.toUri
 import app.baybook.R
+import app.baybook.data.PART
 import app.baybook.data.find
-import app.baybook.data.hex
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -211,7 +211,7 @@ class ModelStore @Inject constructor(
                 digest.update(buffer, 0, n)
             }
         }
-        if (digest.digest().hex() != file.sha256) {
+        if (digest.digest().toHexString() != file.sha256) {
             Log.w(TAG, "${file.fileName}: checksum mismatch")
             part.delete()
             return false
@@ -244,6 +244,5 @@ class ModelStore @Inject constructor(
 
     private companion object {
         const val TAG = "ModelStore"
-        const val PART = ".part"
     }
 }
