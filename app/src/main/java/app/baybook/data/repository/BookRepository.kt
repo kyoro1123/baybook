@@ -15,6 +15,7 @@ import app.baybook.domain.book.BookCleaner
 import app.baybook.domain.book.Cover
 import app.baybook.domain.error.AppException
 import app.baybook.domain.error.ErrorCode
+import app.baybook.domain.error.orDiskFull
 import app.baybook.domain.model.Book
 import app.baybook.domain.model.Chapter
 import app.baybook.domain.model.Language
@@ -30,7 +31,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.io.IOException
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -78,7 +78,7 @@ class BookRepository @Inject constructor(
             // picked up by refreshLibrary on every launch and fails there again, forever;
             // a row with no chapters opens to a reader with nothing to show.
             discard(bookId)
-            throw if (e is IOException && e.message.orEmpty().contains("ENOSPC")) AppException(ErrorCode.DISK_FULL, cause = e) else e
+            throw e.orDiskFull()
         }
     }
 

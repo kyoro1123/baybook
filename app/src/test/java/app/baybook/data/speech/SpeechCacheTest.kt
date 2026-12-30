@@ -19,7 +19,7 @@ class SpeechCacheTest {
     fun `what is put can be got back`() {
         val cache = SpeechCache(tmp.root, limitBytes = 10_000)
         assertNull(cache.get(key(1)))
-        cache.put(key(1), ByteArray(100) { 7 }, 60)
+        cache.put(key(1), ByteArray(60) { 7 })
         val file = cache.get(key(1))!!
         assertEquals(60L, file.length())
         assertEquals(60L, cache.sizeBytes())
@@ -29,12 +29,12 @@ class SpeechCacheTest {
     fun `over the limit the least recently used go first`() {
         val cache = SpeechCache(tmp.root, limitBytes = 1_000)
         for (i in 0 until 5) {
-            cache.put(key(i), ByteArray(200), 200)
+            cache.put(key(i), ByteArray(200))
             cache.file(key(i)).setLastModified(1_000_000L + i * 1000)
         }
         // Listening to the oldest again makes it the newest.
         cache.get(key(0))
-        cache.put(key(5), ByteArray(200), 200)
+        cache.put(key(5), ByteArray(200))
 
         assertTrue(cache.sizeBytes() <= 900)
         assertNotNull(cache.get(key(0)))
@@ -44,7 +44,7 @@ class SpeechCacheTest {
 
     @Test
     fun `the total survives a restart and a clear`() {
-        SpeechCache(tmp.root).put(key(1), ByteArray(300), 300)
+        SpeechCache(tmp.root).put(key(1), ByteArray(300))
         val reopened = SpeechCache(tmp.root)
         assertEquals(300L, reopened.sizeBytes())
         reopened.clear()

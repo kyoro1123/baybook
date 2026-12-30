@@ -8,6 +8,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
@@ -31,12 +32,14 @@ import app.baybook.data.model.DownloadState
 import app.baybook.data.model.ModelPack
 import app.baybook.data.model.ModelSource
 import app.baybook.data.update.AppUpdate
+import app.baybook.data.speech.Saving
 import app.baybook.domain.error.ErrorCode
 import app.baybook.domain.model.Book
 import app.baybook.domain.model.Chapter
 import app.baybook.domain.model.ChapterInfo
 import app.baybook.domain.model.Language
 import app.baybook.domain.model.Release
+import app.baybook.domain.model.Speaker
 import app.baybook.domain.model.Star
 import app.baybook.domain.reader.Drawer
 import app.baybook.domain.reader.ReaderState
@@ -53,6 +56,8 @@ import app.baybook.ui.design.Stepper
 import app.baybook.ui.design.TextAction
 import app.baybook.ui.design.panel
 import app.baybook.ui.error.describe
+import app.baybook.ui.library.SavedSpeechList
+import app.baybook.ui.library.SpeechRow
 import app.baybook.ui.library.BookDetails
 import app.baybook.ui.library.ImportProgress
 import app.baybook.ui.library.LibraryContent
@@ -313,7 +318,7 @@ class ScreenshotTest {
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             val words = ErrorCode.entries.map { it.describe() } +
-                listOf(R.string.error_playback_unavailable, R.string.error_no_readable_chapters)
+                listOf(R.string.error_playback_unavailable, R.string.error_no_readable_chapters, R.string.error_speech_not_saved)
             words.forEach { Notice(stringResource(it)) }
             Notice(stringResource(R.string.import_left_out, 12, 2))
         }
@@ -324,7 +329,39 @@ class ScreenshotTest {
     fun book_details() = shoot("book_details") {
         Box(Modifier.fillMaxSize().background(Palette.Background), contentAlignment = Alignment.BottomCenter) {
             Box(Modifier.padding(8.dp).panel()) {
-                BookDetails(Books[0], onStar = {}, onLanguage = {}, onDelete = {})
+                BookDetails(Books[0], onStar = {}, onLanguage = {}, onSpeech = {}, onDelete = {})
+            }
+        }
+    }
+
+    @Test
+    fun saved_speech() = shoot("saved_speech") { Speech(chosen = setOf("c119", "c120", "c121")) }
+
+    @Test
+    fun saved_speech_running() = shoot("saved_speech_running") { Speech(saving = Saving("b", listOf("c119", "c120", "c121"))) }
+
+    @Test
+    fun saved_speech_paused() = shoot("saved_speech_paused") { Speech(saving = Saving("b", listOf("c118", "c119", "c120", "c121"), paused = true)) }
+
+    @Test
+    fun saved_speech_found() = shoot("saved_speech_found") { Speech(query = "30") }
+
+    @Test
+    @Config(qualifiers = "+en")
+    fun saved_speech_en() = shoot("saved_speech_en") { Speech(chosen = setOf("c119", "c120")) }
+
+    @Test
+    fun saved_speech_large_font() = shoot("saved_speech_large_font", fontScale = 1.5f) { Speech(chosen = setOf("c119", "c120")) }
+
+    @Composable
+    private fun Speech(chosen: Set<String> = emptySet(), saving: Saving? = null, query: String = "") {
+        val rows = List(400) {
+            val saved = when { it == 122 -> null; it < 119 -> 1f; it == 119 -> 0.42f; else -> 0f }
+            SpeechRow("c$it", if (it == 122) "插图" else if (it == 124) "第125章 一个名字特别长的章节，长到一行怎么也放不下，只好折到第二行" else "第${it + 1}章 夜行", it, saved, if (it == 121) Speaker.ZH_MALE_1 else null)
+        }
+        Box(Modifier.fillMaxSize().background(Palette.Background), contentAlignment = Alignment.BottomCenter) {
+            Box(Modifier.padding(8.dp).fillMaxHeight(0.8f).panel()) {
+                SavedSpeechList(rows, "c119", Speaker.ZH_FEMALE_2, 1_290_000_000, saving, onBack = {}, onSave = {}, onPause = {}, onDelete = {}, Modifier.padding(top = 19.dp, bottom = 8.dp), query, chosen)
             }
         }
     }
@@ -462,7 +499,7 @@ class ScreenshotTest {
             state = if (drawer == null) state else state.copy(reader = state.reader.copy(open = drawer)), fontSize = 17, sleepLeft = sleepLeft,
             onBack = {}, chapters = Chapters400, onChapterOpen = {},
             settings = {
-                ReadingSettings(17, {}, 1f, {}, SleepOption.OFF, {}) { VoiceSection(VoiceUiState(), {}, {}, startOpen = voicesOpen) }
+                ReadingSettings(17, {}, 1f, {}, savedOnly = false, onSavedOnly = {}, SleepOption.OFF, {}) { VoiceSection(VoiceUiState(), {}, {}, startOpen = voicesOpen) }
             },
             onModels = {},
             onPlayPause = {}, onToggle = {}, onClose = {}, onTapChunk = {},

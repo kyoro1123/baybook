@@ -62,6 +62,8 @@ import kotlinx.coroutines.launch
 fun GlassSheet(
     onDismiss: () -> Unit,
     title: String? = null,
+    /** False for contents that scroll by themselves, as a long list does. */
+    scrolls: Boolean = true,
     content: @Composable SheetScope.() -> Unit,
 ) {
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -116,7 +118,7 @@ fun GlassSheet(
                     modifier = Modifier.padding(horizontal = PageInset).padding(top = 4.dp),
                 )
             }
-            Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 8.dp)) { SheetScope(this, close).content() }
+            Column((if (scrolls) Modifier.verticalScroll(rememberScrollState()) else Modifier).padding(bottom = 8.dp)) { SheetScope(this, close).content() }
         }
     }
 }
@@ -139,7 +141,7 @@ class SheetScope internal constructor(column: ColumnScope, private val hide: () 
  * Going ahead always destroys something here, so [confirm] stands on red, and nothing else does.
  */
 @Composable
-fun GlassAlert(title: String, message: String, confirm: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+fun GlassAlert(title: String, message: String? = null, confirm: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
     Dialog(onDismissRequest = onDismiss) {
         Column(
             Modifier
@@ -149,7 +151,7 @@ fun GlassAlert(title: String, message: String, confirm: String, onConfirm: () ->
         ) {
             Column(Modifier.padding(horizontal = PageInset), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(title, style = MaterialTheme.typography.titleMedium)
-                Text(message, style = MaterialTheme.typography.bodyMedium, color = Palette.Label.copy(alpha = 0.85f))
+                if (message != null) Text(message, style = MaterialTheme.typography.bodyMedium, color = Palette.Label.copy(alpha = 0.85f))
             }
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = AlertInset).padding(top = 18.dp),

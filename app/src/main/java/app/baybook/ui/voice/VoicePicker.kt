@@ -224,6 +224,9 @@ private val Speaker.words: VoiceWords get() = when (this) {
     Speaker.SAVANNAH -> VoiceWords(R.string.speaker_savannah, R.string.accent_american, R.string.voice_female)
 }
 
+/** A voice's name, for the other places that say whose it is. */
+val Speaker.title: Int @StringRes get() = words.name
+
 /** What a voice is, concretely: its accent, then what it is. */
 @Composable
 private fun voiceDetail(speaker: Speaker): String =

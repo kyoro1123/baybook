@@ -67,6 +67,28 @@
     <string name="star_rainbow">Rainbow star</string>
     <string name="book_language">Language</string>
     <string name="book_language_footer">Used for reading aloud and translation</string>
+    <string name="saved_speech">Saved speech</string>
+    <string name="saved_speech_title">Saved · %s</string>
+    <string name="saved_speech_size">%d MB saved for this book</string>
+    <string name="saving_speech">Saving %1$d/%2$d · %3$d%% · %4$d MB</string>
+    <string name="saving_speech_short">Saving %1$d/%2$d · %3$d%%</string>
+    <string name="saving_speech_paused">Paused %1$d/%2$d · %3$d%% · %4$d MB</string>
+    <string name="speech_source">Speech</string>
+    <string name="speech_live">Made live</string>
+    <string name="speech_saved_only">Saved only</string>
+    <string name="error_speech_not_saved">Not saved this far. Save it under ⋯ in the library</string>
+    <string name="select_all">Select all</string>
+    <string name="select_none">Select none</string>
+    <string name="save_speech">Save</string>
+    <plurals name="save_speech_chapters">
+        <item quantity="one">Save %d chapter</item>
+        <item quantity="other">Save %d chapters</item>
+    </plurals>
+    <string name="speech_saved">Saved</string>
+    <plurals name="delete_speech_title">
+        <item quantity="one">Delete saved speech for %d chapter?</item>
+        <item quantity="other">Delete saved speech for %d chapters?</item>
+    </plurals>
     <string name="delete_book">Delete book</string>
 
     <!-- Reader -->

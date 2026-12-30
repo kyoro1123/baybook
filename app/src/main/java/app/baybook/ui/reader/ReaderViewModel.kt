@@ -43,6 +43,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.launchIn
@@ -141,6 +142,9 @@ class ReaderViewModel @Inject constructor(
     val fontSize = settings.fontSize
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SettingsStore.DEFAULT_FONT_SIZE)
 
+    val savedSpeechOnly = settings.savedSpeechOnly
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
     private var book: Book? = null
     private var sleepJob: Job? = null
     private var translateJob: Job? = null
@@ -151,11 +155,17 @@ class ReaderViewModel @Inject constructor(
 
     init {
         // Live, so that finishing the download in settings and coming back just works.
-        models.state
-            .map { it[ModelPack.SPEECH] }
-            .onEach { voice ->
-                val ready = DeviceProfile.supportsLocalModels && voice == DownloadState.Ready
-                _uiState.update { it.copy(needsVoice = !ready, voiceDownload = voice?.percent) }
+        combine(models.state.map { it[ModelPack.SPEECH] }, settings.savedSpeechOnly) { voice, savedOnly ->
+            val ready = DeviceProfile.supportsLocalModels && voice == DownloadState.Ready
+            // What is saved is read without one.
+            _uiState.update { it.copy(needsVoice = !ready && !savedOnly, voiceDownload = voice?.percent) }
+            savedOnly
+        }
+            .distinctUntilChanged()
+            .onEach { savedOnly ->
+                synthesizer.savedOnly = savedOnly
+                // The player has read ahead under the other rule.
+                reload()
             }
             .launchIn(viewModelScope)
         models.state
@@ -202,11 +212,15 @@ class ReaderViewModel @Inject constructor(
                     previous == null -> loadChapter(openingChapter(loaded))
                     // A different voice is a different playlist: reload in place, and keep
                     // listening if the reader was — trying voices is done by ear.
-                    previous.voice != loaded.voice -> _uiState.value.chapter?.let {
-                        loadChapter(it.id, autoPlay = _uiState.value.reader.listening, at = _uiState.value.reader.sentence)
-                    }
+                    previous.voice != loaded.voice -> reload()
                 }
             }
+    }
+
+    /** The same place again, for a change in what it is read with. */
+    private fun reload() {
+        val state = _uiState.value
+        state.chapter?.let { loadChapter(it.id, autoPlay = state.reader.listening, at = state.reader.sentence) }
     }
 
     /**
@@ -229,7 +243,10 @@ class ReaderViewModel @Inject constructor(
 
     fun onTouchDown() = send(ReaderEvent.TouchDown)
     fun onTouchUp() = send(ReaderEvent.TouchUp)
-    fun onPlayPause() = send(ReaderEvent.PlayPause)
+    fun onPlayPause() {
+        if (_uiState.value.needsVoice) _uiState.update { it.copy(error = R.string.error_model_missing) }
+        else send(ReaderEvent.PlayPause)
+    }
 
     /** What opens and what gives way is the state machine's to say (rule 2). */
     fun toggle(drawer: Drawer) {
@@ -309,6 +326,10 @@ class ReaderViewModel @Inject constructor(
 
     fun setSpeechRate(rate: Float) {
         viewModelScope.launch { settings.setSpeechRate(rate) }
+    }
+
+    fun setSavedSpeechOnly(on: Boolean) {
+        viewModelScope.launch { settings.setSavedSpeechOnly(on) }
     }
 
     /**

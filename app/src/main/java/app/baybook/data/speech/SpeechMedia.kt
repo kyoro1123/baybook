@@ -20,7 +20,6 @@ import androidx.media3.extractor.PositionHolder
 import androidx.media3.extractor.SeekMap
 import androidx.media3.extractor.TrackOutput
 import java.io.IOException
-import java.io.RandomAccessFile
 
 /**
  * A player for the voice, the book's and a voice sample's alike: a `speech://` item becomes
@@ -47,14 +46,13 @@ fun speechPlayer(context: Context, synthesizer: SpeechSynthesizer): ExoPlayer.Bu
         )
 
 /**
- * A chunk's bytes: the cached file when it exists, otherwise the live stream, which
- * blocks [read] until the model has produced more. A blocked read is what ExoPlayer
+ * A chunk's bytes, from a stream that blocks [read] until there are more, unpacked from a file
+ * or produced by the model. A blocked read is what ExoPlayer
  * shows as buffering — the player needs no idea that the audio is being made.
  */
 @OptIn(UnstableApi::class)
 class SpeechDataSource(private val synthesizer: SpeechSynthesizer) : BaseDataSource(false) {
     private var uri: Uri? = null
-    private var file: RandomAccessFile? = null
     private var stream: SpeechStream? = null
     private var position = 0L
 
@@ -64,27 +62,14 @@ class SpeechDataSource(private val synthesizer: SpeechSynthesizer) : BaseDataSou
         uri = dataSpec.uri
         transferInitializing(dataSpec)
         position = dataSpec.position
-        val length = when (val source = synthesizer.open(request)) {
-            is SpeechSynthesizer.Source.Cached -> {
-                val f = RandomAccessFile(source.file, "r")
-                f.seek(position)
-                file = f
-                f.length() - position
-            }
-            is SpeechSynthesizer.Source.Live -> {
-                stream = source.stream
-                C.LENGTH_UNSET.toLong()
-            }
-        }
+        stream = synthesizer.open(request)
         transferStarted(dataSpec)
-        return length
+        return C.LENGTH_UNSET.toLong()
     }
 
     override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
         if (length == 0) return 0
-        val n = file?.read(buffer, offset, length)
-            ?: stream?.read(position, buffer, offset, length)
-            ?: return C.RESULT_END_OF_INPUT
+        val n = stream?.read(position, buffer, offset, length) ?: return C.RESULT_END_OF_INPUT
         if (n < 0) return C.RESULT_END_OF_INPUT
         position += n
         bytesTransferred(n)
@@ -94,8 +79,6 @@ class SpeechDataSource(private val synthesizer: SpeechSynthesizer) : BaseDataSou
     override fun getUri(): Uri? = uri
 
     override fun close() {
-        file?.close()
-        file = null
         stream?.let(synthesizer::close)
         stream = null
         if (uri != null) transferEnded()

@@ -3,10 +3,10 @@ package app.baybook.data.speech
 import java.io.File
 
 /**
- * Finished chunks of speech on disk, addressed by [SpeechRequest.key], with a size ceiling.
+ * What was heard lately, packed, addressed by [SpeechRequest.key], with a size ceiling. What
+ * a reader asked to have kept is in [SavedSpeechFiles] instead.
  *
- * Raw 16-bit PCM, the same bytes the live stream carries, so a cached chunk and a
- * freshly made one go through the same extractor. Content addressing means there is
+ * Content addressing means there is
  * nothing to invalidate: another voice, an engine upgrade or edited text is simply a
  * different key, and the old files age out under [limitBytes] by last use.
  */
@@ -22,7 +22,7 @@ class SpeechCache(
      */
     private var total: Long = -1
 
-    fun file(key: String): File = File(File(root, key.take(2)), "$key.pcm")
+    fun file(key: String): File = File(File(root, key.take(2)), key)
 
     /** The cached chunk, marked as just used; null when it has not been made yet. */
     fun get(key: String): File? {
@@ -33,15 +33,15 @@ class SpeechCache(
     }
 
     /** Written beside the target and renamed into place: a reader never sees half a file. */
-    fun put(key: String, pcm: ByteArray, length: Int) {
+    fun put(key: String, packed: ByteArray) {
         val file = file(key)
         file.parentFile?.mkdirs()
         val part = File(file.path + ".part")
-        part.outputStream().use { it.write(pcm, 0, length) }
+        part.writeBytes(packed)
         synchronized(lock) {
             val replaced = file.length()
             part.renameTo(file)
-            if (total >= 0) total += length - replaced
+            if (total >= 0) total += packed.size - replaced
             if (sizeLocked() > limitBytes) trimLocked()
         }
     }
@@ -70,11 +70,11 @@ class SpeechCache(
     }
 
     private fun files(): List<File> =
-        root.listFiles()?.flatMap { dir -> dir.listFiles { f -> f.name.endsWith(".pcm") }?.toList().orEmpty() }
+        root.listFiles()?.flatMap { dir -> dir.listFiles { f -> !f.name.endsWith(".part") }?.toList().orEmpty() }
             .orEmpty()
 
     companion object {
-        /** About six and a half hours of speech at 44.1 kHz, 16-bit mono. */
-        const val DEFAULT_LIMIT = 2L * 1024 * 1024 * 1024
+        /** About seventeen hours of speech. */
+        const val DEFAULT_LIMIT = 500L * 1024 * 1024
     }
 }

@@ -138,6 +138,7 @@ fun ReaderScreen(
     // Here rather than in the drawer, which would open on the default and slide to the real one.
     val rate by viewModel.speechRate.collectAsStateWithLifecycle()
     val chapters by viewModel.chapters.collectAsStateWithLifecycle()
+    val savedOnly by viewModel.savedSpeechOnly.collectAsStateWithLifecycle()
     val sleep by viewModel.sleep.collectAsStateWithLifecycle()
     val sleepMinutes by viewModel.sleepMinutes.collectAsStateWithLifecycle()
 
@@ -162,6 +163,8 @@ fun ReaderScreen(
                 onFontSize = viewModel::setFontSize,
                 rate = rate,
                 onRate = viewModel::setSpeechRate,
+                savedOnly = savedOnly,
+                onSavedOnly = viewModel::setSavedSpeechOnly,
                 sleep = sleep,
                 onSleep = viewModel::setSleepTimer,
             ) { VoiceSection(voices) }
@@ -332,9 +335,8 @@ fun ReaderContent(
  * It grows upward to hold the translation or the settings, as the top bar grows downward for the chapters: a
  * second panel rising behind it looked like something that had come out of nowhere.
  *
- * The play button keeps its shape in every state — before the voice is downloaded it
- * is simply disabled, and the line above it says what to do instead. A control that
- * changes meaning is a control the reader has to relearn.
+ * The play button looks the same in every state. Before the voice is downloaded the line
+ * above it says what to do, and pressing play says it again.
  */
 @Composable
 private fun PlayerBar(
@@ -410,7 +412,6 @@ private fun PlayerBar(
                     PlayButton(
                         playing = state.reader.playing,
                         busy = state.waiting,
-                        enabled = !state.needsVoice,
                         onClick = onPlayPause,
                     )
                     Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
@@ -511,19 +512,16 @@ private val PlayEdge = Brush.linearGradient(
 
 /** The one solid shape on the screen, and the only control found without looking. */
 @Composable
-private fun PlayButton(playing: Boolean, busy: Boolean, enabled: Boolean, onClick: () -> Unit) {
+private fun PlayButton(playing: Boolean, busy: Boolean, onClick: () -> Unit) {
     val label = stringResource(if (playing) R.string.pause else R.string.play)
     val haptic = rememberHaptics()
     Box(
         Modifier
             .size(60.dp)
-            .shadow(if (enabled) 6.dp else 0.dp, CircleShape)
-            .background(if (enabled) Palette.Label else Palette.TertiaryFill, CircleShape)
-            .then(if (enabled) Modifier.border(1.5.dp, PlayEdge, CircleShape) else Modifier)
-            .pressable(
-                enabled = enabled,
-                label = label,
-            ) {
+            .shadow(6.dp, CircleShape)
+            .background(Palette.Label, CircleShape)
+            .border(1.5.dp, PlayEdge, CircleShape)
+            .pressable(label = label) {
                 // The same pair as the translate button: both are switched on and off by hand.
                 haptic(if (playing) Haptic.ToggleOff else Haptic.ToggleOn)
                 onClick()
@@ -549,7 +547,7 @@ private fun PlayButton(playing: Boolean, busy: Boolean, enabled: Boolean, onClic
                     Icon(
                         if (glyph == PlayGlyph.Pause) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                         contentDescription = null,
-                        tint = if (enabled) Palette.Background else Palette.TertiaryLabel,
+                        tint = Palette.Background,
                         modifier = Modifier.size(32.dp),
                     )
                 }
@@ -745,6 +743,9 @@ fun ReadingSettings(
     onFontSize: (Int) -> Unit,
     rate: Float,
     onRate: (Float) -> Unit,
+    /** Read what was saved ahead of time and nothing else, or make it as it is heard. */
+    savedOnly: Boolean,
+    onSavedOnly: (Boolean) -> Unit,
     sleep: SleepOption,
     onSleep: (SleepOption) -> Unit,
     voices: @Composable () -> Unit,
@@ -778,6 +779,13 @@ fun ReadingSettings(
                 options = RATES.map(::rateLabel),
                 selected = RATES.indexOf(rate),
                 onSelect = { onRate(RATES[it]) },
+            )
+        }
+        Section(header = stringResource(R.string.speech_source), gap = TightSectionGap) {
+            SegmentedControl(
+                options = listOf(stringResource(R.string.speech_live), stringResource(R.string.speech_saved_only)),
+                selected = if (savedOnly) 1 else 0,
+                onSelect = { onSavedOnly(it == 1) },
             )
         }
         // One row of segments, like speed: as a list of five rows it took half the panel.

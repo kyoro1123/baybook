@@ -16,6 +16,18 @@ import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
 
+/** What the [SpeechSynthesizer] speaks with. */
+interface Voice {
+    /** True when finished, false when cancelled. Throws when the reader has to be told something. */
+    fun synthesize(text: String, speaker: Speaker, language: Language, seed: Long, lead: Lead, sink: PcmSink): Boolean
+
+    /** The only call that may come from another thread. */
+    fun cancel()
+
+    /** Gives back what it holds. The next [synthesize] opens it again. */
+    fun release()
+}
+
 /**
  * The loaded ZONOS3-Mini model: open it, speak with it, close it. The part that thinks
  * runs on the CPU, the part that turns it into sound on the [Npu] where there is one.
@@ -28,12 +40,11 @@ class SpeechEngine @Inject constructor(
     @param:ApplicationContext private val context: Context,
     private val models: ModelStore,
     private val npu: Npu,
-) {
+) : Voice {
     @Volatile private var handle = 0L
     private var askedNpu = false
 
-    /** True when finished, false when cancelled. Throws when the reader has to be told something. */
-    fun synthesize(text: String, speaker: Speaker, language: Language, seed: Long, lead: Lead, sink: PcmSink): Boolean {
+    override fun synthesize(text: String, speaker: Speaker, language: Language, seed: Long, lead: Lead, sink: PcmSink): Boolean {
         val h = open()
         val status = NativeTts.synthesize(
             h, text, voiceFile(speaker).path, language.code, seed, maxFrames(text), lead.frames, sink,
@@ -45,13 +56,13 @@ class SpeechEngine @Inject constructor(
         }
     }
 
-    fun cancel() {
+    override fun cancel() {
         val h = handle
         if (h != 0L) NativeTts.cancel(h)
     }
 
-    /** Gives back the ~1.1 GB the model holds. The next [synthesize] opens it again. */
-    fun release() {
+    /** About 1.1 GB. */
+    override fun release() {
         val h = handle
         handle = 0L
         if (h != 0L) NativeTts.free(h)

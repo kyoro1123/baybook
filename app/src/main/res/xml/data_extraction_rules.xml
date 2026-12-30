@@ -2,11 +2,12 @@
 <!--
   Books, covers and progress travel with the reader. Spoken audio and translations are
   remade on demand, and a download under way belongs to this phone, so none of those go along.
-  The models stay out of the cloud: it takes 25 MB from an app, or nothing at all.
+  The models and saved speech stay out of the cloud: it takes 25 MB from an app, or nothing at all.
 -->
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="file" path="speech/" />
+        <exclude domain="file" path="saved-speech/" />
         <exclude domain="file" path="translations/" />
         <exclude domain="sharedpref" path="downloads.xml" />
         <exclude domain="sharedpref" path="update.xml" />

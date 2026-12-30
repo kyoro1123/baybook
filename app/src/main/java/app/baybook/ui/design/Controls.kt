@@ -423,18 +423,25 @@ fun PillButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier)
  * other endings do; what a finger can hit is a full 48dp.
  */
 @Composable
-fun TextAction(text: String, onClick: () -> Unit, enabled: Boolean = true) {
+fun TextAction(
+    text: String,
+    onClick: () -> Unit,
+    enabled: Boolean = true,
+    color: Color = Palette.Accent,
+    /** At the start of its row, where the word begins on the line everything else begins on. */
+    leading: Boolean = false,
+) {
     Box(
         Modifier
             .heightIn(min = 48.dp)
             .widthIn(min = 48.dp)
             .pressable(enabled = enabled, onClick = onClick),
-        contentAlignment = Alignment.CenterEnd,
+        contentAlignment = if (leading) Alignment.CenterStart else Alignment.CenterEnd,
     ) {
         Text(
             text,
             style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
-            color = if (enabled) Palette.Accent else Palette.TertiaryLabel,
+            color = if (enabled) color else Palette.TertiaryLabel,
             maxLines = 1,
         )
     }

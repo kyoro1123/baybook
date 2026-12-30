@@ -68,6 +68,26 @@
     <string name="book_language">语言</string>
     <string name="book_language_footer">影响朗读和翻译</string>
     <string name="delete_book">删除本书</string>
+    <string name="saved_speech">缓存朗读</string>
+    <string name="saved_speech_title">缓存朗读 · %s</string>
+    <string name="saved_speech_size">本书已缓存 %d MB</string>
+    <string name="saving_speech">正在缓存 %1$d/%2$d · %3$d%% · %4$d MB</string>
+    <string name="saving_speech_short">正在缓存 %1$d/%2$d · %3$d%%</string>
+    <string name="saving_speech_paused">已暂停 %1$d/%2$d · %3$d%% · %4$d MB</string>
+    <string name="speech_source">朗读方式</string>
+    <string name="speech_live">实时生成</string>
+    <string name="speech_saved_only">只用缓存</string>
+    <string name="error_speech_not_saved">这里还没缓存，请到书库「⋯」里缓存</string>
+    <string name="select_all">全选</string>
+    <string name="select_none">取消全选</string>
+    <string name="save_speech">缓存</string>
+    <plurals name="save_speech_chapters">
+        <item quantity="other">缓存 %d 章</item>
+    </plurals>
+    <string name="speech_saved">已缓存</string>
+    <plurals name="delete_speech_title">
+        <item quantity="other">删除 %d 章的缓存？</item>
+    </plurals>
 
     <!-- Reader -->
     <string name="chapters">章节</string>

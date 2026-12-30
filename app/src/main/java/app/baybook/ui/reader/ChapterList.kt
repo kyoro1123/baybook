@@ -98,20 +98,7 @@ fun ChapterList(
 
     // The same height whatever a search finds: a panel that jumped at every letter would be worse.
     Column(Modifier.fillMaxWidth().height(roomForList())) {
-        Row(Modifier.padding(horizontal = PageInset).padding(top = 6.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Rounded.Search, null, tint = Palette.SecondaryLabel, modifier = Modifier.outset(start = 2.5.dp).size(20.dp))
-            SearchField(query, { query = it }, stringResource(R.string.search_chapters_hint), Modifier.padding(start = 10.dp))
-        }
-        RowDivider()
-        if (shown.isEmpty() && query.isNotBlank()) {
-            Text(
-                stringResource(R.string.search_books_none, query.trim()),
-                style = MaterialTheme.typography.bodyMedium,
-                color = Palette.SecondaryLabel,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = PageInset, vertical = 48.dp),
-            )
-        }
+        ChapterSearch(query, { query = it }, foundNone = shown.isEmpty())
         LazyColumn(
             state = listState,
             // The last row ends above the panel's round corners, which cut into its capsule.
@@ -126,6 +113,25 @@ fun ChapterList(
                 if (index < shown.lastIndex && !beside) RowDivider()
             }
         }
+    }
+}
+
+/** The field over a list of chapters, and what stands in the list's place when a search finds none. */
+@Composable
+fun ChapterSearch(query: String, onQuery: (String) -> Unit, foundNone: Boolean) {
+    Row(Modifier.padding(horizontal = PageInset).padding(top = 6.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(Icons.Rounded.Search, null, tint = Palette.SecondaryLabel, modifier = Modifier.outset(start = 2.5.dp).size(20.dp))
+        SearchField(query, onQuery, stringResource(R.string.search_chapters_hint), Modifier.padding(start = 10.dp))
+    }
+    RowDivider()
+    if (foundNone && query.isNotBlank()) {
+        Text(
+            stringResource(R.string.search_books_none, query.trim()),
+            style = MaterialTheme.typography.bodyMedium,
+            color = Palette.SecondaryLabel,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = PageInset, vertical = 48.dp),
+        )
     }
 }
 
@@ -180,9 +186,8 @@ private fun ChapterRowItem(
                     row.isEmpty -> Palette.TertiaryLabel
                     else -> Palette.Label
                 },
-                // Two lines: a list need not line up the way a shelf does, and the end of a
-                // long chapter name is often the part that tells it apart.
-                maxLines = 2,
+                // One line: rows of one height are what the eye runs down in a list of hundreds.
+                maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             row.subtitle()?.let {

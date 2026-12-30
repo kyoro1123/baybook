@@ -29,6 +29,9 @@ class SettingsStore @Inject constructor(
     val speechRate: Flow<Float> = dataStore.data.map { it[K.SPEECH_RATE_PERMILLE] ?: 1000 }
         .map { it / 1000f }.distinctUntilChanged()
 
+    /** Reads only what was saved ahead of time, and makes nothing while reading. */
+    val savedSpeechOnly: Flow<Boolean> = dataStore.data.map { it[K.SAVED_SPEECH_ONLY] ?: false }.distinctUntilChanged()
+
     /** The night mode chosen for the app, as the system numbers them; null until one is. */
     val nightMode: Flow<Int?> = dataStore.data.map { it[K.NIGHT_MODE] }.distinctUntilChanged()
 
@@ -42,6 +45,7 @@ class SettingsStore @Inject constructor(
     val newsUnread: Flow<Boolean> = dataStore.data.map { (it[K.NEWS_READ] ?: 0) < NEWS }.distinctUntilChanged()
 
     suspend fun setNewsRead() = put(K.NEWS_READ, NEWS)
+    suspend fun setSavedSpeechOnly(on: Boolean) = put(K.SAVED_SPEECH_ONLY, on)
     suspend fun setNpu(on: Boolean) = put(K.NPU, on)
     suspend fun setShelfByTitle(byTitle: Boolean) = put(K.SHELF_BY_TITLE, byTitle)
     suspend fun setNightMode(mode: Int) = put(K.NIGHT_MODE, mode)
@@ -66,6 +70,7 @@ class SettingsStore @Inject constructor(
         val FONT_SIZE = intPreferencesKey("font_size")
         val NEWS_READ = intPreferencesKey("news_read")
         val NPU = booleanPreferencesKey("npu")
+        val SAVED_SPEECH_ONLY = booleanPreferencesKey("saved_speech_only")
         val SHELF_BY_TITLE = booleanPreferencesKey("shelf_by_title")
     }
 }

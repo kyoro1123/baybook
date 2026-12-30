@@ -1,7 +1,12 @@
 package app.baybook.di
 
 import android.content.Context
+import app.baybook.data.speech.SavedSpeechFiles
 import app.baybook.data.speech.SpeechCache
+import app.baybook.data.speech.SpeechCodec
+import app.baybook.data.speech.SpeechEngine
+import app.baybook.data.speech.SpeechPacker
+import app.baybook.data.speech.Voice
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -10,7 +15,7 @@ import dagger.hilt.components.SingletonComponent
 import java.io.File
 import javax.inject.Singleton
 
-/** The one dependency that needs constructing by hand; everything else is @Inject-constructed. */
+/** What needs constructing by hand; everything else is @Inject-constructed. */
 @Module
 @InstallIn(SingletonComponent::class)
 object StorageModule {
@@ -18,4 +23,14 @@ object StorageModule {
     @Provides @Singleton
     fun provideSpeechCache(@ApplicationContext context: Context): SpeechCache =
         SpeechCache(File(context.filesDir, "speech"))
+
+    @Provides @Singleton
+    fun provideSavedSpeechFiles(@ApplicationContext context: Context): SavedSpeechFiles =
+        SavedSpeechFiles(File(context.filesDir, "saved-speech"))
+
+    @Provides
+    fun provideVoice(engine: SpeechEngine): Voice = engine
+
+    @Provides
+    fun provideSpeechPacker(): SpeechPacker = SpeechCodec
 }

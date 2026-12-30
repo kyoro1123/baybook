@@ -2,8 +2,10 @@ package app.baybook.data.speech
 
 import app.baybook.domain.book.Block
 import app.baybook.data.sha1
+import app.baybook.domain.model.Chapter
 import app.baybook.domain.model.Language
 import app.baybook.domain.model.Speaker
+import app.baybook.domain.model.VoiceSpec
 import java.net.URLDecoder
 import java.net.URLEncoder
 
@@ -21,10 +23,20 @@ data class SpeechRequest(
     val language: Language,
     /** The chunk starts a paragraph of the book, so it opens with a paragraph's pause. */
     val opensParagraph: Boolean = false,
+    /** Which chapter of which book it is from, and so where a kept copy would be; see [shelfOf]. */
+    val shelf: String? = null,
 ) {
     /** SHA-1 of everything that decides the audio, including the engine version. */
     val key: String by lazy {
         sha1("$ENGINE_VERSION|${speaker.id}|${language.code}|${if (opensParagraph) "p" else ""}|$text")
+    }
+
+    /**
+     * Its name among the [SavedSpeechFiles]. Without the engine's version: what a reader spent
+     * an evening saving still plays after the voice model is updated.
+     */
+    val keptAs: String by lazy {
+        "${speaker.id}.${sha1("${language.code}|${if (opensParagraph) "p" else ""}|$text")}"
     }
 
     /**
@@ -36,7 +48,7 @@ data class SpeechRequest(
 
     fun toUri(): String =
         "$SCHEME://s?v=${speaker.id}&l=${language.code}${if (opensParagraph) "&p=1" else ""}" +
-            "&t=${URLEncoder.encode(text, "UTF-8")}"
+            (shelf?.let { "&b=$it" } ?: "") + "&t=${URLEncoder.encode(text, "UTF-8")}"
 
     companion object {
         const val SCHEME = "speech"
@@ -57,10 +69,23 @@ data class SpeechRequest(
             val language = Language.entries.firstOrNull { it.code == params["l"] } ?: return null
             val speaker = Speaker.entries.firstOrNull { it.id == params["v"] } ?: return null
             val text = params["t"] ?: return null
-            return SpeechRequest(text, speaker, language, opensParagraph = params["p"] == "1")
+            return SpeechRequest(text, speaker, language, opensParagraph = params["p"] == "1", shelf = params["b"])
         }
     }
 }
+
+/**
+ * A chapter as the voice gets it, a request for each passage. The one place this is worked
+ * out: a passage saved ahead is only found again if it was asked for in the same words.
+ */
+fun Chapter.speech(voice: VoiceSpec): List<SpeechRequest> = List(grouping.chunkCount) { i ->
+    SpeechRequest(
+        cleanForTts(grouping.chunkText(i)), voice.speaker, voice.language, grouping.opensParagraph(i), shelfOf(bookId, id),
+    )
+}
+
+/** A chapter's folder. Its id may hold a path from inside the book, so it goes in as a hash. */
+fun shelfOf(bookId: String, chapterId: String): String = "$bookId/${sha1(chapterId)}"
 
 private val URL_RE = Regex("""https?://[\w\-._~:/?#\[\]@!${'$'}&'*+,;=%]+""")
 private val SPACES_RE = Regex("""\s+""")

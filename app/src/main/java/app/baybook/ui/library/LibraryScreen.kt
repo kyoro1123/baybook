@@ -1,8 +1,11 @@
 package app.baybook.ui.library
 
+import android.Manifest
+import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDocuments
+import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
@@ -48,6 +51,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -146,7 +150,31 @@ fun LibraryScreen(
             onLanguage = { viewModel.setLanguage(book.id, it) },
             onDelete = { viewModel.delete(book.id) },
             onDismiss = { detailsId = null },
-        )
+        ) { onBack ->
+            // Collected here, not above: it changes with every passage saved.
+            val speech by viewModel.savedSpeech.collectAsStateWithLifecycle()
+            LaunchedEffect(book.id, book.voice) { viewModel.lookAtSpeech(book) }
+            // Asked for with the first chapters to be saved: only then is there something to show.
+            val notify = rememberLauncherForActivityResult(RequestPermission()) {}
+            SavedSpeechList(
+                chapters = book.chapters.map {
+                    SpeechRow(
+                        it.id, it.title, it.index, if (it.sentenceCount == 0) null else speech.parts[it.id] ?: 0f, speech.others[it.id],
+                    )
+                },
+                currentId = book.lastChapterId,
+                voice = book.voice.speaker,
+                bytes = speech.bytes[book.id] ?: 0,
+                saving = speech.saving?.takeIf { it.bookId == book.id },
+                onBack = onBack,
+                onSave = {
+                    if (Build.VERSION.SDK_INT >= 33) notify.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    viewModel.saveSpeech(book, it)
+                },
+                onPause = viewModel::pauseSpeech,
+                onDelete = { viewModel.deleteSpeech(book, it) },
+            )
+        }
     }
 
     LibraryContent(
@@ -226,11 +254,7 @@ fun LibraryContent(
                     } else {
                         CornerButtons(
                             actions = {
-                                // Only once there is a shelf to search: on an empty one it is a
-                                // button that can find nothing.
-                                if (!books.isNullOrEmpty()) {
-                                    GlassIconButton(Icons.Rounded.Search, stringResource(R.string.search_books), { onQuery("") })
-                                }
+                                GlassIconButton(Icons.Rounded.Search, stringResource(R.string.search_books), { onQuery("") })
                                 // From the top, where the newest book goes, however far down the shelf is.
                                 ImportButton(importing, onClick = { grid.requestScrollToItem(0); onImport() })
                                 GlassIconButton(Icons.Rounded.Settings, stringResource(R.string.settings), onSettingsOpen)
@@ -242,7 +266,7 @@ fun LibraryContent(
         },
         overlay = { padding ->
             AnimatedVisibility(
-                visible = byTitle && query == null && view.books.isNotEmpty(),
+                visible = byTitle && query == null && view.kind == ShelfKind.Books,
                 modifier = Modifier.align(Alignment.CenterEnd)
                     .padding(top = padding.calculateTopPadding()).navigationBarsPadding(),
                 enter = fadeIn(tween(MOTION_MS)),

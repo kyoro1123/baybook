@@ -13,8 +13,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import app.baybook.PlaybackService
-import app.baybook.data.speech.SpeechRequest
-import app.baybook.data.speech.cleanForTts
+import app.baybook.data.speech.speech
 import app.baybook.domain.model.Chapter
 import app.baybook.domain.model.VoiceSpec
 import kotlin.coroutines.resume
@@ -119,11 +118,7 @@ class ChapterPlayback private constructor(
      */
     fun load(chapter: Chapter, voice: VoiceSpec, from: Int, play: Boolean, metadata: MediaMetadata) {
         retried = false
-        val grouping = chapter.grouping
-        val items = List(grouping.chunkCount) { index ->
-            val request = SpeechRequest(
-                cleanForTts(grouping.chunkText(index)), voice.speaker, voice.language, grouping.opensParagraph(index),
-            )
+        val items = chapter.speech(voice).mapIndexed { index, request ->
             MediaItem.Builder()
                 .setMediaId("${chapter.id}#$index")
                 .setUri(request.toUri())

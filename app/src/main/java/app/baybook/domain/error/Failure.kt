@@ -1,5 +1,7 @@
 package app.baybook.domain.error
 
+import java.io.IOException
+
 /**
  * What went wrong, as the reader will be told it. The user never sees the code itself:
  * `ui/error/ErrorText.kt` maps each one to a sentence saying what they can do, so the
@@ -11,6 +13,8 @@ enum class ErrorCode {
     /** The CPU lacks the instructions the native libraries are built for. */
     ENGINE_UNSUPPORTED,
     TTS_FAILED,
+    /** Reading from saved speech only, and this passage is not. */
+    SPEECH_NOT_SAVED,
     TRANSLATION_FAILED,
     BOOK_DRM,
     BOOK_MALFORMED,
@@ -21,6 +25,10 @@ enum class ErrorCode {
     DISK_FULL,
     UNKNOWN,
 }
+
+/** A write that ran out of room, as the reader will be told it; anything else as it is. */
+fun Exception.orDiskFull(): Exception =
+    if (this is IOException && message.orEmpty().contains("ENOSPC")) AppException(ErrorCode.DISK_FULL, cause = this) else this
 
 /** Carries [detail] for the log and nothing else for the screen. */
 class AppException(

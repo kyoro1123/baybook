@@ -232,10 +232,7 @@ fun SettingsContent(
                         title = stringResource(R.string.cache),
                         value = cacheBytes?.let { "${it.megabytes} MB" } ?: "…",
                         trailing = {
-                            TextAction(
-                                stringResource(R.string.clear), { confirmClear = true },
-                                enabled = (cacheBytes ?: 0) > 0,
-                            )
+                            TextAction(stringResource(R.string.clear), { confirmClear = true })
                         },
                     )
                 }

@@ -16,6 +16,7 @@ fun ErrorCode.describe(): Int = when (this) {
     ErrorCode.MODEL_MISSING -> R.string.error_model_missing
     ErrorCode.ENGINE_UNSUPPORTED -> R.string.error_engine_unsupported
     ErrorCode.TTS_FAILED -> R.string.error_tts_failed
+    ErrorCode.SPEECH_NOT_SAVED -> R.string.error_speech_not_saved
     ErrorCode.TRANSLATION_FAILED -> R.string.error_translation_failed
     ErrorCode.BOOK_DRM -> R.string.error_book_drm
     ErrorCode.BOOK_MALFORMED -> R.string.error_book_malformed

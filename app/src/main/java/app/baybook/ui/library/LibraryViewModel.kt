@@ -10,6 +10,7 @@ import app.baybook.data.model.ModelStore
 import app.baybook.data.repository.BookRepository
 import app.baybook.data.repository.ProgressStore
 import app.baybook.data.repository.SettingsStore
+import app.baybook.data.speech.SavedSpeechStore
 import app.baybook.data.update.UpdateStore
 import app.baybook.domain.error.AppException
 import app.baybook.domain.error.ErrorCode
@@ -19,6 +20,7 @@ import app.baybook.domain.model.Star
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -27,6 +29,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 data class Shelf(
     val books: List<Book>,
@@ -43,6 +46,7 @@ class LibraryViewModel @Inject constructor(
     models: ModelStore,
     private val updates: UpdateStore,
     private val settings: SettingsStore,
+    private val speech: SavedSpeechStore,
 ) : ViewModel() {
 
     /**
@@ -107,8 +111,22 @@ class LibraryViewModel @Inject constructor(
     }
 
     fun delete(bookId: String) {
-        viewModelScope.launch { bookRepository.deleteBook(bookId) }
+        viewModelScope.launch {
+            speech.forget(bookId)
+            bookRepository.deleteBook(bookId)
+        }
     }
+
+    val savedSpeech = speech.state
+
+    fun saveSpeech(book: Book, chapters: Set<String>) = speech.save(book, chapters)
+
+    fun pauseSpeech() = speech.pause()
+
+    /** Counts what is saved, in the voice the book has now. */
+    suspend fun lookAtSpeech(book: Book) = withContext(Dispatchers.IO) { speech.look(book) }
+
+    fun deleteSpeech(book: Book, chapters: Set<String>) = speech.delete(book, chapters)
 
     fun setByTitle(byTitle: Boolean) {
         viewModelScope.launch { settings.setShelfByTitle(byTitle) }

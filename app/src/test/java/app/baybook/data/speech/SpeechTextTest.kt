@@ -17,6 +17,10 @@ class SpeechTextTest {
         val opening = request.copy(opensParagraph = true)
         assertEquals(opening, SpeechRequest.fromUri(opening.toUri()))
         assertNotEquals(request.key, opening.key)
+        val shelved = request.copy(shelf = shelfOf("book", "book_text/第1章.html#a&b"))
+        assertEquals(shelved, SpeechRequest.fromUri(shelved.toUri()))
+        // Where it is from is no part of what it sounds like.
+        assertEquals(request.key, shelved.key)
     }
 
     @Test
