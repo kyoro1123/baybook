@@ -133,3 +133,5 @@ Baybook is built on the work of others:
 Models and fonts belong to their respective authors.
 
 Baybook is free software under the [GPL-3.0](LICENSE). Use it, change it and share it; if you pass on a version of your own, its source has to be open under the same licence.
+
+If you make a version of your own, change whatever you like. One small wish, not a condition: leave a little border collie somewhere in the icon.
