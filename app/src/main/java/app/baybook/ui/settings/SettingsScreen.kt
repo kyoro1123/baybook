@@ -224,9 +224,9 @@ fun SettingsContent(
             item {
                 Section(header = stringResource(R.string.about)) {
                     ListRow(
-                        title = stringResource(R.string.version),
+                        // Not at the row's end, where it would leave the address too little room.
+                        title = stringResource(R.string.version, version),
                         subtitle = linked(UpdateStore.HOME, UpdateStore.HOME),
-                        value = version,
                         onClick = { browser.openUri("https://${UpdateStore.HOME}") },
                     )
                 }
