@@ -82,7 +82,7 @@ class SavingService : Service() {
         )
         val chapters = state.saving?.chapters.orEmpty()
         val done = chapters.count { (state.parts[it] ?: 0f) >= 1f }
-        val percent = ((chapters.firstNotNullOfOrNull { id -> state.parts[id]?.takeIf { it < 1f } } ?: 0f) * 100).toInt()
+        val percent = ((state.parts[state.current] ?: 0f) * 100).toInt()
         return NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(android.R.drawable.stat_sys_download)
             .setContentTitle(title)

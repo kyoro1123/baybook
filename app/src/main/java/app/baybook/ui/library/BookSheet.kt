@@ -67,6 +67,7 @@ fun BookSheet(
     onLanguage: (Language) -> Unit,
     onDelete: () -> Unit,
     onDismiss: () -> Unit,
+    voices: @Composable () -> Unit,
     /** The book's chapters to be saved as speech, given the way back. */
     speech: @Composable (onBack: () -> Unit) -> Unit,
 ) {
@@ -83,7 +84,7 @@ fun BookSheet(
         ) { chapters ->
             if (chapters) speech { speechOpen = false }
             else Box(Modifier.verticalScroll(rememberScrollState())) {
-                BookDetails(book, onStar, onLanguage, onSpeech = { speechOpen = true }, onDelete = { confirmDelete = true })
+                BookDetails(book, onStar, onLanguage, voices, onSpeech = { speechOpen = true }, onDelete = { confirmDelete = true })
             }
         }
         // Inside the sheet so deleting can slide the sheet away, not cut it off.
@@ -105,6 +106,7 @@ fun BookDetails(
     book: Book,
     onStar: (Star?) -> Unit,
     onLanguage: (Language) -> Unit,
+    voices: @Composable () -> Unit,
     onSpeech: () -> Unit,
     onDelete: () -> Unit,
 ) {
@@ -151,6 +153,8 @@ fun BookDetails(
         }
 
         Spacer(Modifier.height(12.dp))
+        RowDivider()
+        voices()
         RowDivider()
         ListRow(
             title = stringResource(R.string.saved_speech),

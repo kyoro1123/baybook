@@ -56,9 +56,11 @@ import app.baybook.ui.theme.Palette
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -72,13 +74,13 @@ data class VoiceUiState(
 }
 
 /**
- * Whose voice reads a book. It lives with the player, not on the book's detail page:
- * changing and trying voices is something done while listening.
+ * Whose voice reads a book, live or saved. One choice, met in two places: beside the player,
+ * where it is heard, and on the book's sheet, where chapters are saved in it.
  *
  * A sample is one sentence in the book's language, made by the same engine and cached
  * like any other, so the second listen is instant and costs nothing.
  */
-@OptIn(UnstableApi::class)
+@OptIn(UnstableApi::class, ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class VoicePickerViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
@@ -87,7 +89,8 @@ class VoicePickerViewModel @Inject constructor(
     private val synthesizer: SpeechSynthesizer,
 ) : ViewModel() {
 
-    private val bookId: String = checkNotNull(savedStateHandle["bookId"])
+    /** The one being read, or on the shelf the one whose sheet is open. */
+    private val bookId = MutableStateFlow<String?>(savedStateHandle["bookId"])
 
     private val _state = MutableStateFlow(VoiceUiState())
     val state = _state.asStateFlow()
@@ -97,15 +100,18 @@ class VoicePickerViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            bookRepository.observeBook(bookId).filterNotNull().collect { book ->
+            bookId.filterNotNull().flatMapLatest(bookRepository::observeBook).filterNotNull().collect { book ->
                 _state.update { it.copy(language = book.language, current = book.voice.speaker) }
             }
         }
     }
 
+    fun show(book: String) { bookId.value = book }
+
     fun setVoice(speaker: Speaker) {
         stopPreview()
-        viewModelScope.launch { bookRepository.setVoice(bookId, speaker.id) }
+        val book = bookId.value ?: return
+        viewModelScope.launch { bookRepository.setVoice(book, speaker.id) }
     }
 
     /** Tapping the sample that is playing stops it. */

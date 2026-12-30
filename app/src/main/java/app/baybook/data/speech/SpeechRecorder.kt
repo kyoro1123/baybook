@@ -23,6 +23,7 @@ class SpeechRecorder @Inject constructor(
     fun record(passages: List<SpeechRequest>): Flow<ByteArray> = channelFlow {
         var done = 0
         fun goesOn() = isActive && !gate.isWantedBefore(Turn.SAVING)
+        /** False when it lost its way. Told from an interruption while who interrupts still waits: a moment later nobody does. */
         fun say(passages: List<SpeechRequest>) = gate.take(Turn.SAVING) {
             voice.say(passages, object : PcmSink {
                 private val sound = ByteArrayOutputStream()
@@ -35,11 +36,11 @@ class SpeechRecorder @Inject constructor(
                     start = end
                     done++
                 }
-            })
+            }) || !goesOn()
         }
         runInterruptible(Dispatchers.IO) {
             // One it could not get through among the others is said alone, as it is when listening.
-            if (!say(passages) && goesOn()) say(listOf(passages[done]))
+            if (!say(passages)) say(listOf(passages[done]))
         }
     }.buffer(Channel.UNLIMITED)
 }

@@ -62,6 +62,8 @@ class SavedSpeechTest {
         /** How many passages each go was asked for. */
         val takes = CopyOnWriteArrayList<Int>()
         @Volatile var held = false
+        /** Which passage, counted from the first ever said, it is [held] in. */
+        @Volatile var holdsAt = 0
         @Volatile var speaking = false
         @Volatile var broken: AppException? = null
         /** The passage it only gets through alone. */
@@ -77,6 +79,7 @@ class SavedSpeechTest {
                 texts.forEachIndexed { i, text ->
                     if (text == hard && texts.size > 1) return false
                     said += text
+                    if (said.size == holdsAt) held = true
                     var steps = 0
                     while (steps < 3 || held) {
                         if (!sink.isWanted()) return false
@@ -153,13 +156,13 @@ class SavedSpeechTest {
 
     private suspend fun passages(chapter: Int) = books.loadChapter(book.id, ids[chapter]).speech(book.voice)
 
-    /** Under way and in the middle of a passage. */
+    /** Two passages saved, and in the middle of the third. */
     private suspend fun midway() {
-        val before = voice.finished.size
-        store.save(book, ids.toSet())
-        until("two passages saved") { voice.finished.size >= before + 2 }
-        voice.held = true
-        until("in a passage") { voice.speaking }
+        val before = store.state.value.bytes[book.id] ?: 0
+        voice.holdsAt = voice.said.size + 3
+        store.add(book, ids)
+        until("two passages saved") { (store.state.value.bytes[book.id] ?: 0) == before + 1200 }
+        until("in a passage") { voice.held }
     }
 
     private suspend fun goesOn() {
@@ -171,7 +174,7 @@ class SavedSpeechTest {
 
     @Test
     fun `chapters are saved whole, apart from what was heard`() = runBlocking {
-        store.save(book, setOf(ids[0], ids[2]))
+        store.add(book, listOf(ids[0], ids[2]))
         until("done") { saving == null }
         assertEquals(mapOf(ids[0] to 1f, ids[2] to 1f), store.state.value.parts)
         assertEquals(files.bytes(book.id), store.state.value.bytes[book.id])
@@ -185,7 +188,7 @@ class SavedSpeechTest {
 
     @Test
     fun `passages said in one go are told apart`() = runBlocking {
-        store.save(book, setOf(ids[0]))
+        store.add(book, listOf(ids[0]))
         until("done") { saving == null }
         assertTrue(voice.takes.first() > 1)
         for (passage in passages(0)) {
@@ -197,7 +200,7 @@ class SavedSpeechTest {
     fun `a passage it loses its way in is said alone, and none is left out`() = runBlocking {
         val hard = passages(0)[1]
         voice.hard = hard.text
-        store.save(book, setOf(ids[0]))
+        store.add(book, listOf(ids[0]))
         until("done") { saving == null }
         assertEquals(passages(0).map { it.text }, voice.finished)
         for (passage in passages(0)) assertEquals(600, files.get(passage)!!.length().toInt())
@@ -235,14 +238,14 @@ class SavedSpeechTest {
     fun `a translation is waited for`() = runBlocking {
         midway()
         // It does not wait for the rest of the take.
-        gate.take(Turn.TRANSLATING) {
+        val takes = gate.take(Turn.TRANSLATING) {
             voice.held = false
             val before = voice.said.size
             Thread.sleep(50)
             assertEquals(before, voice.said.size)
             assertEquals(false, saving?.paused)
+            voice.takes.size
         }
-        val takes = voice.takes.size
         goesOn()
         // And goes on with several at a time.
         assertTrue(voice.takes[takes] > 1)
@@ -270,7 +273,7 @@ class SavedSpeechTest {
         assertEquals(done, voice.finished)
         assertEquals(ids, saving?.chapters)
 
-        store.save(book, ids.toSet())
+        store.resume(book)
         goesOn()
         assertEquals(voice.finished.distinct(), voice.finished)
     }
@@ -286,15 +289,15 @@ class SavedSpeechTest {
             until("paused") { saving?.paused == true }
             assertNull(saving?.error)
             voice.held = false
-            store.delete(book, ids.toSet())
-            until("deleted") { files.bytes(book.id) == 0L }
+            store.remove(book, ids.toSet())
+            until("deleted") { store.state.value.bytes[book.id] == 0L }
             book = books.observeBook(book.id).first()!!
         }
     }
 
     @Test
     fun `in another voice a chapter says whose it has`() = runBlocking {
-        store.save(book, setOf(ids[0]))
+        store.add(book, listOf(ids[0]))
         until("done") { saving == null }
         val before = book.voice.speaker
         books.setVoice(book.id, Speaker.ZH_FEMALE_2.id)
@@ -302,14 +305,14 @@ class SavedSpeechTest {
         store.look(book)
         assertEquals(emptyMap<String, Float>(), store.state.value.parts)
         assertEquals(mapOf(ids[0] to before), store.state.value.others)
-        store.delete(book, setOf(ids[0]))
+        store.remove(book, setOf(ids[0]))
         until("deleted") { store.state.value.others.isEmpty() && files.bytes(book.id) == 0L }
     }
 
     @Test
     fun `a deleted chapter does not come back while the rest goes on`() = runBlocking {
         midway()
-        store.delete(book, setOf(ids[0]))
+        store.remove(book, setOf(ids[0]))
         until("deleted") { files.names(book.id, ids[0]).isEmpty() }
         assertEquals(listOf(ids[1], ids[2]), saving?.chapters)
         voice.held = false
@@ -319,10 +322,72 @@ class SavedSpeechTest {
     }
 
     @Test
+    fun `asked for while another is made, a chapter waits its turn`() = runBlocking {
+        voice.held = true
+        store.add(book, listOf(ids[2]))
+        until("in a passage") { voice.speaking }
+        store.add(book, listOf(ids[0]))
+        assertEquals(listOf(ids[2], ids[0]), saving?.chapters)
+        assertEquals(1, voice.asked.get())
+        voice.held = false
+        until("done") { saving == null }
+        assertEquals((passages(2) + passages(0)).map { it.text }, voice.finished)
+    }
+
+    @Test
+    fun `touched while all is paused, a chapter comes first, and nothing done is lost`() = runBlocking {
+        midway()
+        store.pause()
+        val half = store.state.value.parts.getValue(ids[0])
+        assertTrue(half > 0f && half < 1f)
+        store.add(book, listOf(ids[2]))
+        assertEquals(listOf(ids[2], ids[0], ids[1]), saving?.chapters)
+        goesOn()
+        assertEquals(voice.finished.distinct(), voice.finished)
+        assertTrue(voice.finished.indexOf(passages(2).last().text) < voice.finished.indexOf(passages(0).last().text))
+    }
+
+    @Test
+    fun `not wanted after all, a half done chapter goes, and can be asked for again at once`() = runBlocking {
+        midway()
+        store.remove(book, setOf(ids[0]))
+        store.add(book, listOf(ids[0]))
+        voice.held = false
+        until("done") { saving == null }
+        for (chapter in ids.indices) for (passage in passages(chapter)) assertEquals(600, files.get(passage)?.length()?.toInt())
+    }
+
+    @Test
+    fun `all of it can go while it is being made`() = runBlocking {
+        midway()
+        store.remove(book, ids.toSet())
+        assertNull(saving)
+        voice.held = false
+        until("deleted") { files.bytes(book.id) == 0L && !voice.speaking }
+        delay(50)
+        assertEquals(0L, files.bytes(book.id))
+        assertEquals(0L, store.state.value.bytes[book.id])
+    }
+
+    @Test
+    fun `what was half done when the app closed is there to go on with`() = runBlocking {
+        midway()
+        store.pause()
+        until("silent") { !voice.speaking }
+        store = SavedSpeechStore(files, SpeechRecorder(voice, gate), Plain, books, scope) {}
+        store.look(book)
+        assertEquals(Saving(book.id, listOf(ids[0]), paused = true), saving)
+        voice.held = false
+        store.resume(book)
+        until("done") { saving == null }
+        assertEquals(voice.finished.distinct(), voice.finished)
+    }
+
+    @Test
     fun `with every unfinished chapter deleted there is nothing to go on with`() = runBlocking {
         midway()
         store.pause()
-        store.delete(book, ids.toSet())
+        store.remove(book, ids.toSet())
         assertNull(saving)
     }
 
@@ -340,7 +405,7 @@ class SavedSpeechTest {
     fun `another book takes over, and what was done stays`() = runBlocking {
         midway()
         val other = import("乙")
-        store.save(other, setOf(other.chapters[0].id))
+        store.add(other, listOf(other.chapters[0].id))
         voice.held = false
         until("done") { saving == null }
         assertEquals(1f, store.state.value.parts[other.chapters[0].id])
@@ -351,18 +416,18 @@ class SavedSpeechTest {
     @Test
     fun `when it cannot go on it pauses and says why`() = runBlocking {
         voice.broken = AppException(ErrorCode.MODEL_MISSING)
-        store.save(book, ids.toSet())
+        store.add(book, ids)
         until("paused") { saving?.paused == true }
         assertEquals(ErrorCode.MODEL_MISSING, saving?.error)
         voice.broken = null
-        store.save(book, ids.toSet())
+        store.add(book, ids)
         assertNull(saving?.error)
         goesOn()
     }
 
     @Test
     fun `reading only what is saved never wakes the voice`() = runBlocking {
-        store.save(book, setOf(ids[0]))
+        store.add(book, listOf(ids[0]))
         until("done") { saving == null }
         settings.setSavedSpeechOnly(true)
         val made = voice.said.size

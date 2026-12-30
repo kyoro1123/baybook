@@ -99,6 +99,8 @@ import app.baybook.ui.design.rememberHaptics
 import app.baybook.ui.design.rememberLastNonNull
 import app.baybook.ui.design.shadeRoom
 import app.baybook.ui.theme.Palette
+import app.baybook.ui.voice.VoicePickerViewModel
+import app.baybook.ui.voice.VoiceSection
 
 /**
  * The shelf: covers in a grid, as a shelf of books looks.
@@ -111,7 +113,8 @@ import app.baybook.ui.theme.Palette
 fun LibraryScreen(
     onBookOpen: (String) -> Unit,
     onSettingsOpen: () -> Unit,
-    viewModel: LibraryViewModel = hiltViewModel()
+    viewModel: LibraryViewModel = hiltViewModel(),
+    voices: VoicePickerViewModel = hiltViewModel(),
 ) {
     val shelf by viewModel.shelf.collectAsStateWithLifecycle()
     val importing by viewModel.importing.collectAsStateWithLifecycle()
@@ -144,12 +147,14 @@ fun LibraryScreen(
     var detailsId by rememberSaveable { mutableStateOf<String?>(null) }
     val book = rememberLastNonNull(shelf?.books?.firstOrNull { it.id == detailsId })
     if (detailsId != null && book != null) {
+        LaunchedEffect(book.id) { voices.show(book.id) }
         BookSheet(
             book = book,
             onStar = { viewModel.setStar(book.id, it) },
             onLanguage = { viewModel.setLanguage(book.id, it) },
             onDelete = { viewModel.delete(book.id) },
             onDismiss = { detailsId = null },
+            voices = { VoiceSection(voices) },
         ) { onBack ->
             // Collected here, not above: it changes with every passage saved.
             val speech by viewModel.savedSpeech.collectAsStateWithLifecycle()
@@ -166,13 +171,15 @@ fun LibraryScreen(
                 voice = book.voice.speaker,
                 bytes = speech.bytes[book.id] ?: 0,
                 saving = speech.saving?.takeIf { it.bookId == book.id },
+                doing = speech.current,
                 onBack = onBack,
                 onSave = {
                     if (Build.VERSION.SDK_INT >= 33) notify.launch(Manifest.permission.POST_NOTIFICATIONS)
                     viewModel.saveSpeech(book, it)
                 },
                 onPause = viewModel::pauseSpeech,
-                onDelete = { viewModel.deleteSpeech(book, it) },
+                onResume = { viewModel.resumeSpeech(book) },
+                onRemove = { viewModel.removeSpeech(book, it) },
             )
         }
     }

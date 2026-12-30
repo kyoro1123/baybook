@@ -119,14 +119,16 @@ class LibraryViewModel @Inject constructor(
 
     val savedSpeech = speech.state
 
-    fun saveSpeech(book: Book, chapters: Set<String>) = speech.save(book, chapters)
+    fun saveSpeech(book: Book, chapters: List<String>) = speech.add(book, chapters)
+
+    fun resumeSpeech(book: Book) = speech.resume(book)
 
     fun pauseSpeech() = speech.pause()
 
     /** Counts what is saved, in the voice the book has now. */
     suspend fun lookAtSpeech(book: Book) = withContext(Dispatchers.IO) { speech.look(book) }
 
-    fun deleteSpeech(book: Book, chapters: Set<String>) = speech.delete(book, chapters)
+    fun removeSpeech(book: Book, chapters: Set<String>) = speech.remove(book, chapters)
 
     fun setByTitle(byTitle: Boolean) {
         viewModelScope.launch { settings.setShelfByTitle(byTitle) }

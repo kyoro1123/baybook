@@ -329,16 +329,16 @@ class ScreenshotTest {
     fun book_details() = shoot("book_details") {
         Box(Modifier.fillMaxSize().background(Palette.Background), contentAlignment = Alignment.BottomCenter) {
             Box(Modifier.padding(8.dp).panel()) {
-                BookDetails(Books[0], onStar = {}, onLanguage = {}, onSpeech = {}, onDelete = {})
+                BookDetails(Books[0], onStar = {}, onLanguage = {}, voices = { VoiceSection(VoiceUiState(), {}, {}) }, onSpeech = {}, onDelete = {})
             }
         }
     }
 
     @Test
-    fun saved_speech() = shoot("saved_speech") { Speech(chosen = setOf("c119", "c120", "c121")) }
+    fun saved_speech() = shoot("saved_speech") { Speech() }
 
     @Test
-    fun saved_speech_running() = shoot("saved_speech_running") { Speech(saving = Saving("b", listOf("c119", "c120", "c121"))) }
+    fun saved_speech_running() = shoot("saved_speech_running") { Speech(saving = Saving("b", listOf("c118", "c119", "c120", "c121"))) }
 
     @Test
     fun saved_speech_paused() = shoot("saved_speech_paused") { Speech(saving = Saving("b", listOf("c118", "c119", "c120", "c121"), paused = true)) }
@@ -348,20 +348,23 @@ class ScreenshotTest {
 
     @Test
     @Config(qualifiers = "+en")
-    fun saved_speech_en() = shoot("saved_speech_en") { Speech(chosen = setOf("c119", "c120")) }
+    fun saved_speech_en() = shoot("saved_speech_en") { Speech(saving = Saving("b", listOf("c119", "c120"))) }
 
     @Test
-    fun saved_speech_large_font() = shoot("saved_speech_large_font", fontScale = 1.5f) { Speech(chosen = setOf("c119", "c120")) }
+    fun saved_speech_large_font() = shoot("saved_speech_large_font", fontScale = 1.5f) { Speech(saving = Saving("b", listOf("c119", "c120"))) }
 
     @Composable
-    private fun Speech(chosen: Set<String> = emptySet(), saving: Saving? = null, query: String = "") {
+    private fun Speech(saving: Saving? = null, query: String = "") {
         val rows = List(400) {
-            val saved = when { it == 122 -> null; it < 119 -> 1f; it == 119 -> 0.42f; else -> 0f }
-            SpeechRow("c$it", if (it == 122) "插图" else if (it == 124) "第125章 一个名字特别长的章节，长到一行怎么也放不下，只好折到第二行" else "第${it + 1}章 夜行", it, saved, if (it == 121) Speaker.ZH_MALE_1 else null)
+            val saved = when { it == 122 -> null; it < 119 -> 1f; it == 119 && saving != null -> 0.42f; else -> 0f }
+            SpeechRow("c$it", if (it == 122) "插图" else if (it == 124) "第125章 一个名字特别长的章节，长到一行怎么也放不下，只好折到第二行" else "第${it + 1}章 夜行", it, saved, if (it == 121 || it == 123) Speaker.ZH_MALE_1 else null)
         }
         Box(Modifier.fillMaxSize().background(Palette.Background), contentAlignment = Alignment.BottomCenter) {
             Box(Modifier.padding(8.dp).fillMaxHeight(0.8f).panel()) {
-                SavedSpeechList(rows, "c119", Speaker.ZH_FEMALE_2, 1_290_000_000, saving, onBack = {}, onSave = {}, onPause = {}, onDelete = {}, Modifier.padding(top = 19.dp, bottom = 8.dp), query, chosen)
+                SavedSpeechList(
+                    rows, "c119", Speaker.ZH_FEMALE_2, 1_290_000_000, saving, doing = if (saving == null) null else "c119",
+                    onBack = {}, onSave = {}, onPause = {}, onResume = {}, onRemove = {}, Modifier.padding(top = 19.dp, bottom = 8.dp), query,
+                )
             }
         }
     }
