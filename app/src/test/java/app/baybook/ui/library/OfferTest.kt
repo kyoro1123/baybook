@@ -19,6 +19,14 @@ class OfferTest {
     private fun ids(vararg of: Int) = of.map { "$it" }
 
     @Test
+    fun `the chapter being read is picked, or the next with words in it`() {
+        assertEquals("9", goesOnAt(chapters, "9"))
+        assertEquals("5", goesOnAt(chapters, "4"))
+        assertEquals("1", goesOnAt(chapters, null))
+        assertEquals(null, goesOnAt(emptyList(), null))
+    }
+
+    @Test
     fun `ten from here are ten in a row, less what is there`() {
         assertEquals(ids(9, 11, 12, 13, 14, 15, 16, 17, 18), offer(9).some)
         assertEquals(10, offer(9).span)

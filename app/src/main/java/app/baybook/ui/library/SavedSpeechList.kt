@@ -107,7 +107,7 @@ fun SavedSpeechList(
     val context = LocalContext.current
     val haptic = rememberHaptics()
     var query by rememberSaveable { mutableStateOf(initialQuery) }
-    // Until something is tapped, the chapter being read.
+    // Until something is tapped, where reading goes on.
     var picked by rememberSaveable { mutableStateOf(initiallyPicked) }
     var deletingAll by remember { mutableStateOf(false) }
     val saving = speech.saving(bookId)
@@ -115,7 +115,7 @@ fun SavedSpeechList(
     val asked = saving?.chapters.orEmpty().mapTo(mutableSetOf()) { it.id }
     val shown = remember(chapters, query) { chapters.finding(query) { context.chapterTitle(it.title, it.index) } }
     // Only one that a search has left in sight: a key is not to act on what cannot be seen.
-    val row = shown.firstOrNull { it.id == (picked ?: currentId) && it.saved != null }
+    val row = shown.firstOrNull { it.id == (picked ?: goesOnAt(chapters, currentId)) && it.saved != null }
     val here = opensAt(chapters.indexOfFirst { it.id == currentId })
     val listState = rememberLazyListState(if (query.isBlank()) here else 0)
     LaunchedEffect(chapters.isNotEmpty(), query) { listState.scrollToItem(if (query.isBlank()) here else 0) }
@@ -193,6 +193,13 @@ fun SavedSpeechList(
         onDismiss = { deletingAll = false },
     )
 }
+
+/**
+ * The chapter reading goes on with: the current one, or from there the first with words in it. In
+ * a book never opened that is its first, or all the keys would be dimmed for no reason to be seen.
+ */
+fun goesOnAt(chapters: List<SpeechRow>, currentId: String?): String? =
+    chapters.drop(chapters.indexOfFirst { it.id == currentId }.coerceAtLeast(0)).firstOrNull { it.saved != null }?.id
 
 /** What can be done with a chapter: what saving it, or it and those after it, would add, and whether there is any of it to delete. */
 data class Offer(val id: String, val one: List<String>, val some: List<String>, val span: Int, val removable: Boolean)
