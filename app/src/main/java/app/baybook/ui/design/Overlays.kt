@@ -207,7 +207,7 @@ private const val ALERT_MS = 400
  */
 @Composable
 fun AlertPanel(title: String, message: String?, onConfirm: () -> Unit, onDismiss: () -> Unit) {
-    Column(Modifier.widthIn(min = 270.dp, max = 320.dp).panel().padding(top = PageInset, bottom = AlertInset)) {
+    Column(Modifier.widthIn(min = 270.dp, max = 320.dp).panel(wordy = true).padding(top = PageInset, bottom = AlertInset)) {
         Column(Modifier.padding(horizontal = PageInset), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(title, style = MaterialTheme.typography.titleMedium)
             if (message != null) Text(message, style = MaterialTheme.typography.bodyMedium, color = Palette.Label.copy(alpha = 0.85f))
@@ -296,7 +296,7 @@ fun Notice(message: String) {
             .widthIn(max = 360.dp)
             // Half a single line's height, so one line is a capsule and a wrapped
             // notice keeps soft corners instead of turning into a lozenge.
-            .panel(RoundedCornerShape(24.dp))
+            .panel(RoundedCornerShape(24.dp), wordy = true)
             .heightIn(min = 48.dp)
             .padding(horizontal = 22.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically,

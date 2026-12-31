@@ -78,7 +78,7 @@ val DarkColours = Color(0xFFECEFF4).let { label ->
         SecondaryFill = label.copy(alpha = 0.14f),
         TertiaryFill = label.copy(alpha = 0.08f),
         Accent = Color(0xFF88C0D0),
-        Chosen = Color(0xFFABD0DD),
+        Chosen = Color(0xFFB8DCE8),
         ChosenFill = Color(0xFF88C0D0).copy(alpha = 0.16f),
         // Nord's own red, lighter: as it is, it cannot be read on slate.
         Destructive = Color(0xFFF4ADB3),
@@ -102,7 +102,7 @@ val LightColours = Color(0xFF3A322A).let { label ->
         SecondaryFill = label.copy(alpha = 0.10f),
         TertiaryFill = label.copy(alpha = 0.06f),
         Accent = Color(0xFF1F6470),
-        Chosen = Color(0xFF1F6470),
+        Chosen = Color(0xFF1A5662),
         ChosenFill = Color(0xFF1F6470).copy(alpha = 0.15f),
         Destructive = Color(0xFFAF3029),
         DestructiveFill = Color(0xFFAF3029),

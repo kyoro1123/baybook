@@ -34,8 +34,11 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionOnScreen
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
+import androidx.compose.ui.util.lerp
 import app.baybook.ui.theme.Palette
 import kotlin.math.ceil
 
@@ -95,11 +98,38 @@ internal fun Modifier.backdropSource(backdrop: Backdrop?): Modifier =
         }
 
 /**
- * One glass everywhere, whatever is on it, as on iOS: about as soft as its regular material,
- * enough that letters behind are no longer letters. What is bright behind is held down by
- * `through` in the shader, so a panel full of words needs no thicker glass of its own.
+ * How much a pane lets through: how far it blurs, how much of the light and of the colour behind
+ * it keeps, and how hard it holds down what is far lighter or darker than the page ([squeeze]).
  */
-private val GlassBlur = 8.dp
+internal class Body(val blur: Dp, val light: Float, val squeeze: Float, val colour: Float) {
+    fun toward(other: Body, share: Float) = Body(
+        lerp(blur, other.blur, share),
+        lerp(light, other.light, share),
+        lerp(squeeze, other.squeeze, share),
+        lerp(colour, other.colour, share),
+    )
+}
+
+/**
+ * One glass, thicker the larger the pane, as on iOS: there a bar keeps 60% of a white page behind
+ * it, a large pane 35%, a sidebar half the range and little of the colour, blurred further. A bar
+ * holds a few glyphs and can be clear; a sheet is a list to be read, over covers of any colour.
+ * Thick glass keeps a third of the colour: with more, a yellow cover turned to mud. Every word on it
+ * can be read over a white cover or a black one (`PaletteTest`).
+ */
+internal val ThinGlass = Body(blur = 8.dp, light = 0.9f, squeeze = 2.2f, colour = 0.9f)
+internal val ThickGlass = Body(blur = 28.dp, light = 0.6f, squeeze = 12f, colour = 0.35f)
+
+/**
+ * By height, since every pane is about as wide as the screen: the bars are below the first, the
+ * sheets above the second, the translation and the alerts between. No steps, so that a bar
+ * opening into a list thickens as it grows.
+ */
+private val ThinUpTo = 120.dp
+private val ThickFrom = 440.dp
+
+private fun glassFor(height: Dp, wordy: Boolean): Body =
+    ThinGlass.toward(ThickGlass, ((height - ThinUpTo) / (ThickFrom - ThinUpTo)).coerceIn(if (wordy) 0.5f else 0f, 1f))
 
 val PanelShape = RoundedCornerShape(28.dp)
 
@@ -119,11 +149,13 @@ val WordInset = PageInset + 28.dp
  * The one shape of anything that floats: top bar, player, translation, notice, sheet, alert.
  * A touch between its controls stops here: it went through to the page, and the voice jumped
  * to whatever paragraph lay under the player.
+ *
+ * [wordy]: small, but there to be read rather than pressed, and over covers. Halfway thick at least.
  */
-fun Modifier.panel(shape: RoundedCornerShape = PanelShape): Modifier = pointerInput(Unit) {}.composed {
+fun Modifier.panel(shape: RoundedCornerShape = PanelShape, wordy: Boolean = false): Modifier = pointerInput(Unit) {}.composed {
     val backdrop = LocalBackdrop.current
     if (backdrop != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        Modifier.lens(backdrop, shape, Palette.Glass, Palette.Background).clip(shape)
+        Modifier.lens(backdrop, shape, Palette.Glass, Palette.Background, wordy).clip(shape)
     } else {
         Modifier.clip(shape).background(Palette.Glass).border(1.dp, rim(Palette.Label.copy(alpha = 0.10f)), shape)
     }
@@ -137,7 +169,7 @@ fun Modifier.bead(bead: Density.() -> Bead): Modifier = composed {
     val backdrop = LocalBackdrop.current
     val face = Palette.Glass
     if (backdrop != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        Modifier.lens(backdrop, PanelShape, face, Palette.Background, bead)
+        Modifier.lens(backdrop, PanelShape, face, Palette.Background, bead = bead)
     } else {
         Modifier.drawBehind { bead().let { drawCircle(face, it.bodyRadius, it.body) } }
     }
@@ -152,7 +184,7 @@ private fun rim(edge: Color): Brush = Brush.linearGradient(
 )
 
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
-private fun Modifier.lens(backdrop: Backdrop, shape: RoundedCornerShape, face: Color, ground: Color, bead: (Density.() -> Bead)? = null): Modifier = composed {
+private fun Modifier.lens(backdrop: Backdrop, shape: RoundedCornerShape, face: Color, ground: Color, wordy: Boolean = false, bead: (Density.() -> Bead)? = null): Modifier = composed {
     var origin by remember { mutableStateOf(Offset.Zero) }
     // Compiled once: a panel changing size comes back through the cache below every frame.
     val shader = remember { RuntimeShader(LENS) }
@@ -160,6 +192,7 @@ private fun Modifier.lens(backdrop: Backdrop, shape: RoundedCornerShape, face: C
         .drawWithCache {
             // Room around the panel for the shade it throws.
             val margin = ShadeReach.toPx()
+            val glass = if (bead == null) glassFor(size.height.toDp(), wordy) else ThinGlass
             shader.apply {
                 setFloatUniform("size", size.width, size.height)
                 setFloatUniform("margin", margin)
@@ -170,8 +203,9 @@ private fun Modifier.lens(backdrop: Backdrop, shape: RoundedCornerShape, face: C
                 setFloatUniform("dp", density)
                 setFloatUniform("face", face.red, face.green, face.blue)
                 setFloatUniform("ground", ground.red, ground.green, ground.blue)
+                setFloatUniform("glass", glass.light, glass.squeeze, glass.colour)
             }
-            val blur = GlassBlur.toPx()
+            val blur = glass.blur.toPx()
             val page = obtainGraphicsLayer().apply {
                 // Softened first and bent after, so that all of the glass shows one picture. A
                 // clear one in the rim over a soft one in the middle left a seam between them.
@@ -235,8 +269,8 @@ float4 rim(float4 c, float d, float facing, float day) {
  *
  * `through` is the material. It measures how far what is behind differs from the empty page,
  * and lets that much through: brightness squeezed, the more the further off it is, so a white
- * cover behind dark glass or a black one behind light glass cannot drown the words; colour
- * kept nearly whole. Laying a tint over the page instead would only fog it.
+ * cover behind dark glass or a black one behind light glass cannot drown the words; the colour
+ * is only thinned. Laying a tint over the page instead would only fog it.
  *
  * `day` is how light the page is: shade shows sooner on paper than on black.
  */
@@ -250,13 +284,14 @@ uniform float3 root;
 uniform float dp;
 uniform float3 face;
 uniform float3 ground;
+uniform float3 glass;  // its light, squeeze and colour, see Body
 $SHAPE
 float luma(float3 c) { return dot(c, float3(0.299, 0.587, 0.114)); }
 
 float3 through(float3 c) {
     float light = luma(c) - luma(ground);
     float3 colour = c - ground - light;
-    return clamp(face + 0.9 * light / (1.0 + 2.2 * abs(light)) + 0.9 * colour, 0.0, 1.0);
+    return clamp(face + glass.x * light / (1.0 + glass.y * abs(light)) + glass.z * colour, 0.0, 1.0);
 }
 
 // How far inside a bead: a round body and a thin neck to its root, running into each other as

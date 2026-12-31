@@ -3,6 +3,8 @@ package app.baybook.ui.theme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
+import app.baybook.ui.design.ThickGlass
+import kotlin.math.abs
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -38,6 +40,16 @@ class PaletteTest {
         assertTrue("$where: $ratio", ratio >= 3.0)
     }
 
+    @Test
+    fun `every word on a sheet can be read over a white cover and a black one`() {
+        for (colours in themes) for (cover in listOf(Color.White, Color.Black)) {
+            val sheet = colours.sheetOver(cover)
+            val words = with(colours) { listOf(Label, SecondaryLabel, Accent, Destructive) }.map { contrast(it, sheet) } +
+                contrast(colours.Chosen, colours.ChosenFill.compositeOver(sheet))
+            assertTrue("dark=${colours.isDark}, $cover: $words", words.all { it >= 4.5 })
+        }
+    }
+
     /** Signs rather than words, so 3:1. */
     @Test
     fun `every star can be seen on every surface`() = everySurface { colours, surface, where ->
@@ -62,6 +74,17 @@ class PaletteTest {
             check(colours, colours.Glass, "glass, dark=${colours.isDark}")
         }
     }
+
+    /** What `through` in the glass's shader makes of [cover] behind a sheet. */
+    private fun Colours.sheetOver(cover: Color): Color {
+        val light = luma(cover) - luma(Background)
+        val seen = ThickGlass.light * light / (1 + ThickGlass.squeeze * abs(light))
+        fun channel(of: (Color) -> Float) =
+            (of(Glass) + seen + ThickGlass.colour * (of(cover) - of(Background) - light)).coerceIn(0f, 1f)
+        return Color(channel(Color::red), channel(Color::green), channel(Color::blue))
+    }
+
+    private fun luma(colour: Color) = 0.299f * colour.red + 0.587f * colour.green + 0.114f * colour.blue
 
     private fun contrast(over: Color, surface: Color): Double {
         val a = over.compositeOver(surface).luminance() + 0.05
