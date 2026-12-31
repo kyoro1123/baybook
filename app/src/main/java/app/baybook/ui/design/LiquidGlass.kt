@@ -111,27 +111,13 @@ internal class Body(val blur: Dp, val light: Float, val squeeze: Float, val colo
 }
 
 /**
- * One glass, thicker the larger the pane, as on iOS: there a bar keeps 60% of a white page behind
- * it, a large pane 35%, a sidebar half the range and little of the colour, blurred further. A bar
- * holds a few glyphs and can be clear; a sheet is a list to be read, over covers of any colour.
- * Thick glass keeps a third of the colour: with more, a yellow cover turned to mud. Every word on it
- * can be read over a white cover or a black one (`PaletteTest`).
+ * One glass in two thicknesses. Everything is thin, for the look of it, but the lists of chapters
+ * and the alerts, where a word misread is the wrong thing pressed: iOS too makes its large panes
+ * more opaque than its bars. Thick glass keeps a third of the colour: with more, a yellow cover
+ * turned to mud. Every word on it can be read over a white cover or a black one (`PaletteTest`).
  */
 internal val ThinGlass = Body(blur = 8.dp, light = 0.9f, squeeze = 2.2f, colour = 0.9f)
 internal val ThickGlass = Body(blur = 28.dp, light = 0.6f, squeeze = 12f, colour = 0.35f)
-
-/**
- * By height, since every pane is about as wide as the screen: the bars are below the first, the
- * sheets above the second, the translation and the alerts between. No steps, so that a bar
- * opening into a list thickens as it grows.
- */
-private val ThinUpTo = 120.dp
-private val ThickFrom = 440.dp
-
-private fun thicknessAt(height: Dp): Float = ((height - ThinUpTo) / (ThickFrom - ThinUpTo)).coerceIn(0f, 1f)
-
-/** For what is small but there to be read rather than pressed, and over covers: a notice, a search, an alert. */
-internal const val WORDY = 0.5f
 
 val PanelShape = RoundedCornerShape(28.dp)
 
@@ -152,9 +138,9 @@ val WordInset = PageInset + 28.dp
  * A touch between its controls stops here: it went through to the page, and the voice jumped
  * to whatever paragraph lay under the player.
  *
- * [thickness], from thin at 0 to thick at 1, where its height is not what should decide.
+ * [thickness] goes from [ThinGlass] at 0 to [ThickGlass] at 1, so a panel opening into a list thickens as it grows.
  */
-fun Modifier.panel(shape: RoundedCornerShape = PanelShape, thickness: (() -> Float)? = null): Modifier = pointerInput(Unit) {}.composed {
+fun Modifier.panel(shape: RoundedCornerShape = PanelShape, thickness: () -> Float = { 0f }): Modifier = pointerInput(Unit) {}.composed {
     val backdrop = LocalBackdrop.current
     if (backdrop != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         Modifier.lens(backdrop, shape, Palette.Glass, Palette.Background, thickness).clip(shape)
@@ -186,7 +172,7 @@ private fun rim(edge: Color): Brush = Brush.linearGradient(
 )
 
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
-private fun Modifier.lens(backdrop: Backdrop, shape: RoundedCornerShape, face: Color, ground: Color, thickness: (() -> Float)?, bead: (Density.() -> Bead)? = null): Modifier = composed {
+private fun Modifier.lens(backdrop: Backdrop, shape: RoundedCornerShape, face: Color, ground: Color, thickness: () -> Float, bead: (Density.() -> Bead)? = null): Modifier = composed {
     var origin by remember { mutableStateOf(Offset.Zero) }
     // Compiled once: a panel changing size comes back through the cache below every frame.
     val shader = remember { RuntimeShader(LENS) }
@@ -194,7 +180,7 @@ private fun Modifier.lens(backdrop: Backdrop, shape: RoundedCornerShape, face: C
         .drawWithCache {
             // Room around the panel for the shade it throws.
             val margin = ShadeReach.toPx()
-            val glass = ThinGlass.toward(ThickGlass, thickness?.invoke() ?: thicknessAt(size.height.toDp()))
+            val glass = ThinGlass.toward(ThickGlass, thickness())
             shader.apply {
                 setFloatUniform("size", size.width, size.height)
                 setFloatUniform("margin", margin)

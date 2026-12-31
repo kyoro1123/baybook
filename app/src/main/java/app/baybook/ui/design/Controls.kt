@@ -132,6 +132,7 @@ fun GlassTopBar(
         animationSpec = tween(AMBIENT_MOTION_MS),
         label = "bar",
     )
+    val thickness by animateFloatAsState(if (open) 1f else 0f, tween(PANEL_MOTION_MS), label = "glass")
     var barWidth by remember { mutableIntStateOf(0) }
     var titleWidth by remember { mutableIntStateOf(0) }
     // How far each side of the glass draws in: all the way to the title's own
@@ -146,7 +147,7 @@ fun GlassTopBar(
         val glass = Modifier
             .matchParentSize()
             .padding(horizontal = inset, vertical = PillShrink * (1f - presence))
-        Box(glass.panel())
+        Box(glass.panel { thickness })
         Column {
             BarContent(title, subtitle, subtitleEnd, onBack, onTitleClick, titleClickLabel, presence, quiet, open) { titleWidth = it }
             AnimatedVisibility(open, enter = drawerEnter(Alignment.Top), exit = drawerExit(Alignment.Top)) {
@@ -219,7 +220,7 @@ fun GlassSearchBar(
         Modifier
             .barPlace()
             .height(SmallPanel)
-            .panel(CircleShape) { WORDY }
+            .panel(CircleShape)
             .padding(start = BackInset, end = PageInset),
         verticalAlignment = Alignment.CenterVertically,
     ) {

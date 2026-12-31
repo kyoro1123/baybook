@@ -86,7 +86,7 @@
     </plurals>
     <string name="delete_chapter_speech">Delete this chapter\'s saved speech</string>
     <string name="save_chapter_key">Save chapter</string>
-    <string name="save_chapters_key">Save %d</string>
+    <string name="save_chapters_key">%d from here</string>
     <string name="delete_chapter_speech_key">Delete chapter</string>
     <string name="speech_waiting">Waiting</string>
     <string name="speech_saved">Saved</string>

@@ -77,7 +77,7 @@ fun GlassSheet(
     /** False for contents that scroll by themselves, as a long list does. */
     scrolls: Boolean = true,
     /** Of its glass, see [panel]. */
-    thickness: (() -> Float)? = null,
+    thickness: () -> Float = { 0f },
     content: @Composable SheetScope.() -> Unit,
 ) {
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -209,7 +209,7 @@ private const val ALERT_MS = 400
  */
 @Composable
 fun AlertPanel(title: String, message: String?, onConfirm: () -> Unit, onDismiss: () -> Unit) {
-    Column(Modifier.widthIn(min = 270.dp, max = 320.dp).panel { WORDY }.padding(top = PageInset, bottom = AlertInset)) {
+    Column(Modifier.widthIn(min = 270.dp, max = 320.dp).panel { 1f }.padding(top = PageInset, bottom = AlertInset)) {
         Column(Modifier.padding(horizontal = PageInset), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(title, style = MaterialTheme.typography.titleMedium)
             if (message != null) Text(message, style = MaterialTheme.typography.bodyMedium, color = Palette.Label.copy(alpha = 0.85f))
@@ -298,7 +298,7 @@ fun Notice(message: String) {
             .widthIn(max = 360.dp)
             // Half a single line's height, so one line is a capsule and a wrapped
             // notice keeps soft corners instead of turning into a lozenge.
-            .panel(RoundedCornerShape(24.dp)) { WORDY }
+            .panel(RoundedCornerShape(24.dp))
             .heightIn(min = 48.dp)
             .padding(horizontal = 22.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically,
