@@ -175,10 +175,13 @@ target_link_options(baybook_tts PRIVATE -Wl,--exclude-libs,ALL -Wl,--gc-sections
 
 # What runs on the NPU itself: one small library per chip generation, from the same source.
 if (HEXAGON_SDK_ROOT)
+    # Targets of their own: after baybook_tts's link they would be left out whenever only the
+    # NPU's half had changed, and the app would carry the old one.
     foreach(_arch v73 v75 v79 v81)
-        add_dependencies(baybook_tts htp-${_arch})
-        add_custom_command(TARGET baybook_tts POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        add_custom_target(voice-${_arch} COMMAND ${CMAKE_COMMAND} -E copy_if_different
             "${CMAKE_CURRENT_BINARY_DIR}/ggml/src/ggml-hexagon/libggml-htp-${_arch}.so" "${HTP_LIB_DIR}/${ANDROID_ABI}/libggml-htp-voice-${_arch}.so")
+        add_dependencies(voice-${_arch} htp-${_arch})
+        add_dependencies(baybook_tts voice-${_arch})
     endforeach()
 endif()
 
@@ -239,7 +242,9 @@ target_link_options(baybook_mt PRIVATE -Wl,--exclude-libs,ALL -Wl,--gc-sections)
 if (HEXAGON_SDK_ROOT)
     target_link_libraries(baybook_mt PRIVATE ${CMAKE_DL_LIBS})
     foreach(_arch v73 v75 v79 v81)
-        add_custom_command(TARGET baybook_mt POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        add_custom_target(translator-${_arch} COMMAND ${CMAKE_COMMAND} -E copy_if_different
             "${LLAMA_BUILD}/ggml/src/ggml-hexagon/libggml-htp-${_arch}.so" "${HTP_LIB_DIR}/${ANDROID_ABI}/libggml-htp-${_arch}.so")
+        add_dependencies(translator-${_arch} llama-ext)
+        add_dependencies(baybook_mt translator-${_arch})
     endforeach()
 endif()
