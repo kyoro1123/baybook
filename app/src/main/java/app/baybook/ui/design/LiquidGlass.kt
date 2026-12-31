@@ -128,8 +128,10 @@ internal val ThickGlass = Body(blur = 28.dp, light = 0.6f, squeeze = 12f, colour
 private val ThinUpTo = 120.dp
 private val ThickFrom = 440.dp
 
-private fun glassFor(height: Dp, wordy: Boolean): Body =
-    ThinGlass.toward(ThickGlass, ((height - ThinUpTo) / (ThickFrom - ThinUpTo)).coerceIn(if (wordy) 0.5f else 0f, 1f))
+private fun thicknessAt(height: Dp): Float = ((height - ThinUpTo) / (ThickFrom - ThinUpTo)).coerceIn(0f, 1f)
+
+/** For what is small but there to be read rather than pressed, and over covers: a notice, a search, an alert. */
+internal const val WORDY = 0.5f
 
 val PanelShape = RoundedCornerShape(28.dp)
 
@@ -150,12 +152,12 @@ val WordInset = PageInset + 28.dp
  * A touch between its controls stops here: it went through to the page, and the voice jumped
  * to whatever paragraph lay under the player.
  *
- * [wordy]: small, but there to be read rather than pressed, and over covers. Halfway thick at least.
+ * [thickness], from thin at 0 to thick at 1, where its height is not what should decide.
  */
-fun Modifier.panel(shape: RoundedCornerShape = PanelShape, wordy: Boolean = false): Modifier = pointerInput(Unit) {}.composed {
+fun Modifier.panel(shape: RoundedCornerShape = PanelShape, thickness: (() -> Float)? = null): Modifier = pointerInput(Unit) {}.composed {
     val backdrop = LocalBackdrop.current
     if (backdrop != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        Modifier.lens(backdrop, shape, Palette.Glass, Palette.Background, wordy).clip(shape)
+        Modifier.lens(backdrop, shape, Palette.Glass, Palette.Background, thickness).clip(shape)
     } else {
         Modifier.clip(shape).background(Palette.Glass).border(1.dp, rim(Palette.Label.copy(alpha = 0.10f)), shape)
     }
@@ -169,7 +171,7 @@ fun Modifier.bead(bead: Density.() -> Bead): Modifier = composed {
     val backdrop = LocalBackdrop.current
     val face = Palette.Glass
     if (backdrop != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        Modifier.lens(backdrop, PanelShape, face, Palette.Background, bead = bead)
+        Modifier.lens(backdrop, PanelShape, face, Palette.Background, { 0f }, bead)
     } else {
         Modifier.drawBehind { bead().let { drawCircle(face, it.bodyRadius, it.body) } }
     }
@@ -184,7 +186,7 @@ private fun rim(edge: Color): Brush = Brush.linearGradient(
 )
 
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
-private fun Modifier.lens(backdrop: Backdrop, shape: RoundedCornerShape, face: Color, ground: Color, wordy: Boolean = false, bead: (Density.() -> Bead)? = null): Modifier = composed {
+private fun Modifier.lens(backdrop: Backdrop, shape: RoundedCornerShape, face: Color, ground: Color, thickness: (() -> Float)?, bead: (Density.() -> Bead)? = null): Modifier = composed {
     var origin by remember { mutableStateOf(Offset.Zero) }
     // Compiled once: a panel changing size comes back through the cache below every frame.
     val shader = remember { RuntimeShader(LENS) }
@@ -192,7 +194,7 @@ private fun Modifier.lens(backdrop: Backdrop, shape: RoundedCornerShape, face: C
         .drawWithCache {
             // Room around the panel for the shade it throws.
             val margin = ShadeReach.toPx()
-            val glass = if (bead == null) glassFor(size.height.toDp(), wordy) else ThinGlass
+            val glass = ThinGlass.toward(ThickGlass, thickness?.invoke() ?: thicknessAt(size.height.toDp()))
             shader.apply {
                 setFloatUniform("size", size.width, size.height)
                 setFloatUniform("margin", margin)

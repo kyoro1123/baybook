@@ -219,7 +219,7 @@ fun GlassSearchBar(
         Modifier
             .barPlace()
             .height(SmallPanel)
-            .panel(CircleShape, wordy = true)
+            .panel(CircleShape) { WORDY }
             .padding(start = BackInset, end = PageInset),
         verticalAlignment = Alignment.CenterVertically,
     ) {

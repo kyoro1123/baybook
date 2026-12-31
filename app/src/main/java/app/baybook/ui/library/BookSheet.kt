@@ -3,6 +3,7 @@ package app.baybook.ui.library
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -76,7 +77,9 @@ fun BookSheet(
 ) {
     var deleting by remember { mutableStateOf(false) }
     var speechOpen by rememberSaveable { mutableStateOf(false) }
-    GlassSheet(onDismiss = onDismiss, scrolls = false) {
+    // Clear while it is a few settings, for the look of it; thick once it is a list to be read.
+    val thickness by animateFloatAsState(if (speechOpen) 1f else 0f, tween(PANEL_MOTION_MS), label = "glass")
+    GlassSheet(onDismiss = onDismiss, scrolls = false, thickness = { thickness }) {
         BackHandler(speechOpen) { speechOpen = false }
         // The same panel grown taller, as the reader's bars grow for what they hold: a second
         // sheet over this one would be glass on glass.
