@@ -128,12 +128,6 @@ val PanelInset = 12.dp
 val PageInset = 20.dp
 
 /**
- * And the second line, for words that come after a glyph on [PageInset] or belong to the row above:
- * one place for them all, or a panel with an arrow, a magnifier and a bin has three.
- */
-val WordInset = PageInset + 28.dp
-
-/**
  * The one shape of anything that floats: top bar, player, translation, notice, sheet, alert.
  * A touch between its controls stops here: it went through to the page, and the voice jumped
  * to whatever paragraph lay under the player.
