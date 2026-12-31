@@ -49,7 +49,7 @@ class SettingsViewModel @Inject constructor(
     val supported: Boolean = DeviceProfile.supportsLocalModels
     val version: String = BuildConfig.VERSION_NAME
 
-    /** Null until measured: walking two gigabytes of small files is not instant. */
+    /** Null until measured: walking thousands of small files is not instant. */
     private val _cacheBytes = MutableStateFlow<Long?>(null)
     val cacheBytes = _cacheBytes.asStateFlow()
 

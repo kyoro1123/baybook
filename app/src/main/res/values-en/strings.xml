@@ -78,7 +78,7 @@
     <string name="speech_source">Speech</string>
     <string name="speech_live">Made live</string>
     <string name="speech_saved_only">Saved only</string>
-    <string name="error_speech_not_saved">Not saved this far. Save it under ⋯ in the library</string>
+    <string name="error_speech_not_saved">Not saved this far. Save it under ⋯ in the library.</string>
     <string name="save_chapter">Save this chapter</string>
     <plurals name="save_chapters_from">
         <item quantity="one">Save %d chapter from here</item>

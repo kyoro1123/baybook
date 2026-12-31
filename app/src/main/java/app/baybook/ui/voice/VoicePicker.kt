@@ -66,7 +66,8 @@ data class VoiceUiState(
  * A sample is one sentence in the book's language, made by the same engine and cached
  * like any other, so the second listen is instant and costs nothing.
  */
-@OptIn(UnstableApi::class, ExperimentalCoroutinesApi::class)
+@OptIn(UnstableApi::class)
+@kotlin.OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class VoicePickerViewModel @Inject constructor(
     @param:ApplicationContext private val context: Context,
