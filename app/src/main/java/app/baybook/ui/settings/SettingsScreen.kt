@@ -39,6 +39,7 @@ import app.baybook.ui.design.CornerButtons
 import app.baybook.ui.design.GlassAlert
 import app.baybook.ui.design.GlassScaffold
 import app.baybook.ui.design.LargeTitle
+import app.baybook.ui.design.LeadingRow
 import app.baybook.ui.design.ListRow
 import app.baybook.ui.design.PageInset
 import app.baybook.ui.design.RowDivider
@@ -223,12 +224,11 @@ fun SettingsContent(
             // Always the version running, whatever the downloads above have to offer.
             item {
                 Section(header = stringResource(R.string.about)) {
-                    ListRow(
-                        // Not at the row's end, where it would leave the address too little room.
-                        title = stringResource(R.string.version, version),
-                        subtitle = linked(UpdateStore.HOME, UpdateStore.HOME),
-                        onClick = { browser.openUri("https://${UpdateStore.HOME}") },
-                    )
+                    ListRow(title = stringResource(R.string.version), value = version)
+                    RowDivider()
+                    LeadingRow(stringResource(R.string.source_code), "GitHub") {
+                        browser.openUri("https://${UpdateStore.HOME}")
+                    }
                 }
             }
         }
@@ -294,19 +294,14 @@ private fun AppRow(update: AppUpdate?, onDownload: () -> Unit, onOpenFolder: () 
 @Composable
 private fun folderLink(release: String): AnnotatedString {
     val folder = stringResource(R.string.update_folder)
-    return linked(stringResource(R.string.update_ready, release, folder), folder)
-}
-
-/** [text] with [link] in it drawn as one; the row it stands in is what is tapped. */
-@Composable
-private fun linked(text: String, link: String): AnnotatedString {
+    val text = stringResource(R.string.update_ready, release, folder)
     // The last one: the sentence may say "downloaded" before it names the folder.
-    val at = text.lastIndexOf(link)
+    val at = text.lastIndexOf(folder)
     return AnnotatedString(
         text,
         listOf(
             AnnotatedString.Range(
-                SpanStyle(color = Palette.Accent, textDecoration = TextDecoration.Underline), at, at + link.length,
+                SpanStyle(color = Palette.Accent, textDecoration = TextDecoration.Underline), at, at + folder.length,
             )
         ),
     )

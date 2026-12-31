@@ -41,6 +41,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.ArrowBackIosNew
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
@@ -824,4 +825,20 @@ fun ListRow(
         }
         trailing?.invoke()
     }
+}
+
+/** A row that leads somewhere else, saying in a word how that stands or where it is. */
+@Composable
+fun LeadingRow(title: String, value: String?, onClick: () -> Unit) {
+    ListRow(
+        title = title,
+        value = value,
+        trailing = {
+            Icon(
+                Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = Palette.SecondaryLabel,
+                modifier = Modifier.outset(end = 8.dp).size(24.dp),
+            )
+        },
+        onClick = onClick,
+    )
 }

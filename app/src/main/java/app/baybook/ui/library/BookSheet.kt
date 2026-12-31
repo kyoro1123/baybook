@@ -18,8 +18,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -44,7 +42,7 @@ import app.baybook.ui.design.CoverArt
 import app.baybook.ui.design.GlassAlert
 import app.baybook.ui.design.GlassSheet
 import app.baybook.ui.design.Glyphs
-import app.baybook.ui.design.ListRow
+import app.baybook.ui.design.LeadingRow
 import app.baybook.ui.design.PANEL_MOTION_MS
 import app.baybook.ui.design.PageInset
 import app.baybook.ui.design.RowDivider
@@ -195,20 +193,4 @@ fun BookDetails(
             Text(stringResource(R.string.delete_book), style = MaterialTheme.typography.bodyLarge, color = Palette.Destructive)
         }
     }
-}
-
-/** A row that turns the panel to something of its own, saying how that stands. */
-@Composable
-private fun LeadingRow(title: String, value: String?, onClick: () -> Unit) {
-    ListRow(
-        title = title,
-        value = value,
-        trailing = {
-            Icon(
-                Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = Palette.SecondaryLabel,
-                modifier = Modifier.outset(end = 8.dp).size(24.dp),
-            )
-        },
-        onClick = onClick,
-    )
 }

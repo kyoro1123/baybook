@@ -194,7 +194,8 @@
     <string name="update_dismiss">Ignore this version</string>
     <string name="update_installed">Installed</string>
     <string name="about">About</string>
-    <string name="version">Version %1$s</string>
+    <string name="version">Version</string>
+    <string name="source_code">Source code</string>
     <string name="update_missing">Version %1$s · Needs access to GitHub</string>
     <string name="update_ready">%1$s is here. Install it from your %2$s folder, over this version.</string>
     <string name="update_folder">Download</string>

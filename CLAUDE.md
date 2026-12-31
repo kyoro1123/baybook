@@ -121,7 +121,7 @@ adb exec-out screencap -p > shot.png      # 看手机当前屏幕
 
 - `Translator`（Hy-MT 1.8B）：提示词、采样参数、对话格式都照腾讯模型卡的默认写法，不自己加东西（带上一段作背景试过，会译错段）；结果存盘缓存、闲置 2 分钟卸载模型。与朗读轮流用 CPU、绝不并行（并行实测两边都慢数倍），所以不预翻、不跟随朗读。
 - `ModelStore` 用系统下载管理器下载模型（流量也允许，大小已标明由用户决定）；点下载弹出 `SourceSheet`，魔搭社区、Hugging Face、hf-mirror 各显示实测速度，用户自己选；校验 SHA-256；失败就重试重选，不加暂停、续传、自动换源。
-- `UpdateStore`：书库顶部只提示版本号前两位变了的，叉号忽略该版本；设置页「下载」第一行永远是应用自己，和模型行同一个组件（`DownloadRow`），小修也在这里能下，永远只给最新的一个；正在用的版本号始终在设置页最下面「关于」一栏。发布的安装包名 `app-release.apk` 不能改，旧版本靠它下载。应用只负责下到「下载」文件夹，不弹安装、不要安装权限（怕打断读书）；装好后自动删掉安装包。有要紧事必须让每个人知道时，书库弹一次更新日志（`NewsSheet`，底部面板，每条一个小标题加几个短点，所有人看到的一样，换文案时把 `SettingsStore.NEWS` 加一；用户 2026-12-29 定）。更新日志第一条固定写「免费开源软件」和 GitHub 地址，设置页「关于」的版本号下面有一行小字链接（用户 2026-12-31 定：单独一行太醒目；说在哪下载，不写成防假冒的警告，不用「官方」二字）。不加单独的更新面板、更新说明页、推送、后台定时检查、强制更新、国内下载源。
+- `UpdateStore`：书库顶部只提示版本号前两位变了的，叉号忽略该版本；设置页「下载」第一行永远是应用自己，和模型行同一个组件（`DownloadRow`），小修也在这里能下，永远只给最新的一个；正在用的版本号始终在设置页最下面「关于」一栏。发布的安装包名 `app-release.apk` 不能改，旧版本靠它下载。应用只负责下到「下载」文件夹，不弹安装、不要安装权限（怕打断读书）；装好后自动删掉安装包。有要紧事必须让每个人知道时，书库弹一次更新日志（`NewsSheet`，底部面板，每条一个小标题加几个短点，所有人看到的一样，换文案时把 `SettingsStore.NEWS` 加一；用户 2026-12-29 定）。更新日志第一条固定写「免费开源软件」和 GitHub 地址，设置页「关于」是同一种样子的两行，左边名称、右边灰字：「版本」和「源代码　GitHub ›」，不写网址、不用强调色（用户 2027-01-01 定；网址写在版本号下面、单独一行加「打开」都试过，难看或太醒目；说在哪下载，不写成防假冒的警告，不用「官方」二字）。不加单独的更新面板、更新说明页、推送、后台定时检查、强制更新、国内下载源。
 
 ### 文字与语言
 
@@ -174,7 +174,7 @@ adb exec-out screencap -p > shot.png      # 看手机当前屏幕
 
 ### 控件
 
-- 组件在 `ui/design/`：`GlassScaffold`（底色 + 浮动栏，`overlay` 拿到栏高）、`GlassTopBar`（可选 `onTitleClick`、`quiet` 自动淡出）、`CornerButtons`、`GlassSearchBar`、`GlassIconButton`（无底）、`KeyButton`（图标下带字的键：播放栏、缓存朗读底部）、`Section`/`ListRow`/`RowDivider`、`ChosenTick`（单选列表的对勾）、`SegmentedControl`、`Glyphs`（自己画的几个图标：缓存的状态、缓存一章和几章、垃圾桶，线条都是 1.7dp；Material 里这几个粗细不一，垃圾桶全应用只用这一个）、`SizeSlider`（字号；线和把手 `SliderTrack` 与进度条共用）、`PillButton`（实心，一页只有一个）、`TextAction`（行尾的强调色文字按钮）、`GlassSheet`、`GlassAlert`、`FeedbackOverlay`、`CoverArt`。不要直接用 Material 的 Scaffold/TopAppBar/AlertDialog/Card。
+- 组件在 `ui/design/`：`GlassScaffold`（底色 + 浮动栏，`overlay` 拿到栏高）、`GlassTopBar`（可选 `onTitleClick`、`quiet` 自动淡出）、`CornerButtons`、`GlassSearchBar`、`GlassIconButton`（无底）、`KeyButton`（图标下带字的键：播放栏、缓存朗读底部）、`Section`/`ListRow`/`LeadingRow`（通向别处的一行：右边灰字加箭头）/`RowDivider`、`ChosenTick`（单选列表的对勾）、`SegmentedControl`、`Glyphs`（自己画的几个图标：缓存的状态、缓存一章和几章、垃圾桶，线条都是 1.7dp；Material 里这几个粗细不一，垃圾桶全应用只用这一个）、`SizeSlider`（字号；线和把手 `SliderTrack` 与进度条共用）、`PillButton`（实心，一页只有一个）、`TextAction`（行尾的强调色文字按钮）、`GlassSheet`、`GlassAlert`、`FeedbackOverlay`、`CoverArt`。不要直接用 Material 的 Scaffold/TopAppBar/AlertDialog/Card。
 - 控件静止时都是平的：分段控件选中的那格是强调色的字配同色浅底；试听键、次要按钮（下载、清除）只有字或图标，没有淡色填充（压在玻璃上像一块脏痕）；分组没有外框，只用细分隔线和留白。实心只留给播放键和每个面板上唯一的主操作，两者都用文字色，不用强调色。对话框两个按钮是并排的胶囊：取消是浅色底，会删东西的确认是红底白字（`DestructiveFill`，用户 2026-12-30 定），全应用只有这里有红底。文字一律书面：标题写要做的事（「删除本书」），不用问句、不用口语，按钮固定是「取消」「确定」（用户 2026-12-30 定）。
 - 开和关用行尾的拨动开关 `Toggle`（用户 2026-12-30 定；此前的文字按钮加小圆点已去掉）：平时是平的，轨道关着灰、开着绿（`Palette.Working`，不用强调色），把手按住时浮起成一滴水、可以拖过去，松手才算数；尺寸和弹簧照 iOS 27（数值取自 Glasmio 的测量），到头时略微冲过一点再回来。手机不支持时整个变淡、点不动。只有「NPU 加速」一处；两个选项各有名字的（朗读方式）仍用分段控件。
 - 「当前选中」全应用一致：强调色的字配同色浅底（`Chosen` / `ChosenFill`，分段控件、正在读的章节；用户 2026-12-30 定，此前是灰底，浅色下几乎看不出）；音色用对勾，打开着的「译文」「设置」键变强调色。状态图标用正文色的对勾，不用绿色徽章；状态用形状区分，不只靠颜色。
