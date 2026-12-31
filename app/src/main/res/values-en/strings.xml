@@ -182,6 +182,8 @@
     <string name="news_title">What’s new</string>
     <string name="news_free">Free and open source</string>
     <string name="news_free_points">Get it from GitHub\n%1$s</string>
+    <string name="news_voice">Change the voice</string>
+    <string name="news_voice_points">Each book can have its own\nTap ⋯ beside its title in the library</string>
     <string name="news_saved">Saved speech</string>
     <string name="news_saved_points">Save chapters ahead to use less power\nOpen it from ⋯ on a book</string>
     <string name="news_books">New book parsing engine</string>

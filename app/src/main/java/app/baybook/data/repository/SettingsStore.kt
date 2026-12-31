@@ -61,7 +61,7 @@ class SettingsStore @Inject constructor(
         const val DEFAULT_FONT_SIZE = 17
 
         /** Raised together with new words in `news_*`, when a version has something everyone must hear once. */
-        private const val NEWS = 3
+        private const val NEWS = 4
     }
 
     private object K {
