@@ -47,16 +47,15 @@ import app.baybook.domain.book.finding
 import app.baybook.domain.model.Speaker
 import app.baybook.domain.model.megabytes
 import app.baybook.ui.chapterTitle
-import app.baybook.ui.design.BackButton
 import app.baybook.ui.design.GlassAlert
 import app.baybook.ui.design.GlassIconButton
 import app.baybook.ui.design.Glyphs
 import app.baybook.ui.design.Haptic
 import app.baybook.ui.design.KeyButton
 import app.baybook.ui.design.MOTION_MS
-import app.baybook.ui.design.PageInset
 import app.baybook.ui.design.ProgressRing
 import app.baybook.ui.design.RowDivider
+import app.baybook.ui.design.SheetHeader
 import app.baybook.ui.design.outset
 import app.baybook.ui.design.pressable
 import app.baybook.ui.design.rememberHaptics
@@ -122,19 +121,10 @@ fun SavedSpeechList(
     LaunchedEffect(chapters.isNotEmpty(), query) { listState.scrollToItem(if (query.isBlank()) here else 0) }
 
     Column(modifier.fillMaxWidth()) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = PageInset),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            // The arrow, as it is seen, on the line everything else begins on.
-            Box(Modifier.outset(start = 17.dp)) { BackButton(onBack) }
-            Column(Modifier.weight(1f)) {
-                Text(
-                    stringResource(R.string.saved_speech_title, stringResource(voice.title)),
-                    style = MaterialTheme.typography.titleLarge,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+        SheetHeader(
+            stringResource(R.string.saved_speech_title, stringResource(voice.title)),
+            onBack,
+            below = {
                 // Always this one line, whatever is going on: a line that came and went would
                 // push the whole list about.
                 Text(
@@ -149,7 +139,8 @@ fun SavedSpeechList(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-            }
+            },
+        ) {
             Crossfade(saving?.paused == true, animationSpec = tween(MOTION_MS), label = "pause") { paused ->
                 GlassIconButton(
                     if (paused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,

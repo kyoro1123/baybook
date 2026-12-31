@@ -9,7 +9,7 @@ Screenshots (1200x2608 here), twelve of them, named <lang>_<screen>.png in -Src:
   playing      the reader while the voice reads (top bar folded to its pill)
   translation  the translation open, in the light theme so that both themes are seen
   saved        a book's saved speech while a few chapters are being made
-  voices       a book's sheet with its voices unfolded
+  voices       a book's sheet turned to its voices
   cards        a book's sheet with a finger held on the cover (rainbow star)
 Take them on the phone in each UI language (Settings > language) with
   adb exec-out screencap -p > en_playing.png

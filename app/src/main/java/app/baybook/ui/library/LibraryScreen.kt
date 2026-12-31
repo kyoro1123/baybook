@@ -100,7 +100,7 @@ import app.baybook.ui.design.rememberLastNonNull
 import app.baybook.ui.design.shadeRoom
 import app.baybook.ui.theme.Palette
 import app.baybook.ui.voice.VoicePickerViewModel
-import app.baybook.ui.voice.VoiceSection
+import app.baybook.ui.voice.VoiceList
 
 /**
  * The shelf: covers in a grid, as a shelf of books looks.
@@ -154,7 +154,7 @@ fun LibraryScreen(
             onLanguage = { viewModel.setLanguage(book.id, it) },
             onDelete = { viewModel.delete(book.id) },
             onDismiss = { detailsId = null },
-            voices = { VoiceSection(voices) },
+            voices = { onBack -> VoiceList(voices, onBack) },
             speechNow = {
                 val speech by viewModel.savedSpeech.collectAsStateWithLifecycle()
                 speech.saving(book.id)?.let {

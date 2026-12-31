@@ -77,7 +77,7 @@ import app.baybook.ui.settings.SettingsContent
 import app.baybook.ui.settings.SourceList
 import app.baybook.ui.theme.BaybookTheme
 import app.baybook.ui.theme.Palette
-import app.baybook.ui.voice.VoiceSection
+import app.baybook.ui.voice.VoiceList
 import app.baybook.ui.voice.VoiceUiState
 import java.io.File
 import kotlinx.coroutines.awaitCancellation
@@ -335,14 +335,20 @@ class ScreenshotTest {
     fun book_details() = shoot("book_details") { Details() }
 
     @Test
-    fun book_voices() = shoot("book_voices") { Details(voicesOpen = true) }
+    fun book_voices() = shoot("book_voices") { Sheet { VoiceList(VoiceUiState(), {}, {}, {}) } }
 
     @Composable
-    private fun Details(voicesOpen: Boolean = false) {
+    private fun Details() = Sheet {
+        BookDetails(
+            Books[0], onStar = {}, onLanguage = {}, speechNow = { stringResource(R.string.speech_saving_at, 2, 4) },
+            onVoices = {}, onSpeech = {}, onDelete = {},
+        )
+    }
+
+    @Composable
+    private fun Sheet(content: @Composable () -> Unit) {
         Box(Modifier.fillMaxSize().background(Palette.Background), contentAlignment = Alignment.BottomCenter) {
-            Box(Modifier.padding(8.dp).panel()) {
-                BookDetails(Books[0], onStar = {}, onLanguage = {}, voices = { VoiceSection(VoiceUiState(), {}, {}, startOpen = voicesOpen) }, speechNow = { if (voicesOpen) null else stringResource(R.string.speech_saving_at, 2, 4) }, onSpeech = {}, onDelete = {})
-            }
+            Box(Modifier.padding(8.dp).panel()) { content() }
         }
     }
 

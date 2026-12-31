@@ -55,6 +55,7 @@ import app.baybook.ui.design.crossFade
 import app.baybook.ui.design.outset
 import app.baybook.ui.design.pressable
 import app.baybook.ui.theme.Palette
+import app.baybook.ui.voice.title
 
 /**
  * What a book *is*, over the shelf: the star it is marked with, the language it is written
@@ -69,28 +70,35 @@ fun BookSheet(
     onLanguage: (Language) -> Unit,
     onDelete: () -> Unit,
     onDismiss: () -> Unit,
-    voices: @Composable () -> Unit,
+    /** Who can read it, given the way back. */
+    voices: @Composable (onBack: () -> Unit) -> Unit,
     /** How the saving of its speech is going, in a word or two; null when it is not. */
     speechNow: @Composable () -> String?,
     /** The book's chapters to be saved as speech, given the way back. */
     speech: @Composable (onBack: () -> Unit) -> Unit,
 ) {
     var deleting by remember { mutableStateOf(false) }
-    var speechOpen by rememberSaveable { mutableStateOf(false) }
+    var page by rememberSaveable { mutableStateOf(Page.Book) }
+    val back = { page = Page.Book }
     // Clear while it is a few settings, for the look of it; thick once it is a list to be read.
-    val thickness by animateFloatAsState(if (speechOpen) 1f else 0f, tween(PANEL_MOTION_MS), label = "glass")
+    val thickness by animateFloatAsState(if (page == Page.Speech) 1f else 0f, tween(PANEL_MOTION_MS), label = "glass")
     GlassSheet(onDismiss = onDismiss, scrolls = false, thickness = { thickness }) {
-        BackHandler(speechOpen) { speechOpen = false }
-        // The same panel grown taller, as the reader's bars grow for what they hold: a second
+        BackHandler(page != Page.Book, back)
+        // The same panel, turned to what a row leads to and grown to hold it: a second
         // sheet over this one would be glass on glass.
         AnimatedContent(
-            targetState = speechOpen,
+            targetState = page,
             transitionSpec = { crossFade() using SizeTransform(clip = false) { _, _ -> tween(PANEL_MOTION_MS) } },
             label = "book sheet",
-        ) { chapters ->
-            if (chapters) speech { speechOpen = false }
+        ) { shown ->
+            // The chapters scroll by themselves, between their search and their keys.
+            if (shown == Page.Speech) speech(back)
             else Box(Modifier.verticalScroll(rememberScrollState())) {
-                BookDetails(book, onStar, onLanguage, voices, speechNow, onSpeech = { speechOpen = true }, onDelete = { deleting = true })
+                if (shown == Page.Voices) voices(back)
+                else BookDetails(
+                    book, onStar, onLanguage, speechNow,
+                    onVoices = { page = Page.Voices }, onSpeech = { page = Page.Speech }, onDelete = { deleting = true },
+                )
             }
         }
         // Inside the sheet so deleting can slide the sheet away, not cut it off.
@@ -105,14 +113,17 @@ fun BookSheet(
     }
 }
 
+/** What the sheet shows: the book, or what one of its rows leads to. */
+private enum class Page { Book, Voices, Speech }
+
 /** The sheet's contents, apart from the sheet, so they can be rendered without a device. */
 @Composable
 fun BookDetails(
     book: Book,
     onStar: (Star?) -> Unit,
     onLanguage: (Language) -> Unit,
-    voices: @Composable () -> Unit,
     speechNow: @Composable () -> String?,
+    onVoices: () -> Unit,
     onSpeech: () -> Unit,
     onDelete: () -> Unit,
 ) {
@@ -160,19 +171,9 @@ fun BookDetails(
 
         Spacer(Modifier.height(12.dp))
         RowDivider()
-        voices()
+        LeadingRow(stringResource(R.string.voices), stringResource(book.voice.speaker.title), onVoices)
         RowDivider()
-        ListRow(
-            title = stringResource(R.string.saved_speech),
-            value = speechNow(),
-            trailing = {
-                Icon(
-                    Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = Palette.SecondaryLabel,
-                    modifier = Modifier.outset(end = 8.dp).size(24.dp),
-                )
-            },
-            onClick = onSpeech,
-        )
+        LeadingRow(stringResource(R.string.saved_speech), speechNow(), onSpeech)
 
         // A row of its own under a hairline, red words and a bin: the bin is what makes it
         // an action rather than one more setting. No fill: a red patch on the glass
@@ -194,4 +195,20 @@ fun BookDetails(
             Text(stringResource(R.string.delete_book), style = MaterialTheme.typography.bodyLarge, color = Palette.Destructive)
         }
     }
+}
+
+/** A row that turns the panel to something of its own, saying how that stands. */
+@Composable
+private fun LeadingRow(title: String, value: String?, onClick: () -> Unit) {
+    ListRow(
+        title = title,
+        value = value,
+        trailing = {
+            Icon(
+                Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = Palette.SecondaryLabel,
+                modifier = Modifier.outset(end = 8.dp).size(24.dp),
+            )
+        },
+        onClick = onClick,
+    )
 }

@@ -54,6 +54,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -149,6 +150,28 @@ fun GlassSheet(
  */
 class SheetScope internal constructor(column: ColumnScope, private val hide: () -> Unit) : ColumnScope by column {
     fun close() = hide()
+}
+
+/** The head of what a sheet's panel turns into when one of its rows is opened: the way back, and what this is. */
+@Composable
+fun SheetHeader(
+    title: String,
+    onBack: () -> Unit,
+    below: @Composable () -> Unit = {},
+    actions: @Composable RowScope.() -> Unit = {},
+) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = PageInset),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        // The arrow, as it is seen, on the line everything else begins on.
+        Box(Modifier.outset(start = 17.dp)) { BackButton(onBack) }
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            below()
+        }
+        actions()
+    }
 }
 
 // ── Alerts ────────────────────────────────────────────────────────────────────
