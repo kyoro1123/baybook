@@ -113,7 +113,7 @@ git -C third_party/zonos3 submodule update --init --depth 1 servers/ggml/ggml th
 
 You'll need JDK 21, the Android SDK, NDK `30.0.16248370`, CMake `4.1.2`, Python and [rustup](https://rustup.rs), which fetches the Rust version pinned in `app/src/main/cpp/rust-toolchain.toml`. Signing is optional: put `BAYBOOK_KEYSTORE` and `BAYBOOK_KEYSTORE_PASSWORD` in `local.properties`, or the debug key is used. Pushing a `v*` tag makes CI build and publish a signed release.
 
-NPU support also needs Qualcomm's [Hexagon SDK](https://github.com/snapdragon-toolchain/hexagon-sdk/releases) 6.4.0.2, with `HEXAGON_SDK_ROOT` in `local.properties` pointing at it. Without it you get a build that runs on the CPU alone.
+NPU support also needs Qualcomm's [Hexagon SDK](https://github.com/snapdragon-toolchain/hexagon-sdk/releases) 6.7.0.0, with `HEXAGON_SDK_ROOT` in `local.properties` pointing at it. Without it you get a build that runs on the CPU alone.
 
 **Making it your own.** Kotlin paths are under `app/src/main/java/app/baybook`, native ones under `app/src/main/cpp`.
 

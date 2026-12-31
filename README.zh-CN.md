@@ -113,7 +113,7 @@ git -C third_party/zonos3 submodule update --init --depth 1 servers/ggml/ggml th
 
 需要 JDK 21、Android SDK、NDK `30.0.16248370`、CMake `4.1.2`、Python 和 [rustup](https://rustup.rs)（Rust 版本由 `app/src/main/cpp/rust-toolchain.toml` 锁定，会自动下载）。签名可选：在 `local.properties` 写 `BAYBOOK_KEYSTORE` 与 `BAYBOOK_KEYSTORE_PASSWORD`，没有就用调试签名。推送 `v*` 标签时，CI 会构建并发布签名的 APK。
 
-要带上 NPU 加速，还需要高通的 [Hexagon SDK](https://github.com/snapdragon-toolchain/hexagon-sdk/releases) 6.4.0.2，在 `local.properties` 里用 `HEXAGON_SDK_ROOT` 指过去。没有它也能编译，只是全部用 CPU 算。
+要带上 NPU 加速，还需要高通的 [Hexagon SDK](https://github.com/snapdragon-toolchain/hexagon-sdk/releases) 6.7.0.0，在 `local.properties` 里用 `HEXAGON_SDK_ROOT` 指过去。没有它也能编译，只是全部用 CPU 算。
 
 **改成你自己的。** Kotlin 代码在 `app/src/main/java/app/baybook`，原生代码在 `app/src/main/cpp`。
 

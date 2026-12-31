@@ -27,7 +27,7 @@
 - 签名：`~\.android\readio.jks`，备份在 `OneDrive\Backups\readio\`；路径与密码在 `local.properties`（路径里的 `:` 要写成 `\:`，否则 lint 报错），键是 `BAYBOOK_KEYSTORE` / `BAYBOOK_KEYSTORE_PASSWORD`。debug/release 同一把钥匙。钥匙文件名、里面的别名 `readio`、CI secrets `READIO_KEYSTORE_B64` / `READIO_KEYSTORE_PASSWORD` 沿用改名前的，不要改（改了旧钥匙对不上）
 - Rust：Scoop `main/rustup-gnu`（GNU 版自带链接器，不需要 Visual Studio），工具链 1.100.1 + `aarch64-linux-android` 目标
 - 原生构建（朗读与翻译从源码编译）：sdkmanager 装的 NDK `30.0.16248370` 与 CMake `4.1.2`；Scoop `python`（ggml 配置时要）、`ninja`
-- 高通 Hexagon SDK 6.4.0.2：在 `~\.android\hexagon-sdk\6.4.0.2`，`local.properties` 的 `HEXAGON_SDK_ROOT` 指过去；没有它也能编译，只是没有 NPU 加速（CI 自己下载同一版本）
+- 高通 Hexagon SDK 6.7.0.0：在 `~\.android\hexagon-sdk\6.7.0.0`，`local.properties` 的 `HEXAGON_SDK_ROOT` 指过去；没有它也能编译，只是没有 NPU 加速（CI 自己下载同一版本）
 - 源码是子模块：`git submodule update --init`，再 `git -C third_party/zonos3 submodule update --init --depth 1 servers/ggml/ggml third_party/zyphra-textnorm`（fusealign 是服务端用的，不要拉）
 - 跑 gradle 前的 PowerShell 环境：`JAVA_HOME`、`ANDROID_HOME`、`RUSTUP_HOME`、`CARGO_HOME` 若没有就从用户环境变量读（`$env:JAVA_HOME = [Environment]::GetEnvironmentVariable("JAVA_HOME","User")`，其余同理）；把 `~\scoop\apps\python\current`、`~\scoop\shims`、`$env:CARGO_HOME\bin` 加到 `Path` 前面
 - GitHub：gh 已登录，网络偶尔不稳，失败先重试；`git push` 报 schannel 握手失败时用 `git -c http.sslBackend=openssl push`

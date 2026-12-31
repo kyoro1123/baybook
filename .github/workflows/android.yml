@@ -59,11 +59,11 @@ jobs:
         # Compiles what runs on a Snapdragon's NPU. The package llama.cpp's own builds use;
         # the same version as in app/build.gradle.kts.
         run: |
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/hexagon.tar.xz" https://github.com/snapdragon-toolchain/hexagon-sdk/releases/download/v6.4.0.2/hexagon-sdk-v6.4.0.2-amd64-lnx.tar.xz
-          echo "b4a57a774795cf12da19a777a5d306e970905bf9758a4c4765e5e4593428ae0b  $RUNNER_TEMP/hexagon.tar.xz" | sha256sum -c
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/hexagon.tar.xz" https://github.com/snapdragon-toolchain/hexagon-sdk/releases/download/v6.7.0.0/hexagon-sdk-v6.7.0.0-amd64-lnx.tar.xz
+          echo "00725fc449916d7b9af2c2a3c6b54d61f3c872d5dbc1d3ca3fd2f839b1d5dc70  $RUNNER_TEMP/hexagon.tar.xz" | sha256sum -c
           tar -xJf "$RUNNER_TEMP/hexagon.tar.xz" -C "$RUNNER_TEMP"
           rm "$RUNNER_TEMP/hexagon.tar.xz"
-          echo "HEXAGON_SDK_ROOT=$RUNNER_TEMP/6.4.0.2" >> "$GITHUB_ENV"
+          echo "HEXAGON_SDK_ROOT=$RUNNER_TEMP/6.7.0.0" >> "$GITHUB_ENV"
 
       - name: Test, lint, build
         run: ./gradlew testDebugUnitTest lintDebug assembleDebug --stacktrace

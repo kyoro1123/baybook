@@ -74,7 +74,7 @@ android {
                 if (hexagonSdk != null) {
                     arguments += listOf(
                         "-DHEXAGON_SDK_ROOT=$hexagonSdk",
-                        "-DHEXAGON_TOOLS_ROOT=$hexagonSdk/tools/HEXAGON_Tools/19.0.04",
+                        "-DHEXAGON_TOOLS_ROOT=$hexagonSdk/tools/HEXAGON_Tools/21.0.04",
                         "-DHTP_LIB_DIR=${htpLibs.invariantSeparatorsPath}",
                     )
                 }
