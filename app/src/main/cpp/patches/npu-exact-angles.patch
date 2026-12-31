@@ -1,8 +1,11 @@
-The NPU takes whole turns off an angle before its sine and cosine, and did so with one rounded
-n * pi, which is off by more the larger the angle. RoPE's angles grow with the position, so the
-voice got rougher the longer a passage ran: against the CPU 50 dB at the start, 18 after half a
-minute, 12 after eighty seconds (1-6 kHz; perhaps the grain a reader reported). With pi in three
-parts it stays at 45-55 dB to the end. llama.cpp still has it as of 2027-01-01.
+The Hexagon compiler we build with (tools 19.0.04, SDK 6.4) skips the conversion to a plain float
+between x - n * pi and its square. The difference of two close numbers is left with few
+significant bits in the NPU's own format, so the square loses them, all of them once the angle is
+large enough: the cosine is then 1 and the sine the angle itself. RoPE's angles grow with the
+position, so the voice got rougher the longer a passage ran: against the CPU 50 dB at the start, 18
+after half a minute, 12 after eighty seconds (1-6 kHz; perhaps the grain a reader reported). Taking
+pi off in three steps leaves full precision, and 45-55 dB to the end. Tools 21.0.04 (SDK 6.7),
+which llama.cpp asks for, keep the conversion; its code is right there and needs no patch.
 
 --- a/src/ggml-hexagon/htp/hvx-sin-cos.h
 +++ b/src/ggml-hexagon/htp/hvx-sin-cos.h
@@ -20,8 +23,8 @@ parts it stays at 45-55 dB to the end. llama.cpp still has it as of 2027-01-01.
  
 -    HVX_Vector n_pi = Q6_Vsf_equals_Vqf32(Q6_Vqf32_vmpy_VsfVsf(n_float, const_pi));
 -    *y = Q6_Vsf_equals_Vqf32(Q6_Vqf32_vsub_VsfVsf(x, n_pi));
-+    // pi in three parts (Cody-Waite), the first two short enough that n times them is exact: one
-+    // rounded n * pi is off by more the larger x is, which for RoPE is the longer the audio.
++    // pi in three parts: after a single subtraction, tools 19 square a number that has lost most
++    // of its significant bits, and more of them the larger x is.
 +    HVX_Vector r = Q6_Vsf_equals_Vqf32(Q6_Vqf32_vmpy_VsfVsf(n_float, hvx_vec_splat_f32(3.140625f)));
 +    r = Q6_Vsf_equals_Vqf32(Q6_Vqf32_vsub_VsfVsf(x, r));
 +    r = Q6_Vsf_equals_Vqf32(Q6_Vqf32_vsub_VsfVsf(r, Q6_Vsf_equals_Vqf32(Q6_Vqf32_vmpy_VsfVsf(n_float, hvx_vec_splat_f32(9.67502593994140625e-4f)))));
