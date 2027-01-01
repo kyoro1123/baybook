@@ -4,7 +4,6 @@
     <string name="confirm">OK</string>
     <string name="clear">Clear</string>
     <string name="download">Download</string>
-    <string name="retry">Retry</string>
     <string name="back">Back</string>
     <string name="chosen">Selected</string>
     <string name="show_controls">Show controls</string>
@@ -162,6 +161,8 @@
     <string name="model_verifying">Verifying…</string>
     <string name="model_ready">Ready</string>
     <string name="model_failed">Download failed</string>
+    <string name="stop_download">Stop download</string>
+    <string name="stop_download_message">What has been downloaded so far will be deleted.</string>
     <string name="source_title">Download from</string>
     <string name="source_footer">Same files. Pick a fast one.</string>
     <string name="source_modelscope">ModelScope</string>

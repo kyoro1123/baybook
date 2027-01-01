@@ -391,6 +391,14 @@ class ScreenshotTest {
         }
     }
 
+    @Test
+    fun settings_stopping() = shoot("settings_stopping") {
+        Settings(Language.ZH)
+        Box(Modifier.fillMaxSize().background(Palette.Scrim), contentAlignment = Alignment.Center) {
+            AlertPanel(stringResource(R.string.stop_download), stringResource(R.string.stop_download_message), {}, {})
+        }
+    }
+
     /** What deletes everything stays where it is with nothing to do. */
     @Test
     fun saved_speech_none() = shoot("saved_speech_none") { Speech(all = 0f) }

@@ -140,6 +140,7 @@ Baybook 建立在这些作品之上：
 - 朗读：Zyphra 的 [ZONOS3-Mini](https://huggingface.co/Zyphra/ZONOS3-Mini)，运行在 [ggml](https://github.com/ggml-org/ggml) 上；中文音色取自 [CSEMOTIONS](https://huggingface.co/datasets/ATH-MaaS/CSEMOTIONS) 数据集的录音
 - 翻译：腾讯混元的 [Hy-MT](https://huggingface.co/tencent/Hy-MT3-1.8B-GGUF)，运行在 [llama.cpp](https://github.com/ggml-org/llama.cpp) 上
 - 英文字体：[Literata](https://github.com/googlefonts/literata)，SIL Open Font License
+- 图标：[Lucide](https://lucide.dev)，ISC 许可证
 - 玻璃的折射：参考 Kyant 的 [AndroidLiquidGlass](https://github.com/Kyant0/AndroidLiquidGlass)，Apache License 2.0
 - 闪卡封面：移植自 Simon Goellner 的 [pokemon-cards-css](https://github.com/simeydotme/pokemon-cards-css)，GPL-3.0
 - MOBI 与 AZW3 的读取：移植自 [foliate-js](https://github.com/johnfactotum/foliate-js)，MIT 许可证

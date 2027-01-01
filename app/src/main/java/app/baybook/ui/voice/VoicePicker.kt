@@ -6,9 +6,6 @@ import androidx.annotation.StringRes
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Column
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -32,6 +29,7 @@ import app.baybook.domain.model.Language
 import app.baybook.domain.model.Speaker
 import app.baybook.ui.design.ChosenTick
 import app.baybook.ui.design.GlassIconButton
+import app.baybook.ui.design.Glyphs
 import app.baybook.ui.design.Haptic
 import app.baybook.ui.design.ListRow
 import app.baybook.ui.design.MOTION_MS
@@ -224,7 +222,7 @@ private fun VoiceRow(
                 previewing, Modifier.outset(start = 18.dp, end = 10.dp), animationSpec = tween(MOTION_MS), label = "preview",
             ) { on ->
                 GlassIconButton(
-                    if (on) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
+                    if (on) Glyphs.Stop else Glyphs.Play,
                     if (on) stringResource(R.string.stop_preview) else stringResource(R.string.preview_voice, name),
                     {
                         haptic(if (on) Haptic.ToggleOff else Haptic.ToggleOn)

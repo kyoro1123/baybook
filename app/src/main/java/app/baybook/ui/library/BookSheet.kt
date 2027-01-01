@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -41,6 +40,7 @@ import app.baybook.ui.bookTitle
 import app.baybook.ui.design.CoverArt
 import app.baybook.ui.design.GlassAlert
 import app.baybook.ui.design.GlassSheet
+import app.baybook.ui.design.Glyph
 import app.baybook.ui.design.Glyphs
 import app.baybook.ui.design.LeadingRow
 import app.baybook.ui.design.PANEL_MOTION_MS
@@ -186,10 +186,7 @@ fun BookDetails(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Icon(
-                Glyphs.Bin, null, tint = Palette.Destructive,
-                modifier = Modifier.outset(start = 4.dp).size(22.dp),
-            )
+            Glyph(Glyphs.Bin, null, Palette.Destructive, Modifier.outset(start = 4.dp), size = 22.dp)
             Text(stringResource(R.string.delete_book), style = MaterialTheme.typography.bodyLarge, color = Palette.Destructive)
         }
     }

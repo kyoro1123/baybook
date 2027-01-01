@@ -29,13 +29,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Pause
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Translate
-import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -78,6 +72,8 @@ import app.baybook.ui.design.Drop
 import app.baybook.ui.design.FeedbackOverlay
 import app.baybook.ui.design.GlassScaffold
 import app.baybook.ui.design.GlassTopBar
+import app.baybook.ui.design.Glyph
+import app.baybook.ui.design.Glyphs
 import app.baybook.ui.design.Haptic
 import app.baybook.ui.design.KeyButton
 import app.baybook.ui.design.MOTION_MS
@@ -404,7 +400,7 @@ private fun PlayerBar(
                             // The word, or what is left of a sleep timer: set and out of sight, it
                             // had to be looked up to be trusted. Not the speed: "1×" here made the
                             // button look like a speed control, one of several things inside.
-                            icon = Icons.Rounded.Tune,
+                            icon = Glyphs.Sliders,
                             caption = sleepLeft ?: stringResource(R.string.settings),
                             description = listOfNotNull(stringResource(R.string.reading_settings_description), sleepLeft).joinToString(" · "),
                             onClick = {
@@ -442,7 +438,7 @@ private fun TranslateToggle(on: Boolean, onClick: () -> Unit) {
     val haptic = rememberHaptics()
     val status = stringResource(if (on) R.string.translation_shown else R.string.translation_hidden)
     KeyButton(
-        icon = Icons.Rounded.Translate,
+        icon = Glyphs.Languages,
         caption = stringResource(R.string.translation),
         description = stringResource(R.string.translation),
         onClick = {
@@ -499,12 +495,7 @@ private fun PlayButton(playing: Boolean, busy: Boolean, onClick: () -> Unit) {
                 if (glyph == PlayGlyph.Busy) {
                     CircularProgressIndicator(Modifier.size(24.dp), color = Palette.Background, strokeWidth = 2.5.dp)
                 } else {
-                    Icon(
-                        if (glyph == PlayGlyph.Pause) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                        contentDescription = null,
-                        tint = Palette.Background,
-                        modifier = Modifier.size(32.dp),
-                    )
+                    Glyph(if (glyph == PlayGlyph.Pause) Glyphs.Pause else Glyphs.Play, null, Palette.Background, size = 32.dp)
                 }
             }
         }

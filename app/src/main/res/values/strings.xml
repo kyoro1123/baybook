@@ -6,7 +6,6 @@
     <string name="confirm">确定</string>
     <string name="clear">清除</string>
     <string name="download">下载</string>
-    <string name="retry">重试</string>
     <string name="back">返回</string>
     <string name="chosen">已选</string>
     <string name="show_controls">显示工具栏</string>
@@ -164,6 +163,8 @@
     <string name="model_verifying">正在校验…</string>
     <string name="model_ready">已就绪</string>
     <string name="model_failed">下载失败</string>
+    <string name="stop_download">停止下载</string>
+    <string name="stop_download_message">已下载的部分将被删除。</string>
     <string name="source_title">选择下载源</string>
     <string name="source_footer">文件相同，选速度快的</string>
     <string name="source_modelscope">魔搭社区</string>

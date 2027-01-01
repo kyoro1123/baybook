@@ -38,16 +38,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.MenuBook
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.MoreHoriz
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -85,6 +76,8 @@ import app.baybook.ui.design.FeedbackOverlay
 import app.baybook.ui.design.GlassIconButton
 import app.baybook.ui.design.GlassScaffold
 import app.baybook.ui.design.GlassSearchBar
+import app.baybook.ui.design.Glyph
+import app.baybook.ui.design.Glyphs
 import app.baybook.ui.design.Haptic
 import app.baybook.ui.design.LargeTitle
 import app.baybook.ui.design.MOTION_MS
@@ -99,8 +92,8 @@ import app.baybook.ui.design.rememberHaptics
 import app.baybook.ui.design.rememberLastNonNull
 import app.baybook.ui.design.shadeRoom
 import app.baybook.ui.theme.Palette
-import app.baybook.ui.voice.VoicePickerViewModel
 import app.baybook.ui.voice.VoiceList
+import app.baybook.ui.voice.VoicePickerViewModel
 
 /**
  * The shelf: covers in a grid, as a shelf of books looks.
@@ -266,10 +259,10 @@ fun LibraryContent(
                     } else {
                         CornerButtons(
                             actions = {
-                                GlassIconButton(Icons.Rounded.Search, stringResource(R.string.search_books), { onQuery("") })
+                                GlassIconButton(Glyphs.Search, stringResource(R.string.search_books), { onQuery("") })
                                 // From the top, where the newest book goes, however far down the shelf is.
                                 ImportButton(importing, onClick = { grid.requestScrollToItem(0); onImport() })
-                                GlassIconButton(Icons.Outlined.Settings, stringResource(R.string.settings), onSettingsOpen)
+                                GlassIconButton(Glyphs.Gear, stringResource(R.string.settings), onSettingsOpen)
                             },
                         )
                     }
@@ -396,9 +389,9 @@ private fun OrderToggle(byTitle: Boolean, onByTitle: (Boolean) -> Unit) {
     Row(
         Modifier.heightIn(min = 44.dp).pressable { haptic(Haptic.Tick); onByTitle(!byTitle) },
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Icon(Icons.Rounded.SwapVert, stringResource(R.string.shelf_order), Modifier.size(18.dp), tint = Palette.Accent)
+        Glyph(Glyphs.Swap, stringResource(R.string.shelf_order), Palette.Accent, size = 16.dp)
         AnimatedContent(byTitle, transitionSpec = { crossFade() }, contentAlignment = Alignment.CenterEnd, label = "order") {
             Text(
                 stringResource(if (it) R.string.shelf_by_title else R.string.shelf_recent),
@@ -415,7 +408,7 @@ private fun OrderToggle(byTitle: Boolean, onByTitle: (Boolean) -> Unit) {
 private fun ImportButton(importing: ImportProgress?, onClick: () -> Unit) {
     AnimatedContent(importing, transitionSpec = { crossFade() }, contentKey = { it != null }, label = "import") { busy ->
         if (busy == null) {
-            GlassIconButton(Icons.Rounded.Add, stringResource(R.string.import_book), onClick)
+            GlassIconButton(Glyphs.Add, stringResource(R.string.import_book), onClick)
         } else {
             val label = stringResource(R.string.importing)
             Box(
@@ -473,10 +466,10 @@ private fun BookTile(book: Book, progress: Float, onOpen: () -> Unit, onDetails:
                     .basicMarquee(iterations = 1, initialDelayMillis = 1_500),
             )
             GlassIconButton(
-                Icons.Rounded.MoreHoriz, stringResource(R.string.book_details), onDetails,
+                Glyphs.More, stringResource(R.string.book_details), onDetails,
                 // No taller than the title it stands beside, though a finger has the full 44dp.
                 Modifier.padding(start = 8.dp).outset(end = 3.dp).size(20.dp).wrapContentSize(unbounded = true),
-                tint = Palette.SecondaryLabel, iconSize = 20.dp,
+                tint = Palette.SecondaryLabel, iconSize = 18.dp,
             )
         }
         // Where the book was left is the one thing worth saying on a shelf: how far through
@@ -558,8 +551,8 @@ private fun ShelfNotice(
         }
         if (onDismiss != null) {
             GlassIconButton(
-                Icons.Rounded.Close, stringResource(R.string.update_dismiss), onDismiss,
-                Modifier.outset(end = 17.dp), tint = Palette.SecondaryLabel, iconSize = 18.dp,
+                Glyphs.Close, stringResource(R.string.update_dismiss), onDismiss,
+                Modifier.outset(end = 17.dp), tint = Palette.SecondaryLabel, iconSize = 16.dp,
             )
         }
     }
@@ -595,11 +588,7 @@ private fun EmptyLibrary(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
-            Icon(
-                Icons.AutoMirrored.Rounded.MenuBook, null,
-                tint = Palette.TertiaryLabel,
-                modifier = Modifier.size(56.dp),
-            )
+            Glyph(Glyphs.Book, null, Palette.TertiaryLabel, size = 56.dp, line = 2.5.dp)
             Spacer(Modifier.height(16.dp))
             Text(stringResource(R.string.library_empty), style = MaterialTheme.typography.headlineSmall)
             Spacer(Modifier.height(6.dp))

@@ -8,10 +8,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Star
-import androidx.compose.material.icons.rounded.StarBorder
-import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -59,10 +55,9 @@ fun StarRow(
                 contentAlignment = Alignment.Center,
             ) {
                 Crossfade(star == chosen, animationSpec = tween(MOTION_MS), label = "star") { lit ->
-                    Icon(
-                        if (lit) Icons.Rounded.Star else Icons.Rounded.StarBorder, null,
-                        tint = Color.White,
-                        modifier = Modifier.size(26.dp).inked(Palette.Stars.getValue(star)),
+                    Glyph(
+                        if (lit) Glyphs.StarLit else Glyphs.Star, null, Color.White,
+                        Modifier.inked(Palette.Stars.getValue(star)), size = 20.dp,
                     )
                 }
             }

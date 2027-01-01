@@ -8,16 +8,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Pause
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -29,8 +24,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -53,6 +46,7 @@ import app.baybook.ui.design.Glyphs
 import app.baybook.ui.design.Haptic
 import app.baybook.ui.design.KeyButton
 import app.baybook.ui.design.MOTION_MS
+import app.baybook.ui.design.Mark
 import app.baybook.ui.design.ProgressRing
 import app.baybook.ui.design.RowDivider
 import app.baybook.ui.design.SheetHeader
@@ -143,7 +137,7 @@ fun SavedSpeechList(
         ) {
             Crossfade(saving?.paused == true, animationSpec = tween(MOTION_MS), label = "pause") { paused ->
                 GlassIconButton(
-                    if (paused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
+                    if (paused) Glyphs.Play else Glyphs.Pause,
                     stringResource(if (paused) R.string.resume else R.string.pause),
                     onClick = {
                         haptic(if (paused) Haptic.ToggleOn else Haptic.ToggleOff)
@@ -291,10 +285,4 @@ private fun SpeechRowItem(row: SpeechRow, sign: Sign, going: Boolean, current: B
             }
         }
     }
-}
-
-/** A circle as large as the ring, ending, as it is seen, where the row does. */
-@Composable
-private fun Mark(glyph: ImageVector, description: String?, tint: Color = Palette.SecondaryLabel) {
-    Icon(glyph, description, tint = tint, modifier = Modifier.offset(x = 2.dp).size(24.dp))
 }

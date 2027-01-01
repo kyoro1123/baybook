@@ -3,7 +3,6 @@ package app.baybook.ui.reader
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -15,14 +14,10 @@ import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -34,7 +29,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -49,6 +43,8 @@ import androidx.compose.ui.unit.dp
 import app.baybook.R
 import app.baybook.domain.book.finding
 import app.baybook.ui.chapterTitle
+import app.baybook.ui.design.Glyph
+import app.baybook.ui.design.Glyphs
 import app.baybook.ui.design.MOTION_MS
 import app.baybook.ui.design.PageInset
 import app.baybook.ui.design.PanelInset
@@ -128,8 +124,8 @@ fun opensAt(current: Int): Int = (current - 1).coerceAtLeast(0)
 @Composable
 fun ChapterSearch(query: String, onQuery: (String) -> Unit, foundNone: Boolean) {
     Row(Modifier.padding(horizontal = PageInset).padding(top = 6.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(Icons.Rounded.Search, null, tint = Palette.SecondaryLabel, modifier = Modifier.outset(start = 2.5.dp).size(20.dp))
-        SearchField(query, onQuery, stringResource(R.string.search_chapters_hint), Modifier.padding(start = 10.dp))
+        Glyph(Glyphs.Search, null, Palette.SecondaryLabel, Modifier.outset(start = 1.5.dp), size = 18.dp)
+        SearchField(query, onQuery, stringResource(R.string.search_chapters_hint), Modifier.padding(start = 11.dp))
     }
     RowDivider()
     if (foundNone && query.isNotBlank()) {

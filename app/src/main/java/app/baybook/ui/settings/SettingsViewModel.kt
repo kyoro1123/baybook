@@ -64,6 +64,8 @@ class SettingsViewModel @Inject constructor(
 
     fun download(pack: ModelPack, source: ModelSource) = models.download(pack, source)
 
+    fun stopDownload(pack: ModelPack) = models.stop(pack)
+
     fun setAppearance(appearance: Appearance) {
         viewModelScope.launch { settings.setNightMode(appearance.mode) }
     }

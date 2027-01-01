@@ -6,6 +6,11 @@ Copyright (c) 2016-present Sven Greb. MIT License.
 Red of the light theme: Flexoki, https://stephango.com/flexoki
 Copyright (c) Steph Ango. MIT License.
 
+Icons
+
+Lucide, https://lucide.dev (Lucide-ISC.txt). Play, pause and stop are from
+Google's Material Icons, Apache License 2.0.
+
 Liquid glass
 
 The proportions of the lenses and the springs of the drops follow the

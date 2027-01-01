@@ -40,14 +40,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.rounded.ArrowBackIosNew
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -72,7 +65,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -268,8 +260,8 @@ fun SearchField(
         // The clear button fades in with the first letter and out with the last.
         AnimatedVisibility(query.isNotEmpty(), enter = fadeIn(tween(MOTION_MS)), exit = fadeOut(tween(MOTION_MS))) {
             GlassIconButton(
-                Icons.Rounded.Close, stringResource(R.string.clear), { onQuery("") },
-                Modifier.outset(end = 15.dp), size = 40.dp, tint = Palette.SecondaryLabel, iconSize = 18.dp,
+                Glyphs.Close, stringResource(R.string.clear), { onQuery("") },
+                Modifier.outset(end = 15.dp), size = 40.dp, tint = Palette.SecondaryLabel, iconSize = 16.dp,
             )
         }
     }
@@ -347,11 +339,10 @@ private fun BarContent(
                         )
                     }
                     val turn by animateFloatAsState(if (open) 180f else 0f, tween(PANEL_MOTION_MS), label = "chevron")
-                    Icon(
-                        Icons.Rounded.KeyboardArrowDown, null,
-                        tint = Palette.SecondaryLabel,
+                    Glyph(
+                        Glyphs.Down, null, Palette.SecondaryLabel,
                         // Without the air in its box, which pushed the whole line off the middle.
-                        modifier = Modifier.padding(start = 2.dp).outset(end = 4.dp).size(16.dp).graphicsLayer { rotationZ = turn },
+                        Modifier.padding(start = 3.dp).outset(end = 2.5.dp).graphicsLayer { rotationZ = turn }, size = 14.dp,
                     )
                 }
             }
@@ -365,20 +356,16 @@ fun LargeTitle(text: String, modifier: Modifier = Modifier) {
     Text(text, style = MaterialTheme.typography.displaySmall, modifier = modifier.outset(start = 1.5.dp).padding(top = 4.dp, bottom = 8.dp))
 }
 
-/**
- * Back. ArrowBackIosNew rather than ArrowBackIos: the older glyph sits off-centre in its
- * own box and needed a hand-tuned nudge, which drifted as soon as the rounded variant
- * was swapped in. This one is centred as drawn, so the button needs no correction.
- */
+/** Back: larger than the other glyphs, since a chevron fills only half its box. */
 @Composable
 fun BackButton(onClick: () -> Unit) {
-    GlassIconButton(Icons.Rounded.ArrowBackIosNew, stringResource(R.string.back), onClick, iconSize = 20.dp)
+    GlassIconButton(Glyphs.Back, stringResource(R.string.back), onClick, iconSize = 28.dp)
 }
 
 /** An icon button: a glyph with nothing behind it; [size] is what a finger can hit. */
 @Composable
 fun GlassIconButton(
-    icon: ImageVector,
+    icon: Glyph,
     contentDescription: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -394,12 +381,7 @@ fun GlassIconButton(
             .semantics { this.contentDescription = contentDescription },
         contentAlignment = Alignment.Center,
     ) {
-        Icon(
-            icon,
-            contentDescription = null,
-            tint = if (enabled) tint else Palette.TertiaryLabel,
-            modifier = Modifier.size(iconSize),
-        )
+        Glyph(icon, null, if (enabled) tint else Palette.TertiaryLabel, size = iconSize)
     }
 }
 
@@ -409,7 +391,7 @@ fun GlassIconButton(
  */
 @Composable
 fun KeyButton(
-    icon: ImageVector,
+    icon: Glyph,
     caption: String,
     description: String,
     onClick: () -> Unit,
@@ -436,7 +418,7 @@ fun KeyButton(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(Modifier.height(26.dp), contentAlignment = Alignment.Center) {
-            Icon(icon, null, tint = tint, modifier = Modifier.size(22.dp))
+            Glyph(icon, null, tint, size = 22.dp)
         }
         Crossfade(caption, animationSpec = tween(MOTION_MS), label = "caption") {
             Text(it, style = MaterialTheme.typography.labelSmall, color = captionTint, maxLines = 1)
@@ -706,7 +688,8 @@ private val CapsuleHeight = 36.dp
 fun ChosenTick(chosen: Boolean) {
     Box(Modifier.width(20.dp)) {
         AnimatedVisibility(chosen, enter = fadeIn(tween(MOTION_MS)), exit = fadeOut(tween(MOTION_MS))) {
-            Tick(stringResource(R.string.chosen), Palette.Accent)
+            // Ending, as it is seen, where the row's words do.
+            Glyph(Glyphs.Tick, stringResource(R.string.chosen), Palette.Accent, Modifier.offset(x = 2.5.dp), size = 20.dp)
         }
     }
 }
@@ -718,17 +701,11 @@ fun ProgressRing(fraction: Float, going: Boolean = true) {
     CircularProgressIndicator(
         progress = { shown },
         modifier = Modifier.size(20.dp),
-        strokeWidth = 1.7.dp,
+        strokeWidth = GlyphLine,
         gapSize = 0.dp,
         color = if (going) Palette.Accent else Palette.SecondaryLabel,
         trackColor = Palette.SecondaryFill,
     )
-}
-
-/** A tick at the end of a row, ending where the row's words do. */
-@Composable
-fun Tick(description: String, tint: Color) {
-    Icon(Icons.Rounded.Check, description, tint = tint, modifier = Modifier.offset(x = 2.5.dp).size(20.dp))
 }
 
 // ── Grouped lists ─────────────────────────────────────────────────────────────
@@ -834,10 +811,7 @@ fun LeadingRow(title: String, value: String?, onClick: () -> Unit) {
         title = title,
         value = value,
         trailing = {
-            Icon(
-                Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = Palette.SecondaryLabel,
-                modifier = Modifier.outset(end = 8.dp).size(24.dp),
-            )
+            Glyph(Glyphs.Onward, null, Palette.SecondaryLabel, Modifier.outset(end = 8.dp))
         },
         onClick = onClick,
     )

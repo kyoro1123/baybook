@@ -1,6 +1,7 @@
 package app.baybook.ui.settings
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -34,20 +35,23 @@ import app.baybook.data.update.AppUpdate
 import app.baybook.data.update.UpdateStore
 import app.baybook.domain.model.Language
 import app.baybook.domain.model.megabytes
-import app.baybook.ui.design.ProgressRing
 import app.baybook.ui.design.CornerButtons
 import app.baybook.ui.design.GlassAlert
 import app.baybook.ui.design.GlassScaffold
+import app.baybook.ui.design.Glyph
+import app.baybook.ui.design.GlyphLine
+import app.baybook.ui.design.Glyphs
 import app.baybook.ui.design.LargeTitle
 import app.baybook.ui.design.LeadingRow
 import app.baybook.ui.design.ListRow
+import app.baybook.ui.design.Mark
 import app.baybook.ui.design.PageInset
+import app.baybook.ui.design.ProgressRing
 import app.baybook.ui.design.RowDivider
 import app.baybook.ui.design.Section
 import app.baybook.ui.design.SegmentedControl
 import app.baybook.ui.design.TextAction
 import app.baybook.ui.design.Toggle
-import app.baybook.ui.design.Tick
 import app.baybook.ui.design.crossFade
 import app.baybook.ui.theme.Palette
 
@@ -89,8 +93,10 @@ fun SettingsScreen(
         update = update,
         onBack = onBack,
         onDownload = { choosing = it },
+        onStop = viewModel::stopDownload,
         onClearCache = viewModel::clearCache,
         onUpdate = viewModel.updates::download,
+        onUpdateStop = viewModel.updates::stop,
         onOpenFolder = viewModel.updates::openFolder,
     )
 }
@@ -116,8 +122,10 @@ fun SettingsContent(
     update: AppUpdate? = null,
     onBack: () -> Unit,
     onDownload: (ModelPack) -> Unit,
+    onStop: (ModelPack) -> Unit = {},
     onClearCache: () -> Unit,
     onUpdate: () -> Unit = {},
+    onUpdateStop: () -> Unit = {},
     onOpenFolder: () -> Unit = {},
 ) {
     val browser = LocalUriHandler.current
@@ -129,6 +137,17 @@ fun SettingsContent(
             message = stringResource(R.string.clear_cache_message),
             onConfirm = onClearCache,
             onDismiss = { confirmClear = false },
+        )
+    }
+
+    // Asked first: a slip of the finger would throw away most of a gigabyte.
+    var stopping by remember { mutableStateOf<(() -> Unit)?>(null) }
+    stopping?.let { stop ->
+        GlassAlert(
+            title = stringResource(R.string.stop_download),
+            message = stringResource(R.string.stop_download_message),
+            onConfirm = stop,
+            onDismiss = { stopping = null },
         )
     }
 
@@ -174,7 +193,7 @@ fun SettingsContent(
                     header = stringResource(R.string.downloads),
                     footer = if (supported) null else stringResource(R.string.error_engine_unsupported),
                 ) {
-                    AppRow(update, onDownload = onUpdate, onOpenFolder = onOpenFolder)
+                    AppRow(update, onDownload = onUpdate, onStop = { stopping = onUpdateStop }, onOpenFolder = onOpenFolder)
                     ModelPack.entries.forEach { pack ->
                         RowDivider()
                         ModelRow(
@@ -183,6 +202,7 @@ fun SettingsContent(
                             bytes = packBytes[pack] ?: 0,
                             enabled = supported,
                             onDownload = { onDownload(pack) },
+                            onStop = { stopping = { onStop(pack) } },
                         )
                     }
                 }
@@ -237,8 +257,7 @@ fun SettingsContent(
 
 /**
  * A model as a row: what it is for, how big, and the one thing to do about it. The
- * state is said in words and shown by shape — a button, a spinner, a tick — not by
- * colour alone.
+ * state is said in words and shown by shape, not by colour alone.
  */
 @Composable
 private fun ModelRow(
@@ -247,6 +266,7 @@ private fun ModelRow(
     bytes: Long,
     enabled: Boolean,
     onDownload: () -> Unit,
+    onStop: () -> Unit,
 ) {
     val purpose = stringResource(
         when (pack) {
@@ -263,7 +283,7 @@ private fun ModelRow(
         DownloadState.Ready -> "$ready · $size"
         DownloadState.Failed -> stringResource(R.string.model_failed)
     }
-    DownloadRow(stringResource(pack.label), subtitle, state, enabled, onDownload)
+    DownloadRow(stringResource(pack.label), subtitle, state, enabled, onDownload, onStop)
 }
 
 /**
@@ -272,7 +292,7 @@ private fun ModelRow(
  * leads to the Download folder: one word looks like the link, the whole row answers.
  */
 @Composable
-private fun AppRow(update: AppUpdate?, onDownload: () -> Unit, onOpenFolder: () -> Unit) {
+private fun AppRow(update: AppUpdate?, onDownload: () -> Unit, onStop: () -> Unit, onOpenFolder: () -> Unit) {
     val state = update?.download ?: DownloadState.Ready
     val fetched = update != null && state == DownloadState.Ready
     DownloadRow(
@@ -286,8 +306,8 @@ private fun AppRow(update: AppUpdate?, onDownload: () -> Unit, onOpenFolder: () 
         },
         state = state,
         onDownload = onDownload,
-        onClick = onOpenFolder.takeIf { fetched },
-        ticked = !fetched,
+        onStop = onStop,
+        onFetched = onOpenFolder.takeIf { fetched },
     )
 }
 
@@ -307,6 +327,10 @@ private fun folderLink(release: String): AnnotatedString {
     )
 }
 
+/**
+ * The whole row answers a finger, and the circle at its end says what it would do: the same
+ * circle as a chapter's under saved speech, in the accent where there is something to fetch.
+ */
 @Composable
 private fun DownloadRow(
     title: String,
@@ -314,17 +338,22 @@ private fun DownloadRow(
     state: DownloadState,
     enabled: Boolean = true,
     onDownload: () -> Unit,
-    onClick: (() -> Unit)? = null,
-    /** Whether having arrived is all there is to it. */
-    ticked: Boolean = true,
+    onStop: () -> Unit,
+    /** Where the row leads once it is here, when arriving is not all there is to it. */
+    onFetched: (() -> Unit)? = null,
 ) {
     ListRow(
         title = title,
         subtitle = subtitle,
-        onClick = onClick,
+        onClick = when (state) {
+            DownloadState.Missing, DownloadState.Failed -> onDownload.takeIf { enabled }
+            is DownloadState.Downloading -> onStop
+            DownloadState.Verifying -> null
+            DownloadState.Ready -> onFetched
+        },
         trailing = {
-            // Button, ring, tick: each gives way to the next by fading, keyed on the kind of
-            // state so the ring is not rebuilt on every percent.
+            // Each gives way to the next by fading, keyed on the kind of state so the ring is
+            // not rebuilt on every percent.
             AnimatedContent(
                 targetState = state,
                 contentKey = { it::class },
@@ -333,17 +362,16 @@ private fun DownloadRow(
                 label = "pack",
             ) { shown ->
                 when (shown) {
-                    DownloadState.Missing, DownloadState.Failed -> TextAction(
-                        stringResource(if (shown == DownloadState.Failed) R.string.retry else R.string.download),
-                        onDownload,
-                        enabled = enabled,
+                    DownloadState.Missing, DownloadState.Failed -> Mark(
+                        Glyphs.Missing, stringResource(R.string.download), if (enabled) Palette.Accent else Palette.TertiaryLabel,
                     )
-                    // The ring fills with the download: the system reports how far it is,
-                    // so a spinner that says only "busy" was throwing that away.
-                    is DownloadState.Downloading -> ProgressRing(shown.fraction)
+                    is DownloadState.Downloading -> Box(contentAlignment = Alignment.Center) {
+                        ProgressRing(shown.fraction)
+                        Glyph(Glyphs.Close, stringResource(R.string.stop_download), Palette.SecondaryLabel, size = 13.dp)
+                    }
                     DownloadState.Verifying ->
-                        CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = Palette.Accent)
-                    DownloadState.Ready -> if (ticked) Tick(stringResource(R.string.model_ready), Palette.SecondaryLabel)
+                        CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = GlyphLine, color = Palette.Accent)
+                    DownloadState.Ready -> if (onFetched == null) Mark(Glyphs.Done, stringResource(R.string.model_ready))
                 }
             }
         },

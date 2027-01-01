@@ -11,20 +11,21 @@ import app.baybook.R
 import app.baybook.data.PART
 import app.baybook.data.find
 import dagger.hilt.android.qualifiers.ApplicationContext
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.launch
 import java.io.File
 import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 
 /** The two things a reader can be missing: a voice, and a translator. */
 enum class ModelPack(@param:StringRes val label: Int) {
@@ -92,8 +93,8 @@ sealed interface DownloadState {
  * Where the models live and how they get there: the reader picks a source, the system's
  * [DownloadManager] does the rest — carrying on after a lost connection or a closed app,
  * with its own notification. A model is downloaded once, so this stays small on purpose:
- * no pausing, no switching sources, no retrying behind the reader's back. It either
- * arrives or it is offered again.
+ * no pausing, no retrying behind the reader's back. It arrives, or is stopped, and then
+ * it is offered again, from whichever source.
  *
  * Files go to the app-specific external directory: removed with the app, writable by the
  * download manager, and reachable by `adb push` during development. Mobile data is
@@ -147,6 +148,21 @@ class ModelStore @Inject constructor(
         files(pack).filter { path(it) == null && !inFlight.contains(it.name) }.forEach { enqueue(it, source) }
         refresh()
         track()
+    }
+
+    /** Gives up what is on its way; a file of the pack that has already arrived stays. */
+    fun stop(pack: ModelPack) {
+        scope.launch {
+            // Not while it is being followed: a download gone missing there is one that failed.
+            tracker?.cancelAndJoin()
+            files(pack).filter { inFlight.contains(it.name) }.forEach {
+                downloads.remove(inFlight.getLong(it.name, 0))
+                clearParts(it)
+                inFlight.edit { remove(it.name) }
+            }
+            refresh()
+            track()
+        }
     }
 
     fun refresh() {

@@ -95,6 +95,12 @@ class UpdateStore @Inject constructor(
         track()
     }
 
+    /** Only while it is coming: once here, the package is the reader's. */
+    fun stop() {
+        if (_state.value?.download is DownloadState.Downloading) discardPackage()
+        refresh()
+    }
+
     fun openFolder() {
         val folder = Intent(DownloadManager.ACTION_VIEW_DOWNLOADS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         runCatching { context.startActivity(folder) }.onFailure { Log.w("UpdateStore", "no app shows downloads", it) }

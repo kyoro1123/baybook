@@ -140,6 +140,7 @@ Baybook is built on the work of others:
 - The voice: [ZONOS3-Mini](https://huggingface.co/Zyphra/ZONOS3-Mini) by Zyphra, running on [ggml](https://github.com/ggml-org/ggml), with Chinese voices from recordings in [CSEMOTIONS](https://huggingface.co/datasets/ATH-MaaS/CSEMOTIONS)
 - The translator: [Hy-MT](https://huggingface.co/tencent/Hy-MT3-1.8B-GGUF) by Tencent Hunyuan, running on [llama.cpp](https://github.com/ggml-org/llama.cpp)
 - The English typeface: [Literata](https://github.com/googlefonts/literata), SIL Open Font License
+- The icons: [Lucide](https://lucide.dev), ISC License
 - The lens in the glass: after [AndroidLiquidGlass](https://github.com/Kyant0/AndroidLiquidGlass) by Kyant, Apache License 2.0
 - The foil covers: ported from [pokemon-cards-css](https://github.com/simeydotme/pokemon-cards-css) by Simon Goellner, GPL-3.0
 - MOBI and AZW3 support: ported from [foliate-js](https://github.com/johnfactotum/foliate-js), MIT License
