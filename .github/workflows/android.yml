@@ -1,8 +1,9 @@
 name: Android
 
 # Every push is built, tested and linted; the APKs and the screenshot renders are kept
-# as artifacts. A tag like v2.1.0 additionally publishes a signed release, which
-# the app offers to its readers; one like v2.1.0-beta.1 a pre-release, which it does not.
+# as artifacts. A tag like v2.1.0 additionally makes a signed release, which the app
+# offers to its readers; one like v2.1.0-beta.1 a pre-release, which it does not. Both
+# start as drafts: the very APK that goes out is tried on a phone before anyone sees it.
 on:
   push:
     branches: ["**"]
@@ -94,11 +95,11 @@ jobs:
             app/build/test-results/
           retention-days: 7
 
-      - name: Release
+      - name: Draft the release
         if: startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           ./gradlew assembleRelease --stacktrace
           gh release create "$GITHUB_REF_NAME" app/build/outputs/apk/release/*.apk \
-            --title "$GITHUB_REF_NAME" --generate-notes ${{ contains(github.ref_name, '-') && '--prerelease' || '' }}
+            --title "$GITHUB_REF_NAME" --draft --generate-notes ${{ contains(github.ref_name, '-') && '--prerelease' || '' }}
